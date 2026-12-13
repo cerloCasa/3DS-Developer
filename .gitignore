@@ -1,0 +1,10 @@
+# Eseguibili generati
+output/*
+!output/.gitkeep
+
+# File intermedi di devkitPro
+project/build/
+project/*.3dsx
+project/*.smdh
+project/*.elf
+project/*.cia

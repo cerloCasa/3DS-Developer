@@ -1,0 +1,54 @@
+# Compilazione homebrew 3DS con Docker Compose.
+#
+#   ./project  -> codice sorgente (Makefile devkitPro, source/, gfx/, ...)
+#   ./output   -> eseguibili generati (.3dsx, .smdh, .cia, .elf)
+#
+# Comandi (dalla cartella che contiene questo file):
+#   docker compose run --rm build              compila e copia gli eseguibili in output/
+#   docker compose run --rm clean              pulisce la build e svuota output/
+#   docker compose run --rm shell              shell nel container per comandi manuali
+
+x-3ds: &base
+  image: 3ds-dev
+  build:
+    context: .
+    dockerfile: Dockerfile
+  working_dir: /project
+  volumes:
+    - ./project:/project
+    - ./output:/output
+
+services:
+  build:
+    <<: *base
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        make
+        found=0
+        for f in *.3dsx *.smdh *.cia *.elf; do
+          [ -f "$$f" ] || continue
+          cp -f "$$f" /output/
+          echo "-> output/$$f"
+          found=1
+        done
+        [ "$$found" = 1 ] || { echo "Nessun eseguibile trovato in project/"; exit 1; }
+
+  clean:
+    <<: *base
+    command:
+      - sh
+      - -c
+      - |
+        make clean
+        find /output -mindepth 1 ! -name .gitkeep -delete
+        echo "project/ ripulito e output/ svuotato"
+
+  shell:
+    <<: *base
+    entrypoint: ["/bin/bash"]
+    command: []
+    stdin_open: true
+    tty: true

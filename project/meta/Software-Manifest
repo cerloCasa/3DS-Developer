@@ -1,0 +1,17 @@
+# Software-Manifest - informazioni sull'app
+
+# Nome dei file generati (hello3ds.3dsx, hello3ds.cia): niente spazi.
+NAME = hello3ds
+
+# Come compare l'app nel menu HOME e nell'Homebrew Launcher.
+TITLE = Hello 3DS
+DESCRIPTION = Esempio citro2d
+AUTHOR = 3DS-Developer
+
+# Codice prodotto: CTR-H- seguito da 4 lettere o cifre.
+PRODUCT_CODE = CTR-H-HELO
+
+# ID univoco dell'app, in esadecimale fra 0x00300 e 0xF7FFF.
+# Deve essere diverso da quello di ogni altra app installata,
+# altrimenti installando il .cia la sovrascrivi.
+UNIQUE_ID = 0xB3D5A
