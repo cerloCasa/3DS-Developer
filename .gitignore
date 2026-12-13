@@ -8,3 +8,6 @@ project/*.3dsx
 project/*.smdh
 project/*.elf
 project/*.cia
+
+# Cache di Python degli strumenti
+tools/__pycache__/

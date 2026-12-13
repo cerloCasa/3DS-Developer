@@ -43,6 +43,7 @@ docker compose run --rm build
 | `docker compose run --rm build` | 🔨 Compila e mette i file in `output/` |
 | `docker compose run --rm clean` | 🧹 Cancella i file generati |
 | `docker compose run --rm shell` | 💻 Apre un terminale nell'ambiente di sviluppo |
+| `docker compose run --rm uniqueid` | 🎲 Genera un `UNIQUE_ID` non ancora usato da altre app |
 
 ---
 
@@ -77,7 +78,13 @@ Alla compilazione successiva icona, banner e `.cia` usano i nuovi valori. Se un 
 
 > [!IMPORTANT]
 > Ogni app deve avere un **`UNIQUE_ID` diverso**, altrimenti installandola sovrascrivi un'altra app.
-> Scegli un numero a caso fra `0x00300` e `0xF7FFF`.
+> Per generarne uno libero e scriverlo direttamente nel `Software-Manifest`:
+>
+> ```powershell
+> docker compose run --rm uniqueid --apply
+> ```
+>
+> Senza `--apply` lo stampa e basta. Il tool genera ID casuali fra `0x00300` e `0xF7FFF` finché non ne trova uno che non compare in [Universal-Updater DB](https://db.universal-team.net/3ds/), nella [tabella di Hacks Guide Wiki](https://wiki.hacks.guide/wiki/User:ItsCrocoSwine/3DS_homebrew_title_information), fra i giochi retail di [3dsdb.com](http://3dsdb.com/) e negli altri branch di questa repo.
 
 ---
 

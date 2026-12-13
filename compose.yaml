@@ -7,6 +7,7 @@
 #   docker compose run --rm build              compila e copia gli eseguibili in output/
 #   docker compose run --rm clean              pulisce la build e svuota output/
 #   docker compose run --rm shell              shell nel container per comandi manuali
+#   docker compose run --rm uniqueid [--apply] genera un UNIQUE_ID libero (tools/uniqueid.py)
 
 x-3ds: &base
   image: 3ds-dev
@@ -45,6 +46,15 @@ services:
         make clean
         find /output -mindepth 1 ! -name .gitkeep -delete
         echo "project/ ripulito e output/ svuotato"
+
+  # Strumenti in tools/: monta tutta la repo (anche .git, per leggere i branch).
+  uniqueid:
+    <<: *base
+    working_dir: /repo
+    volumes:
+      - .:/repo
+    entrypoint: ["python3", "tools/uniqueid.py"]
+    command: []
 
   shell:
     <<: *base
