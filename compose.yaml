@@ -56,6 +56,17 @@ services:
     entrypoint: ["python3", "tools/uniqueid.py"]
     command: []
 
+  # Pokebanca: compila il nucleo per PC e legge un salvataggio.
+  #   docker compose run --rm pkdump                                   salvataggio di test
+  #   docker compose run --rm pkdump <file.sav> project/romfs/data/unbound --all
+  pkdump:
+    <<: *base
+    working_dir: /repo
+    volumes:
+      - .:/repo
+    entrypoint: ["sh", "-c", "make -s -C project/tests && project/tests/pkdump \"$$@\"", "pkdump"]
+    command: ["testdata/saves/unbound.sav", "project/romfs/data/unbound"]
+
   shell:
     <<: *base
     entrypoint: ["/bin/bash"]
