@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokébanca · Roadmap</title>
+<link rel="icon" href="project/meta/icon.png">
+<style>
+  :root {
+    --bg: #0f1630;
+    --bg2: #16203f;
+    --card: #1b2748;
+    --card-hi: #223159;
+    --line: #2c3b66;
+    --text: #e8edf7;
+    --muted: #9aa8c7;
+    --teal: #1fa3b8;
+    --gold: #f6c440;
+    --red: #e23c40;
+    --green: #3ecf8e;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 80% -10%, #18607080, transparent), linear-gradient(180deg, var(--bg2), var(--bg));
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 20px 80px; }
+
+  /* Hero */
+  .hero { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+  .hero img.banner { width: 256px; height: 128px; image-rendering: pixelated; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
+  .hero h1 { margin: 0; font-size: 2.4rem; letter-spacing: -.02em; }
+  .hero p { margin: 6px 0 0; color: var(--muted); max-width: 560px; }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .tag { font-size: .78rem; padding: 4px 10px; border-radius: 999px; background: #ffffff10; border: 1px solid var(--line); color: var(--muted); }
+
+  /* Progresso */
+  .progress-card { margin: 36px 0 12px; padding: 22px 24px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .progress-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .progress-head strong { font-size: 1.1rem; }
+  .progress-head span { color: var(--muted); font-size: .9rem; }
+  .bar { height: 12px; background: #0b1126; border-radius: 999px; margin-top: 14px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: .85rem; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+  /* Filtri */
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 28px 0 8px; }
+  .filters button {
+    font: inherit; font-size: .88rem; color: var(--text); background: var(--card); border: 1px solid var(--line);
+    padding: 7px 14px; border-radius: 999px; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .filters button:hover { background: var(--card-hi); }
+  .filters button.on { border-color: var(--teal); background: #1fa3b822; }
+
+  /* Timeline */
+  .timeline { position: relative; margin-top: 18px; padding-left: 34px; }
+  .timeline::before { content: ""; position: absolute; left: 11px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .phase { position: relative; margin-bottom: 16px; }
+  .phase .node {
+    position: absolute; left: -34px; top: 18px; width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center; font-size: .75rem; font-weight: 700; color: #0b1126;
+    background: var(--line); box-shadow: 0 0 0 4px var(--bg);
+  }
+  .phase[data-status="done"] .node { background: var(--green); }
+  .phase[data-status="next"] .node { background: var(--gold); }
+  .phase[data-status="todo"] .node { background: #5a6a94; color: var(--text); }
+
+  details.card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    transition: border-color .15s, background .15s;
+  }
+  details.card:hover { border-color: #3d5089; }
+  details.card[open] { background: var(--card-hi); }
+  summary { list-style: none; cursor: pointer; padding: 16px 20px; display: flex; gap: 14px; align-items: center; }
+  summary::-webkit-details-marker { display: none; }
+  .emoji { font-size: 1.6rem; width: 40px; text-align: center; flex: none; }
+  .title { flex: 1; min-width: 0; }
+  .title h3 { margin: 0; font-size: 1.05rem; }
+  .title p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
+  .badge { flex: none; font-size: .75rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; align-self: flex-start; }
+  .badge.done { background: #3ecf8e22; color: var(--green); }
+  .badge.next { background: #f6c44022; color: var(--gold); }
+  .badge.todo { background: #ffffff10; color: var(--muted); }
+  .chev { flex: none; color: var(--muted); transition: transform .2s; }
+  details[open] .chev { transform: rotate(90deg); }
+
+  .body { padding: 0 20px 18px 74px; }
+  .body ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .body li { display: flex; gap: 10px; align-items: flex-start; font-size: .93rem; }
+  .body li::before { content: "○"; color: var(--muted); flex: none; }
+  .body li.ok::before { content: "✓"; color: var(--green); font-weight: 700; }
+  .body .note { margin-top: 12px; font-size: .85rem; color: var(--muted); padding: 10px 12px; border-left: 3px solid var(--teal); background: #1fa3b80f; border-radius: 0 8px 8px 0; }
+  code { font-family: Consolas, "Cascadia Code", monospace; font-size: .85em; background: #0b1126; padding: 1px 6px; border-radius: 6px; color: #b9e6ee; }
+
+  /* Sezioni */
+  h2 { margin: 52px 0 6px; font-size: 1.4rem; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+
+  /* Architettura */
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: stretch; }
+  .layer { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; position: relative; }
+  .layer h4 { margin: 0 0 6px; font-size: .95rem; }
+  .layer p { margin: 0; font-size: .84rem; color: var(--muted); }
+  .layer .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--teal); font-weight: 700; }
+  .layer:not(:last-child)::after {
+    content: "→"; position: absolute; right: -10px; top: 50%; transform: translate(50%, -50%);
+    color: var(--gold); font-weight: 700; z-index: 1;
+  }
+
+  /* Giochi */
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .game { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .game h4 { margin: 0; font-size: .98rem; display: flex; justify-content: space-between; gap: 8px; }
+  .game p { margin: 6px 0 0; font-size: .84rem; color: var(--muted); }
+
+  /* Rischi */
+  .risks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .risk { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 12px; padding: 14px 16px; }
+  .risk h4 { margin: 0 0 4px; font-size: .95rem; }
+  .risk p { margin: 0; font-size: .86rem; color: var(--muted); }
+
+  footer { margin-top: 56px; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--line); padding-top: 18px; }
+  footer a { color: var(--teal); }
+
+  @media (max-width: 760px) {
+    .arch { grid-template-columns: 1fr 1fr; }
+    .layer::after { display: none; }
+    .body { padding-left: 20px; }
+    .hero h1 { font-size: 1.9rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <img class="banner" src="project/meta/banner.png" alt="Banner della Pokébanca">
+    <div>
+      <h1>Roadmap della Pokébanca</h1>
+      <p>App homebrew per Nintendo 3DS che legge i salvataggi dei giochi Pokémon GBA e delle romhack, mostra squadra e box del PC e li collega a una banca personale sulla SD.</p>
+      <div class="tags">
+        <span class="tag">Branch <code>app/pokebanca</code></span>
+        <span class="tag">C · libctru · citro2d</span>
+        <span class="tag">Salvataggi da PokeDaisy</span>
+        <span class="tag">ID <code>0x52FC9</code></span>
+      </div>
+    </div>
+  </header>
+
+  <section class="progress-card" aria-label="Avanzamento">
+    <div class="progress-head">
+      <strong>Avanzamento complessivo</strong>
+      <span id="progress-text"></span>
+    </div>
+    <div class="bar" id="bar"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--green)"></i>Completata</span>
+      <span><i class="dot" style="background:var(--gold)"></i>Prossima</span>
+      <span><i class="dot" style="background:#5a6a94"></i>Da fare</span>
+    </div>
+  </section>
+
+  <h2>Le fasi</h2>
+  <p class="lead">Ogni fase produce qualcosa che si può provare. Clicca su una fase per vedere i dettagli.</p>
+
+  <div class="filters" role="group" aria-label="Filtra le fasi">
+    <button class="on" data-filter="all">Tutte</button>
+    <button data-filter="done">Completate</button>
+    <button data-filter="next">Prossima</button>
+    <button data-filter="todo">Da fare</button>
+  </div>
+
+  <div class="timeline">
+
+    <div class="phase" data-status="done">
+      <span class="node">✓</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">🔍</span>
+          <span class="title"><h3>Fase 1 · Lettura dei salvataggi di Unbound</h3><p>Nucleo in C che legge squadra e box, testato sul PC</p></span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li class="ok">Contenitore Gen3: due copie alternate, scelta della più recente, checksum delle sezioni</li>
+            <li class="ok">Riconoscimento di Unbound dalla firma <code>0x01121999</code></li>
+            <li class="ok">Squadra: record da 100 byte non cifrati</li>
+            <li class="ok">PC: 24 box + Preset, record compressi da 58 byte sparsi in più settori</li>
+            <li class="ok">Tabelle dati: 1267 specie, mosse, strumenti, abilità, curve di crescita (da PUSE, MIT)</li>
+            <li class="ok">Tool per PC <code>docker compose run --rm pkdump</code></li>
+            <li class="ok">Test dei box con un salvataggio costruito sul layout indipendente di Unbound-Cloud</li>
+          </ul>
+          <div class="note">Verificato sul salvataggio reale: 5 Pokémon in squadra con specie, livelli, nature, mosse, IV ed EV corretti.</div>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="done">
+      <span class="node">✓</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">🎨</span>
+          <span class="title"><h3>Identità dell'app</h3><p>Manifest, ID univoco, icona e banner</p></span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li class="ok">Nome <code>pokebanca</code>, titolo "Pokébanca", codice <code>CTR-H-PKBN</code></li>
+            <li class="ok">UNIQUE_ID <code>0x52FC9</code> verificato libero con <code>tools/uniqueid.py</code></li>
+            <li class="ok">Icona e banner originali a tema caveau, generati da <code>scripts/make_art.py</code></li>
+            <li>Suono del banner dedicato</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="next">
+      <span class="node">2</span>
+      <details class="card" open>
+        <summary>
+          <span class="emoji">🖥️</span>
+          <span class="title"><h3>Fase 2 · Interfaccia 3DS</h3><p>Vedere squadra e box direttamente sulla console</p></span>
+          <span class="badge next">Prossima</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>Elenco dei salvataggi trovati in <code>sdmc:/pokedaisy/roms/</code>, con il gioco riconosciuto in automatico</li>
+            <li>Schermo inferiore: griglia del box (6×5) con navigazione a tasti e touch</li>
+            <li>Schermo superiore: scheda del Pokémon con statistiche, IV/EV, natura, abilità e mosse</li>
+            <li>Cambio box con L/R, vista squadra</li>
+            <li>Tabelle dati caricate da <code>romfs</code></li>
+            <li>Icone dei Pokémon disegnate da noi o segnaposto testuali (nessuno sprite originale)</li>
+          </ul>
+          <div class="note">Sola lettura: in questa fase l'app non scrive mai sul salvataggio.</div>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">3</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">🏦</span>
+          <span class="title"><h3>Fase 3 · La banca</h3><p>Spostare Pokémon fra i box del gioco e la banca</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>Formato della banca su SD: Pokémon in formato comune + byte originali per la copia esatta</li>
+            <li>Box della banca illimitati, con nomi personalizzabili</li>
+            <li>Deposito e prelievo con trascinamento sul touch</li>
+            <li>Scrittura sicura: backup automatico, ricalcolo checksum, rilettura di verifica</li>
+            <li>Squadra: campo "checksum" di Unbound lasciato a zero (evita il cambio di specie in lotta)</li>
+            <li>Settori extra 30–31 gestiti a parte (non appartengono alle due copie)</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">4</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">✏️</span>
+          <span class="title"><h3>Fase 4 · Copia, incolla e modifica</h3><p>Editor dei Pokémon in banca e nei box</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>Copia e incolla fra slot, box e banca</li>
+            <li>Modifica di soprannome, livello, natura, abilità, mosse, IV, EV, strumento e Ball</li>
+            <li>Controlli di coerenza: mosse esistenti, EV totali, abilità disponibili per la specie</li>
+            <li>Ricalcolo del PID quando si cambia natura o abilità, mantenendo genere e cromatico</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">5</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">✨</span>
+          <span class="title"><h3>Fase 5 · Generatore</h3><p>Creare Pokémon da zero</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>Ricerca della specie per nome, con le forme regionali</li>
+            <li>Valori iniziali sensati: livello, mosse apprese, amicizia, Ball</li>
+            <li>Opzioni cromatico e abilità nascosta</li>
+            <li>Il risultato va in banca, poi si sposta nel gioco come gli altri</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">6</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">🔁</span>
+          <span class="title"><h3>Fase 6 · Altri giochi e trasferimenti</h3><p>FireRed, Emerald, altre romhack e conversione fra giochi</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>FireRed ed Emerald originali: Pokémon cifrati e sezioni in ordine variabile</li>
+            <li>Radical Red e altre hack CFRU (PUSE ha già un profilo per Radical Red)</li>
+            <li>Tabelle di corrispondenza per gioco: specie, mosse, strumenti → ID comuni</li>
+            <li>Regole quando la destinazione non supporta specie, mosse o abilità: blocco con spiegazione</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">7</span>
+      <details class="card">
+        <summary>
+          <span class="emoji">🚀</span>
+          <span class="title"><h3>Fase 7 · Rifinitura e rilascio</h3><p>Pronta da usare tutti i giorni</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li>Ricerca e filtri nella banca (specie, cromatici, IV perfetti)</li>
+            <li>Esportazione e importazione dei Pokémon come file</li>
+            <li>Release <code>.cia</code> e <code>.3dsx</code> con QR per l'installazione da FBI</li>
+            <li>Guida d'uso nel README</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+  </div>
+
+  <h2>Come è fatta</h2>
+  <p class="lead">Ogni livello parla solo con quello accanto: aggiungere un gioco significa aggiungere un modulo e delle tabelle, non riscrivere l'app.</p>
+  <div class="arch">
+    <div class="layer"><span class="k">Ingresso</span><h4>Salvataggio</h4><p><code>.sav</code> da 128 KB sulla SD, accanto alla ROM in PokeDaisy</p></div>
+    <div class="layer"><span class="k">gen3save.c</span><h4>Contenitore</h4><p>Copie alternate, sezioni, checksum, firma del gioco</p></div>
+    <div class="layer"><span class="k">unbound.c · …</span><h4>Modulo del gioco</h4><p>Squadra e box nel formato specifico di ogni gioco</p></div>
+    <div class="layer"><span class="k">pk.h · gamedata</span><h4>Formato comune</h4><p>Un Pokémon uguale per tutti i giochi, con nomi dalle tabelle TSV</p></div>
+  </div>
+
+  <h2>Giochi supportati</h2>
+  <p class="lead">Dove si trova oggi il supporto per ogni gioco.</p>
+  <div class="games">
+    <div class="game"><h4>Pokémon Unbound <span class="badge done">Lettura</span></h4><p>v2.1.x, motore CFRU. Squadra e 24 box + Preset.</p></div>
+    <div class="game"><h4>FireRed / LeafGreen <span class="badge todo">Fase 6</span></h4><p>Formato Gen3 originale, Pokémon cifrati.</p></div>
+    <div class="game"><h4>Emerald / Ruby / Sapphire <span class="badge todo">Fase 6</span></h4><p>Stesso formato Pokémon, layout del salvataggio diverso.</p></div>
+    <div class="game"><h4>Radical Red <span class="badge todo">Fase 6</span></h4><p>Hack CFRU, profilo già documentato da PUSE.</p></div>
+  </div>
+
+  <h2>Rischi da tenere d'occhio</h2>
+  <p class="lead">I punti dove un errore costa di più, e come li evitiamo.</p>
+  <div class="risks">
+    <div class="risk"><h4>Salvataggio corrotto</h4><p>Backup prima di ogni scrittura, rilettura dopo, e prove sul PC con <code>pkdump</code> prima che sulla console.</p></div>
+    <div class="risk"><h4>Specie cambiata in lotta</h4><p>Unbound reinterpreta il campo "checksum" della squadra: va lasciato a zero quando si scrive.</p></div>
+    <div class="risk"><h4>Versioni diverse di Unbound</h4><p>Riconoscere la versione dalla firma e rifiutare quelle non verificate invece di indovinare.</p></div>
+    <div class="risk"><h4>Copyright</h4><p>Niente sprite o grafica dei giochi: icone nostre o testo. I dati di gioco vengono da PUSE con licenza MIT.</p></div>
+  </div>
+
+  <footer>
+    Riferimenti:
+    <a href="https://github.com/Zannael/PUSE">PUSE</a> ·
+    <a href="https://github.com/Skeli789/Unbound-Cloud">Unbound-Cloud</a> ·
+    <a href="https://github.com/lidor30/pokedaisy">PokeDaisy</a>
+  </footer>
+</div>
+
+<script>
+  // Barra di avanzamento calcolata dagli stati delle fasi.
+  const phases = [...document.querySelectorAll(".phase")];
+  const count = s => phases.filter(p => p.dataset.status === s).length;
+  const total = phases.length;
+  const colors = { done: "var(--green)", next: "var(--gold)", todo: "#5a6a94" };
+  const bar = document.getElementById("bar");
+  for (const s of ["done", "next", "todo"]) {
+    const seg = document.createElement("i");
+    seg.style.width = (count(s) / total * 100) + "%";
+    seg.style.background = colors[s];
+    bar.appendChild(seg);
+  }
+  document.getElementById("progress-text").textContent =
+    `${count("done")} di ${total} tappe completate · ${Math.round(count("done") / total * 100)}%`;
+
+  // Filtri per stato.
+  document.querySelectorAll(".filters button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filters button").forEach(b => b.classList.toggle("on", b === btn));
+      const f = btn.dataset.filter;
+      phases.forEach(p => { p.style.display = f === "all" || p.dataset.status === f ? "" : "none"; });
+    });
+  });
+</script>
+</body>
+</html>
