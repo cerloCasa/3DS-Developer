@@ -17,3 +17,9 @@ testdata/
 
 # Tool di test per PC della Pokebanca
 project/tests/pkdump
+project/tests/romdump
+project/tests/libtest
+project/tests/banktest
+
+# Grafica estratta dalla ROM per il prototipo (resta in locale)
+project/prototype/*.local.*

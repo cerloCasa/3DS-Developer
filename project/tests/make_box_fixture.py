@@ -3,7 +3,8 @@
 
 Converte i Pokemon della squadra nel formato compresso dei box (58 byte) e li
 mette in slot scelti apposta: primo box, un record a cavallo fra due settori,
-box 20 e 23 (che stanno in settori diversi) e il box Preset. Il layout segue
+box 20 e 23 (che stanno in settori diversi) e il box Preset. I checksum
+vengono ricalcolati, cosi' il gioco accetta il file. Il layout segue
 Unbound-Cloud (server/src/SaveBlockProcessing.py), indipendente da unbound.c.
 
 Uso: python3 make_box_fixture.py <in.sav> <out.sav>
@@ -57,6 +58,21 @@ def write_stream(d, secs, first_block, stream_index, rec):
             block, pos = block + 1, START[block + 1]
 
 
+# Lunghezza del checksum per sezione (profilo unbound-2.1.1.1 di PUSE).
+# La sezione 4 non ha un checksum ricalcolabile; i settori 30-31 non ne hanno.
+CHECKSUM_LEN = {0: 3876, 13: 1104}
+
+
+def fix_checksums(d, secs):
+    """Ricalcola i checksum dello slot attivo, come fa il gioco."""
+    for sid, off in secs.items():
+        if sid == 4:
+            continue
+        n = CHECKSUM_LEN.get(sid, BLOCK_DATA)
+        s = sum(struct.unpack_from("<%dI" % (n // 4), d, off)) & 0xFFFFFFFF
+        struct.pack_into("<H", d, off + 0xFF6, ((s >> 16) + (s & 0xFFFF)) & 0xFFFF)
+
+
 def party_to_box(p):
     """Record party (100 byte) -> record box compresso (58 byte)."""
     g, a, e, x = p[32:44], p[44:56], p[56:68], p[68:80]
@@ -104,6 +120,7 @@ def main():
     d[off:off + MON] = mons[1]
     print(f"box preset slot 5 specie {struct.unpack_from('<H', mons[1], 28)[0]}")
 
+    fix_checksums(d, secs)
     open(dst, "wb").write(d)
 
 

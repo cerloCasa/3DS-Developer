@@ -12,6 +12,7 @@ typedef struct {
     uint8_t growth;        // curva di crescita Gen3 (0..5)
     uint16_t abilities[3]; // slot 0, slot 1, nascosta
     uint8_t gender;        // soglia genere (0 = solo maschi, 254 = solo femmine, 255 = senza genere)
+    uint8_t types[2];      // numerazione CFRU (vedi pk_type_name); uguali se monotipo
 } gd_species;
 
 typedef struct {

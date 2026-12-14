@@ -5,7 +5,8 @@ PUSE (https://github.com/Zannael/PUSE, licenza MIT) contiene i dati di
 Pokemon Unbound estratti dalla ROM. Questo script li trasforma in file TSV
 semplici da leggere in C sul 3DS:
 
-  species.tsv    id  nome  curva_crescita  abilita1  abilita2  abilita_nascosta  soglia_genere
+  species.tsv    id  nome  curva_crescita  abilita1  abilita2  abilita_nascosta  soglia_genere  tipo1  tipo2
+                 (tipi con la numerazione CFRU: 0 Normale ... 17 Buio, 23 Folletto)
   moves.tsv      id  nome
   items.tsv      id  nome
   abilities.tsv  id  nome
@@ -47,6 +48,7 @@ def main():
     growth = json.loads((src / "species_growth_rates.json").read_text(encoding="utf-8"))
     abilities = json.loads((src / "species_abilities_meta.json").read_text(encoding="utf-8"))
     identity = json.loads((src / "species_identity_meta.json").read_text(encoding="utf-8"))
+    types = json.loads((src / "species_types.json").read_text(encoding="utf-8"))
 
     rows = []
     for sid in sorted(species):
@@ -62,6 +64,8 @@ def main():
             ab.get("ability_2_id", 0),
             ab.get("hidden_ability_id", 0),
             identity.get(k, {}).get("gender_threshold", 127),
+            types.get(k, {}).get("type1_id", 0),
+            types.get(k, {}).get("type2_id", types.get(k, {}).get("type1_id", 0)),
         ])
     write_tsv(dst / "species.tsv", rows)
 

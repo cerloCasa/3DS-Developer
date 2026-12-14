@@ -8,7 +8,7 @@
 
 // --- Lettura TSV -------------------------------------------------------------
 
-#define MAX_COLS 8
+#define MAX_COLS 12
 
 // Divide `line` sui tab (modifica la stringa). Restituisce il numero di colonne.
 static int split_tabs(char *line, char **cols) {
@@ -70,7 +70,8 @@ static bool load_species(gamedata *gd, const char *dir) {
     if (!f) return false;
     char line[256], *cols[MAX_COLS];
     while (fgets(line, sizeof(line), f)) {
-        if (split_tabs(line, cols) < 7) continue;
+        int ncols = split_tabs(line, cols);
+        if (ncols < 7) continue;
         unsigned id = (unsigned)strtoul(cols[0], NULL, 10);
         if (!ensure_size((void **)&gd->species, &gd->species_count, id, sizeof(gd_species))) break;
         gd_species *s = &gd->species[id];
@@ -79,6 +80,8 @@ static bool load_species(gamedata *gd, const char *dir) {
         s->growth = (uint8_t)atoi(cols[2]);
         for (int i = 0; i < 3; i++) s->abilities[i] = (uint16_t)atoi(cols[3 + i]);
         s->gender = (uint8_t)atoi(cols[6]);
+        s->types[0] = ncols > 7 ? (uint8_t)atoi(cols[7]) : 0;
+        s->types[1] = ncols > 8 ? (uint8_t)atoi(cols[8]) : s->types[0];
     }
     fclose(f);
     return true;
@@ -175,3 +178,23 @@ static const char *const NATURES[25] = {
 };
 
 const char *pk_nature_name(uint8_t nature) { return nature < 25 ? NATURES[nature] : "?"; }
+
+const char *pk_type_name(uint8_t type) {
+    static const char *const NAMES[18] = {
+        "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel",
+        "???", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark",
+    };
+    if (type == PK_TYPE_FAIRY) return "Fairy";
+    return type < 18 ? NAMES[type] : "???";
+}
+
+// Ball di Unbound (ID del campo "ball" del Pokemon), da PUSE.
+const char *pk_ball_name(uint8_t ball) {
+    static const char *const BALLS[] = {
+        "Master Ball", "Ultra Ball", "Great Ball", "Poke Ball", "Safari Ball", "Net Ball", "Dive Ball",
+        "Nest Ball", "Repeat Ball", "Timer Ball", "Luxury Ball", "Premier Ball", "Dusk Ball", "Heal Ball",
+        "Quick Ball", "Cherish Ball", "Park Ball", "Fast Ball", "Level Ball", "Lure Ball", "Heavy Ball",
+        "Love Ball", "Friend Ball", "Moon Ball", "Sport Ball", "Beast Ball", "Dream Ball",
+    };
+    return ball < sizeof(BALLS) / sizeof(BALLS[0]) ? BALLS[ball] : "?";
+}

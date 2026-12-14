@@ -49,6 +49,88 @@ static bool pc_stream_read(const gen3_save *save, size_t offset, uint8_t *dst, s
     return len == 0;
 }
 
+// Lunghezza su cui il gioco calcola il checksum di ogni sezione logica
+// (profilo unbound-2.1.1.1 di PUSE, verificato sul salvataggio reale).
+// 0 = non ricalcolabile ("opaque" in PUSE): la sezione 4 non va toccata.
+static size_t checksum_len(unsigned id) {
+    switch (id) {
+    case 0: return 3876;
+    case 4: return 0;
+    case 13: return 1104;
+    default: return 4080;
+    }
+}
+
+static void touch(gen3_save *save, unsigned section) {
+    size_t len = checksum_len(section);
+    // I settori 30 e 31 sono fuori dagli slot e non hanno checksum.
+    if (section < GEN3_SECTIONS_PER_SLOT && len) gen3_section_update_checksum(save, section, len);
+}
+
+static bool pc_stream_write(gen3_save *save, size_t offset, const uint8_t *src, size_t len) {
+    size_t base = 0;
+    for (size_t r = 0; r < PC_REGION_COUNT && len > 0; r++) {
+        size_t rlen = PC_REGIONS[r].end - PC_REGIONS[r].start;
+        if (offset < base + rlen) {
+            unsigned id = PC_REGIONS[r].section;
+            uint8_t *sec = gen3_section(save, id);
+            if (!sec || (id < GEN3_SECTIONS_PER_SLOT && !checksum_len(id))) return false;
+            size_t in = offset - base;
+            size_t n = rlen - in < len ? rlen - in : len;
+            memcpy(sec + PC_REGIONS[r].start + in, src, n);
+            touch(save, id);
+            src += n;
+            offset += n;
+            len -= n;
+        }
+        base += rlen;
+    }
+    return len == 0;
+}
+
+bool unbound_checksums_ok(const gen3_save *save) {
+    for (unsigned id = 0; id < GEN3_SECTIONS_PER_SLOT; id++) {
+        size_t len = checksum_len(id);
+        if (!len) continue;
+        const uint8_t *sec = gen3_section(save, id);
+        if (gen3_checksum(sec, len) != gen3_section_stored_checksum(save, id)) return false;
+    }
+    return true;
+}
+
+bool unbound_box_raw(const gen3_save *save, unsigned box, unsigned slot, uint8_t rec[UNBOUND_BOX_SIZE]) {
+    if (slot >= UNBOUND_BOX_SLOTS) return false;
+    if (box == UNBOUND_PRESET_BOX) {
+        memcpy(rec, gen3_section(save, PRESET_SECTION) + PRESET_START + slot * UNBOUND_BOX_SIZE, UNBOUND_BOX_SIZE);
+        return true;
+    }
+    if (box >= UNBOUND_BOX_COUNT) return false;
+    return pc_stream_read(save, (size_t)(box * UNBOUND_BOX_SLOTS + slot) * UNBOUND_BOX_SIZE, rec, UNBOUND_BOX_SIZE);
+}
+
+bool unbound_box_slot_empty(const uint8_t rec[UNBOUND_BOX_SIZE]) {
+    for (unsigned i = 0; i < UNBOUND_BOX_SIZE; i++)
+        if (rec[i]) return false;
+    return true;
+}
+
+bool unbound_box_set(gen3_save *save, unsigned box, unsigned slot, const uint8_t *rec) {
+    static const uint8_t EMPTY[UNBOUND_BOX_SIZE];
+    if (box >= UNBOUND_BOX_COUNT || slot >= UNBOUND_BOX_SLOTS) return false; // Preset escluso
+    return pc_stream_write(save, (size_t)(box * UNBOUND_BOX_SLOTS + slot) * UNBOUND_BOX_SIZE, rec ? rec : EMPTY,
+                           UNBOUND_BOX_SIZE);
+}
+
+#define DEX_SECTION       1
+#define DEX_CAUGHT_OFFSET 909
+#define DEX_MAX           809
+
+bool unbound_dex_caught(const gen3_save *save, unsigned national) {
+    if (national == 0 || national > DEX_MAX) return false;
+    unsigned bit = national - 1;
+    return (gen3_section(save, DEX_SECTION)[DEX_CAUGHT_OFFSET + bit / 8] >> (bit % 8)) & 1;
+}
+
 // --- Detect / allenatore ---------------------------------------------------
 
 bool unbound_detect(const gen3_save *save) {
@@ -143,16 +225,7 @@ bool unbound_party_get(const gen3_save *save, unsigned index, pk_mon *out) {
 
 bool unbound_box_get(const gen3_save *save, unsigned box, unsigned slot, pk_mon *out) {
     uint8_t rec[UNBOUND_BOX_SIZE];
-    if (slot >= UNBOUND_BOX_SLOTS) return false;
-    if (box == UNBOUND_PRESET_BOX) {
-        const uint8_t *sec = gen3_section(save, PRESET_SECTION);
-        memcpy(rec, sec + PRESET_START + slot * UNBOUND_BOX_SIZE, UNBOUND_BOX_SIZE);
-    } else if (box < UNBOUND_BOX_COUNT) {
-        size_t off = (size_t)(box * UNBOUND_BOX_SLOTS + slot) * UNBOUND_BOX_SIZE;
-        if (!pc_stream_read(save, off, rec, UNBOUND_BOX_SIZE)) return false;
-    } else {
-        return false;
-    }
+    if (!unbound_box_raw(save, box, slot, rec)) return false;
     unbound_decode_box(rec, out);
     return true;
 }

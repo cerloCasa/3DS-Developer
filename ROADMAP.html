@@ -221,64 +221,72 @@
       </details>
     </div>
 
-    <div class="phase" data-status="next">
+    <div class="phase" data-status="done">
       <span class="node">2</span>
-      <details class="card" open>
+      <details class="card">
         <summary>
           <span class="emoji">🖥️</span>
           <span class="title"><h3>Fase 2 · Interfaccia 3DS</h3><p>Vedere squadra e box direttamente sulla console</p></span>
-          <span class="badge next">Prossima</span><span class="chev">›</span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Elenco dei salvataggi trovati in <code>sdmc:/pokedaisy/roms/</code>, con il gioco riconosciuto in automatico</li>
-            <li>Schermo inferiore: griglia del box (6×5) con navigazione a tasti e touch</li>
-            <li>Schermo superiore: scheda del Pokémon con statistiche, IV/EV, natura, abilità e mosse</li>
-            <li>Cambio box con L/R, vista squadra</li>
-            <li>Tabelle dati caricate da <code>romfs</code></li>
-            <li>Icone dei Pokémon disegnate da noi o segnaposto testuali (nessuno sprite originale)</li>
+            <li class="ok">Prototipo HTML approvato (<code>project/prototype/ui-fase2.html</code>)</li>
+            <li class="ok">Elenco dei salvataggi trovati in <code>sdmc:/pokedaisy/roms/</code>, con il gioco riconosciuto in automatico</li>
+            <li class="ok">Schermo inferiore: squadra, griglia del box (6×5) con L/R e Preset, navigazione a tasti e touch</li>
+            <li class="ok">Schermo superiore: scheda con tipi, mosse, IV/EV, natura, abilità, strumento e Ball</li>
+            <li class="ok">Pagina <code>Y</code>: catena evolutiva e prossime mosse per livello</li>
+            <li class="ok">Sprite e icone letti a runtime dalla ROM dell'utente (nessuno sprite nella repo); segnaposto se la ROM manca</li>
+            <li class="ok">Icone dei tipi ed emblemi originali, generati da <code>scripts/make_ui_gfx.py</code></li>
+            <li class="ok">Provata sulla console: romfs nel CIA, testi ingranditi per lo schermo del 3DS, emblema di Unbound</li>
           </ul>
           <div class="note">Sola lettura: in questa fase l'app non scrive mai sul salvataggio.</div>
         </div>
       </details>
     </div>
 
-    <div class="phase" data-status="todo">
+    <div class="phase" data-status="done">
       <span class="node">3</span>
       <details class="card">
         <summary>
           <span class="emoji">🏦</span>
           <span class="title"><h3>Fase 3 · La banca</h3><p>Spostare Pokémon fra i box del gioco e la banca</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Formato della banca su SD: Pokémon in formato comune + byte originali per la copia esatta</li>
-            <li>Box della banca illimitati, con nomi personalizzabili</li>
-            <li>Deposito e prelievo con trascinamento sul touch</li>
-            <li>Scrittura sicura: backup automatico, ricalcolo checksum, rilettura di verifica</li>
-            <li>Squadra: campo "checksum" di Unbound lasciato a zero (evita il cambio di specie in lotta)</li>
-            <li>Settori extra 30–31 gestiti a parte (non appartengono alle due copie)</li>
+            <li class="ok">Banca su SD (<code>sdmc:/3ds/pokebanca/banca.pkb</code>): byte originali di ogni Pokémon, CRC32 di controllo; un file danneggiato non viene mai sovrascritto</li>
+            <li class="ok">Box della banca illimitati (ne resta sempre uno vuoto in fondo), rinominabili con <code>SELECT</code> o toccando il nome</li>
+            <li class="ok">Deposito e prelievo: <code>A</code> prende e posa, anche cambiando vista; trascinamento col pennino dentro la stessa vista</li>
+            <li class="ok">Solo spostamenti, mai copie: journal + ordine fisso delle scritture; al riavvio uno spostamento interrotto si completa o si annulla</li>
+            <li class="ok">Scrittura sicura: file <code>.tmp</code> verificato prima di sostituire l'originale, backup automatico (ultimi 10) in <code>sdmc:/3ds/pokebanca/backup/</code></li>
+            <li class="ok">Checksum ricalcolati con le lunghezze di Unbound (sezione 0: 3876, 13: 1104, sezione 4 mai toccata); se i checksum del file non tornano la scrittura è bloccata</li>
+            <li class="ok">Settori extra 30–31 (box 20–22) scritti senza checksum, come fa il gioco</li>
+            <li class="ok">Se il <code>.sav</code> cambia sulla SD dopo l'apertura, l'app si ferma invece di sovrascriverlo</li>
+            <li class="ok">Squadra e Preset in sola lettura: la squadra si gestisce nel gioco</li>
+            <li class="ok">Test su PC (<code>tests/banktest</code>): deposito, prelievo, scambi, interruzioni simulate, giro completo di tutti i box con file finale identico all'originale</li>
+            <li class="ok">Provata sulla console: deposito e prelievo verificati nel gioco (elenco dei salvataggi corretto: <code>rewinddir</code> non funziona sulla SD del 3DS)</li>
           </ul>
         </div>
       </details>
     </div>
 
-    <div class="phase" data-status="todo">
+    <div class="phase" data-status="next">
       <span class="node">4</span>
-      <details class="card">
+      <details class="card" open>
         <summary>
-          <span class="emoji">✏️</span>
-          <span class="title"><h3>Fase 4 · Copia, incolla e modifica</h3><p>Editor dei Pokémon in banca e nei box</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="emoji">⚙️</span>
+          <span class="title"><h3>Fase 4 · Motore di modifica</h3><p>Le operazioni che il negozio vende, senza un editor libero</p></span>
+          <span class="badge next">Prossima</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Copia e incolla fra slot, box e banca</li>
-            <li>Modifica di soprannome, livello, natura, abilità, mosse, IV, EV, strumento e Ball</li>
-            <li>Controlli di coerenza: mosse esistenti, EV totali, abilità disponibili per la specie</li>
-            <li>Ricalcolo del PID quando si cambia natura o abilità, mantenendo genere e cromatico</li>
+            <li>Operazioni singole e verificate: IV, EV, livello con mosse imparate, mossa dal learnset, natura, cromatico</li>
+            <li>Controlli di coerenza: limiti di IV ed EV, mosse esistenti, statistiche ricalcolate</li>
+            <li>Ricalcolo del PID per natura e cromatico, mantenendo genere e abilità</li>
+            <li>Test su PC con <code>pkdump</code> per ogni operazione prima di usarla sulla console</li>
           </ul>
+          <div class="note">Niente editor libero né copia e incolla: ogni modifica passa dal negozio e si paga in Monete di gioco.</div>
         </div>
       </details>
     </div>
@@ -287,17 +295,21 @@
       <span class="node">5</span>
       <details class="card">
         <summary>
-          <span class="emoji">✨</span>
-          <span class="title"><h3>Fase 5 · Generatore</h3><p>Creare Pokémon da zero</p></span>
+          <span class="emoji">🥚</span>
+          <span class="title"><h3>Fase 5 · Creazione di uova</h3><p>Il motore che genera le uova vendute dal negozio</p></span>
           <span class="badge todo">Da fare</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Ricerca della specie per nome, con le forme regionali</li>
-            <li>Valori iniziali sensati: livello, mosse apprese, amicizia, Ball</li>
-            <li>Opzioni cromatico e abilità nascosta</li>
-            <li>Il risultato va in banca, poi si sposta nel gioco come gli altri</li>
+            <li>Si scelgono solo specie (forma base, comprese le regionali), genere e natura</li>
+            <li>Solo famiglie con almeno un Pokémon registrato come <b>catturato</b> nel Pokédex del salvataggio (es. Dragonite catturato sblocca l'uovo di Dratini); le altre appaiono come sagome bloccate</li>
+            <li>Lettura dei flag "catturato" del Pokédex di Unbound: sezione 1, offset 909, 125 byte (un bit per numero nazionale, fino al 809; dal profilo di PUSE)</li>
+            <li>Uovo valido per Unbound: flag uovo, passi alla schiusa, mosse iniziali, Ball, ID dell'allenatore</li>
+            <li>IV casuali, abilità normale casuale, EV a zero, mosse iniziali della specie, mai cromatico: il resto si compra dopo la schiusa</li>
+            <li>PID cercato in modo da dare genere e natura scelti senza essere cromatico</li>
+            <li>L'uovo va nel primo posto libero del PC; se il PC è pieno l'acquisto è bloccato prima di pagare</li>
           </ul>
+          <div class="note">Nessun generatore libero: le uova si ottengono solo comprandole.</div>
         </div>
       </details>
     </div>
@@ -306,8 +318,38 @@
       <span class="node">6</span>
       <details class="card">
         <summary>
+          <span class="emoji">🪙</span>
+          <span class="title"><h3>Fase 6 · Monete di gioco e negozio</h3><p>Vendere Pokémon del PC e spendere le Monete di gioco del 3DS</p></span>
+          <span class="badge todo">Da fare</span><span class="chev">›</span>
+        </summary>
+        <div class="body">
+          <ul>
+            <li class="ok">Prototipo HTML del negozio (scheda Negozio in <code>project/prototype/ui-fase2.html</code>)</li>
+            <li class="ok">Prezzi e fasce in <code>romfs/config/negozio.ini</code>, modificabili dal prototipo; nell'app sostituibili con <code>sdmc:/3ds/pokebanca/negozio.ini</code></li>
+            <li>Lettura di <code>negozio.ini</code> in C: valori mancanti o non validi → predefiniti, con avviso</li>
+            <li>Controllo anti-sfruttamento all'avvio: se una combinazione di prezzi permette di creare monete comprando e rivendendo, l'app lo segnala</li>
+            <li>Lettura e scrittura delle Monete di gioco in <code>gamecoin.dat</code> (dati extra condivisi <code>f000000b</code>, totale a 16 bit all'offset <code>0x4</code>)</li>
+            <li>Scrittura minima e sicura: si cambia solo il totale, mai oltre 300, con copia di backup del file</li>
+            <li><b>Vendita</b> di Pokémon del PC, con conferma: il Pokémon esce dal salvataggio e le monete entrano</li>
+            <li>Prezzo di vendita predefinito dal totale delle statistiche base: &lt;400 → 1 · 400–499 → 2 · 500–579 → 3 · ≥580 → 8; +1 ogni 3 IV perfetti; cromatico +10</li>
+            <li><b>Uovo</b> con specie, genere e natura a scelta. Prezzo predefinito dalla fascia dell'evoluzione più forte della famiglia: &lt;400 → 6 · 400–499 → 10 · 500–579 → 20 · ≥580 → 40. L'uovo va nel primo posto libero del PC</li>
+            <li><b>IV +1 / IV −1</b> su una statistica, stesso prezzo (predefinito 1), sempre fra 0 e 31</li>
+            <li><b>EV +10 / EV −10</b> su una statistica, stesso prezzo (predefinito 1), rispettando i limiti 252 e 510</li>
+            <li><b>Caramella rara</b> (+1 livello, con le mosse imparate) 2 · confezione da 5 per 8</li>
+            <li><b>Mossa</b> dal learnset della specie 4 · <b>Natura</b> 10 · <b>Cromatico</b> 60 (nuovo PID che conserva natura, genere e abilità)</li>
+            <li>Ogni acquisto mostra il prezzo e le monete rimaste e chiede conferma</li>
+          </ul>
+          <div class="note">Usa il motore di scrittura delle fasi 3–5: ricalcolo del PID, creazione di Pokémon, scrittura sicura. Con un limite di 300 monete e 10 al giorno camminando, i prezzi predefiniti sono pensati per piccoli acquisti frequenti.</div>
+        </div>
+      </details>
+    </div>
+
+    <div class="phase" data-status="todo">
+      <span class="node">7</span>
+      <details class="card">
+        <summary>
           <span class="emoji">🔁</span>
-          <span class="title"><h3>Fase 6 · Altri giochi e trasferimenti</h3><p>FireRed, Emerald, altre romhack e conversione fra giochi</p></span>
+          <span class="title"><h3>Fase 7 · Altri giochi e trasferimenti</h3><p>FireRed, Emerald, altre romhack e conversione fra giochi</p></span>
           <span class="badge todo">Da fare</span><span class="chev">›</span>
         </summary>
         <div class="body">
@@ -322,17 +364,16 @@
     </div>
 
     <div class="phase" data-status="todo">
-      <span class="node">7</span>
+      <span class="node">8</span>
       <details class="card">
         <summary>
           <span class="emoji">🚀</span>
-          <span class="title"><h3>Fase 7 · Rifinitura e rilascio</h3><p>Pronta da usare tutti i giorni</p></span>
+          <span class="title"><h3>Fase 8 · Rifinitura e rilascio</h3><p>Pronta da usare tutti i giorni</p></span>
           <span class="badge todo">Da fare</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
             <li>Ricerca e filtri nella banca (specie, cromatici, IV perfetti)</li>
-            <li>Esportazione e importazione dei Pokémon come file</li>
             <li>Release <code>.cia</code> e <code>.3dsx</code> con QR per l'installazione da FBI</li>
             <li>Guida d'uso nel README</li>
           </ul>
@@ -355,9 +396,9 @@
   <p class="lead">Dove si trova oggi il supporto per ogni gioco.</p>
   <div class="games">
     <div class="game"><h4>Pokémon Unbound <span class="badge done">Lettura</span></h4><p>v2.1.x, motore CFRU. Squadra e 24 box + Preset.</p></div>
-    <div class="game"><h4>FireRed / LeafGreen <span class="badge todo">Fase 6</span></h4><p>Formato Gen3 originale, Pokémon cifrati.</p></div>
-    <div class="game"><h4>Emerald / Ruby / Sapphire <span class="badge todo">Fase 6</span></h4><p>Stesso formato Pokémon, layout del salvataggio diverso.</p></div>
-    <div class="game"><h4>Radical Red <span class="badge todo">Fase 6</span></h4><p>Hack CFRU, profilo già documentato da PUSE.</p></div>
+    <div class="game"><h4>FireRed / LeafGreen <span class="badge todo">Fase 7</span></h4><p>Formato Gen3 originale, Pokémon cifrati.</p></div>
+    <div class="game"><h4>Emerald / Ruby / Sapphire <span class="badge todo">Fase 7</span></h4><p>Stesso formato Pokémon, layout del salvataggio diverso.</p></div>
+    <div class="game"><h4>Radical Red <span class="badge todo">Fase 7</span></h4><p>Hack CFRU, profilo già documentato da PUSE.</p></div>
   </div>
 
   <h2>Rischi da tenere d'occhio</h2>
@@ -366,6 +407,7 @@
     <div class="risk"><h4>Salvataggio corrotto</h4><p>Backup prima di ogni scrittura, rilettura dopo, e prove sul PC con <code>pkdump</code> prima che sulla console.</p></div>
     <div class="risk"><h4>Specie cambiata in lotta</h4><p>Unbound reinterpreta il campo "checksum" della squadra: va lasciato a zero quando si scrive.</p></div>
     <div class="risk"><h4>Versioni diverse di Unbound</h4><p>Riconoscere la versione dalla firma e rifiutare quelle non verificate invece di indovinare.</p></div>
+    <div class="risk"><h4>Monete di gioco</h4><p>Se <code>gamecoin.dat</code> si corrompe il menu HOME può bloccarsi: si scrivono solo i 2 byte del totale, entro 300, con backup e rilettura.</p></div>
     <div class="risk"><h4>Copyright</h4><p>Niente sprite o grafica dei giochi: icone nostre o testo. I dati di gioco vengono da PUSE con licenza MIT.</p></div>
   </div>
 
