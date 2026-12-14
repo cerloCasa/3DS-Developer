@@ -110,6 +110,12 @@ uint16_t gen3_section_stored_checksum(const gen3_save *save, unsigned id) {
     return sec ? rd16(sec + GEN3_FOOTER_CHECKSUM) : 0;
 }
 
+void gen3_section_update_checksum(gen3_save *save, unsigned id, size_t length) {
+    if (id >= GEN3_SECTIONS_PER_SLOT || length > GEN3_PAYLOAD_SIZE) return;
+    uint8_t *sec = save->sections[id];
+    wr16(sec + GEN3_FOOTER_CHECKSUM, gen3_checksum(sec, length));
+}
+
 const char *gen3_status_str(gen3_status s) {
     switch (s) {
     case GEN3_OK: return "ok";

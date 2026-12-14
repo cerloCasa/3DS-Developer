@@ -68,3 +68,8 @@ static inline char pk_gender(const pk_mon *m, unsigned gender_threshold) {
 }
 
 const char *pk_nature_name(uint8_t nature);
+
+// Tipi con la numerazione CFRU/Gen3 (0 Normale ... 17 Buio, 23 Folletto).
+#define PK_TYPE_FAIRY 23
+const char *pk_type_name(uint8_t type); // nome inglese, "???" se sconosciuto
+const char *pk_ball_name(uint8_t ball);

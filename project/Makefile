@@ -65,10 +65,10 @@ RSF             :=  meta/app.rsf
 BUILD       :=  build
 SOURCES     :=  source source/core
 DATA        :=  data
-INCLUDES    :=  include
+INCLUDES    :=  include source/core
 GRAPHICS    :=  gfx
 GFXBUILD    :=  $(BUILD)
-#ROMFS      :=  romfs
+ROMFS       :=  romfs
 
 #---------------------------------------------------------------------------------
 # Opzioni di compilazione

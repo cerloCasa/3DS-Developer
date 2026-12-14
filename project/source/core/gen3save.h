@@ -48,5 +48,10 @@ uint8_t *gen3_section(const gen3_save *save, unsigned id);
 // Checksum Gen3: somma a 32 bit delle word, poi somma delle due meta' a 16 bit.
 uint16_t gen3_checksum(const uint8_t *payload, size_t length);
 uint16_t gen3_section_stored_checksum(const gen3_save *save, unsigned id);
+// Ricalcola e scrive nel footer il checksum della sezione logica `id` sui primi
+// `length` byte (la lunghezza dipende dal gioco). Non vale per i settori >= 14.
+void gen3_section_update_checksum(gen3_save *save, unsigned id, size_t length);
+// Dimensione dei dati da scrivere su file (senza i 16 byte di RTC non tocca nulla).
+static inline size_t gen3_save_size(const gen3_save *save) { return save->size; }
 
 const char *gen3_status_str(gen3_status s);
