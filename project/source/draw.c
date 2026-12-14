@@ -247,6 +247,18 @@ static void disc_part(size_t idx, float x, float y, float w, float h, u32 rgb) {
     sheet_image(idx, x, y, w, h, &tint);
 }
 
+void draw_mon_dark(float x, float y, float w, float h, unsigned species, mon_kind kind) {
+    const sprite_entry *sp = sprite_get(species, kind, false);
+    if (!sp) {
+        C2D_DrawEllipseSolid(x + w * .15f, y + h * .15f, 0, w * .7f, h * .7f, C2D_Color32(0x2a, 0x33, 0x52, 0xff));
+        return;
+    }
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, C2D_Color32(0, 0, 0, 0x8c), 1.0f);
+    C2D_Image img = {(C3D_Tex *)&sp->tex, &sp->sub};
+    C2D_DrawImageAt(img, x, y, 0, &tint, w / sp->sub.width, h / sp->sub.height);
+}
+
 void draw_mon(float x, float y, float w, float h, disc_inset disc, unsigned species, const uint8_t types[2],
               bool shiny, mon_kind kind, const char *name) {
     u32 c1 = draw_type_color(types[0]), c2 = draw_type_color(types[1]);

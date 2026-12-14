@@ -82,6 +82,7 @@ static bool load_species(gamedata *gd, const char *dir) {
         s->gender = (uint8_t)atoi(cols[6]);
         s->types[0] = ncols > 7 ? (uint8_t)atoi(cols[7]) : 0;
         s->types[1] = ncols > 8 ? (uint8_t)atoi(cols[8]) : s->types[0];
+        s->dex = ncols > 9 ? (uint16_t)atoi(cols[9]) : 0;
     }
     fclose(f);
     return true;
@@ -92,6 +93,16 @@ bool gamedata_load(gamedata *gd, const char *dir) {
     bool ok = load_species(gd, dir) && load_names(&gd->moves, dir, "moves.tsv") &&
               load_names(&gd->items, dir, "items.tsv") &&
               load_names(&gd->abilities, dir, "abilities.tsv");
+    if (ok && gd->species_count && (gd->egg_exclude = calloc(gd->species_count, 1))) {
+        // Forme che non nascono dalle uova e che i dati della ROM non distinguono.
+        FILE *f = open_in(dir, "egg_exclude.tsv");
+        char line[128];
+        while (f && fgets(line, sizeof(line), f)) {
+            unsigned id = (unsigned)strtoul(line, NULL, 10);
+            if (id && id < gd->species_count) gd->egg_exclude[id] = 1;
+        }
+        if (f) fclose(f);
+    }
     if (!ok) gamedata_free(gd);
     return ok;
 }
@@ -104,6 +115,7 @@ static void free_names(gd_names *t) {
 void gamedata_free(gamedata *gd) {
     for (unsigned i = 0; i < gd->species_count; i++) free(gd->species[i].name);
     free(gd->species);
+    free(gd->egg_exclude);
     free_names(&gd->moves);
     free_names(&gd->items);
     free_names(&gd->abilities);
@@ -161,6 +173,8 @@ static uint32_t exp_for_level(uint8_t growth, int64_t n) {
     }
     return e < 0 ? 0 : (uint32_t)e;
 }
+
+uint32_t gd_exp_for_level(uint8_t growth, unsigned level) { return exp_for_level(growth, level > 100 ? 100 : level); }
 
 uint8_t gd_level_from_exp(uint8_t growth, uint32_t exp) {
     uint8_t level = 1;

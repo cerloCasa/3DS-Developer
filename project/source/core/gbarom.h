@@ -51,7 +51,23 @@ bool gbarom_move_info(const gbarom *rom, unsigned move, gbarom_move *out);
 bool gbarom_species_types(const gbarom *rom, unsigned species, uint8_t types[2]);
 // Evoluzioni dirette (senza mega/gigamax). Restituisce quante.
 unsigned gbarom_evolutions(const gbarom *rom, unsigned species, gbarom_evo out[GBAROM_EVOS_MAX]);
+// Forme speciali raggiungibili da `species` (Mega, Gigamax...: metodi >= 0xFD).
+unsigned gbarom_special_forms(const gbarom *rom, unsigned species, uint16_t *out, unsigned max);
 unsigned gbarom_learnset(const gbarom *rom, unsigned species, gbarom_learn *out, unsigned max);
+
+// Dati di allevamento dalla tabella delle statistiche base.
+#define GBAROM_EGG_GROUP_DITTO 13
+#define GBAROM_EGG_GROUP_UNDISCOVERED 15
+typedef struct {
+    uint8_t base[6];      // PS, Att, Dif, Vel, AtSp, DfSp
+    uint8_t gender;       // soglia del genere
+    uint8_t egg_cycles;   // cicli alla schiusa (vanno nel campo amicizia dell'uovo)
+    uint8_t growth;
+    uint8_t egg_groups[2];
+} gbarom_breeding;
+bool gbarom_species_breeding(const gbarom *rom, unsigned species, gbarom_breeding *out);
+// Nome che il gioco scrive nelle uova (10 byte di testo Gen3, gia' codificato).
+bool gbarom_egg_nickname(const gbarom *rom, uint8_t out[10]);
 
 // Grafica in RGBA (0xRRGGBBAA), alpha 0 = trasparente.
 bool gbarom_icon(const gbarom *rom, unsigned species, uint32_t rgba[32 * 32]);

@@ -27,6 +27,10 @@ bool savefile_recover(const char *path);
 // `keep` copie di quel file. Crea `dir` se manca.
 bool savefile_backup(const char *path, const char *dir, unsigned keep);
 
+// Come savefile_backup, ma per dati gia' in memoria: `name` e' il nome del
+// file originale (es. "gamecoin.dat"), usato per il nome della copia.
+bool savefile_backup_buf(const char *name, const void *data, size_t size, const char *dir, unsigned keep);
+
 // Crea la cartella e le cartelle padre (come mkdir -p).
 bool savefile_mkdirs(const char *dir);
 

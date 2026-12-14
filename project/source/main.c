@@ -1,12 +1,13 @@
-// Pokebanca - squadra, box del PC e banca su SD.
+// Pokebanca - squadra, box del PC, banca su SD e negozio.
 //
 // Interfaccia fedele al prototipo approvato (prototype/ui-fase2.html).
 //
 // Comandi:
 //   Croce        sposta la selezione        A   prendi / posa il Pokemon
-//   X            cambia vista               B   annulla la presa / torna ai salvataggi
+//   X            cambia vista (fino al Negozio) B annulla la presa / torna ai salvataggi
 //   Y            evoluzioni e mosse future  L/R box precedente/successivo
-//   SELECT       rinomina il box della banca
+//   SELECT       cerca fra PC e banca (nome o specie, cromatici, IV perfetti)
+// Il nome del box della banca si cambia toccandolo.
 //   START        esci
 // Col pennino: trascina un Pokemon dentro la stessa vista, oppure tocca due
 // volte un Pokemon per prenderlo, cambia vista e tocca il posto di arrivo.
@@ -14,10 +15,12 @@
 #include <citro2d.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "draw.h"
 #include "library.h"
+#include "playcoins.h"
 #include "savefile.h"
 
 #define TOP_W 400
@@ -36,7 +39,8 @@
 #define TAB_H 28 // schede in basso
 
 typedef enum { SCR_SAVES, SCR_BROWSER } screen_t;
-typedef enum { VIEW_PARTY, VIEW_BOX, VIEW_BANK, VIEW_COUNT } view_t;
+// VIEW_SEARCH resta fuori dal giro delle schede: si apre con SELECT.
+typedef enum { VIEW_PARTY, VIEW_BOX, VIEW_BANK, VIEW_SHOP, VIEW_COUNT, VIEW_SEARCH = VIEW_COUNT } view_t;
 
 static library g_lib;
 static gamedata g_gd;
@@ -71,6 +75,14 @@ static struct {
 } S;
 
 static const char *const STAT_NAMES[6] = {"PS", "Att", "Dif", "Vel", "AtSp", "DfSp"};
+
+// Definite col negozio (shop_ui.inc).
+static void shop_enter(void);
+static void draw_egg(float x, float y, float w, float h);
+static void top_shop(void);
+static void shop_session_open(void);
+static void top_search(void);
+static void search_session_close(void);
 
 static void toast(const char *fmt, ...) {
     va_list ap;
@@ -267,7 +279,8 @@ static void top_card(const mon_view *v) {
     const pk_mon *m = &v->m;
     // Colonna sinistra (160 px)
     const float cx = 86;
-    draw_mon(46, 22, 80, 80, (disc_inset){.1f, .1f, .1f}, m->species, v->types, v->shiny, MON_FRONT, v->species_name);
+    if (m->is_egg) draw_egg(60, 30, 52, 64);
+    else draw_mon(46, 22, 80, 80, (disc_inset){.1f, .1f, .1f}, m->species, v->types, v->shiny, MON_FRONT, v->species_name);
 
     const char *gsym = v->gender == 'M' ? " ♂" : v->gender == 'F' ? " ♀" : "";
     seg nick[] = {{mon_name(v), COL_TEXT}, {gsym, v->gender == 'M' ? COL_MALE : COL_FEMALE}};
@@ -423,6 +436,14 @@ static void evo_page(const mon_view *v) {
 }
 
 static void top_browser(void) {
+    if (S.view == VIEW_SHOP) {
+        top_shop();
+        return;
+    }
+    if (S.view == VIEW_SEARCH) {
+        top_search();
+        return;
+    }
     char where[48];
     if (S.view == VIEW_PARTY) snprintf(where, sizeof(where), "Squadra");
     else if (S.view == VIEW_BOX) box_name(S.box, where, sizeof(where));
@@ -474,9 +495,10 @@ typedef struct {
 } tab_rect;
 
 // Schede in basso: pesi come nel prototipo (Esci 0.8, le altre 1).
-static unsigned tab_layout(bool browser, tab_rect out[4]) {
-    unsigned n = browser ? 4 : 2;
-    float weights[4] = {browser ? 0.8f : 1, 1, 1, 1}, sum = 0;
+#define TABS_MAX 5
+static unsigned tab_layout(bool browser, tab_rect out[TABS_MAX]) {
+    unsigned n = browser ? TABS_MAX : 2;
+    float weights[TABS_MAX] = {browser ? 0.8f : 1, 1, 1, 1, 1}, sum = 0;
     for (unsigned i = 0; i < n; i++) sum += weights[i];
     float x = 0;
     for (unsigned i = 0; i < n; i++) {
@@ -491,7 +513,7 @@ static void draw_tabs(void) {
     const float y = SCR_H - TAB_H;
     draw_rect(0, y, BOT_W, TAB_H, COL_DEEP);
     draw_rect(0, y, BOT_W, 1, COL_LINE);
-    tab_rect t[4];
+    tab_rect t[TABS_MAX];
     bool browser = S.screen == SCR_BROWSER;
     unsigned n = tab_layout(browser, t);
     for (unsigned i = 0; i < n; i++) {
@@ -513,7 +535,8 @@ static void draw_tabs(void) {
             seg e[] = {{GLYPH_B, COL_TEXT}, {" Esci", c}};
             draw_segs(cx, ty, T_M, ALIGN_CENTER, e, 2);
         } else {
-            draw_text(cx, ty, T_M, c, ALIGN_CENTER, 0, i == 1 ? "Squadra" : i == 2 ? "Box PC" : "Banca");
+            static const char *const NAMES[] = {"", "Squadra", "Box PC", "Banca", "Negozio"};
+            draw_text(cx, ty, T_M, c, ALIGN_CENTER, t[i].w - 4, NAMES[i]);
         }
     }
 }
@@ -620,6 +643,10 @@ static void cell_xy(unsigned i, float *x, float *y) {
 }
 
 static void grid_icon(float x, float y, const mon_view *v) {
+    if (v->m.is_egg) {
+        draw_egg(x + 7, y + 6, 18, 22);
+        return;
+    }
     draw_mon(x, y, 32, 32, (disc_inset){.22f, .18f, .06f}, v->m.species, v->types, v->shiny, MON_ICON,
              v->species_name);
 }
@@ -691,6 +718,10 @@ static unsigned cols_in_view(void) { return S.view == VIEW_PARTY ? 2 : 6; }
 static void set_view(view_t v) {
     S.view = v;
     S.cur = 0;
+    if (v == VIEW_SHOP) {
+        S.held.on = false; // il negozio non sposta Pokemon
+        shop_enter();
+    }
 }
 
 static void change_box(int d) {
@@ -740,6 +771,7 @@ static void open_save(unsigned i, C3D_RenderTarget *top, C3D_RenderTarget *bot) 
         return;
     }
     S.toast[0] = 0;
+    shop_session_open();
     draw_set_rom(g_ses.has_rom ? &g_ses.rom : NULL);
     S.screen = SCR_BROWSER;
     S.page = 0;
@@ -751,6 +783,7 @@ static void close_save(void) {
     S.held.on = false;
     S.drag.down = S.drag.dragging = false;
     draw_set_rom(NULL);
+    search_session_close();
     session_close(&g_ses);
     S.screen = SCR_SAVES;
 }
@@ -887,15 +920,36 @@ static int header_hit(int tx, int ty) {
     return tx < 48 ? -1 : tx > BOT_W - 48 ? 1 : 2;
 }
 
+#include "shop_ui.inc"
+#include "search_ui.inc"
+
 static void touch_down(int tx, int ty) {
+    if (ty >= SCR_H - TAB_H && S.view == VIEW_SEARCH) {
+        if (tx < BOT_W / 2) search_back();
+        else search_choose();
+        return;
+    }
+    if (ty >= SCR_H - TAB_H && shop_action_tabs()) {
+        if (tx < BOT_W / 2) shop_back();
+        else shop_choose();
+        return;
+    }
     if (ty >= SCR_H - TAB_H) {
-        tab_rect t[4];
+        tab_rect t[TABS_MAX];
         unsigned n = tab_layout(true, t);
         for (unsigned i = 0; i < n; i++) {
             if (tx < t[i].x || tx >= t[i].x + t[i].w) continue;
             if (i == 0) close_save();
             else if (S.view != (view_t)(i - 1)) set_view((view_t)(i - 1));
         }
+        return;
+    }
+    if (S.view == VIEW_SHOP) {
+        shop_touch(tx, ty);
+        return;
+    }
+    if (S.view == VIEW_SEARCH) {
+        search_touch(tx, ty);
         return;
     }
     if (S.view == VIEW_PARTY) {
@@ -977,8 +1031,12 @@ static void render_frame(C3D_RenderTarget *top, C3D_RenderTarget *bot) {
     if (S.screen == SCR_SAVES) bot_saves();
     else if (S.view == VIEW_PARTY) bot_party();
     else if (S.view == VIEW_BOX) bot_box();
-    else bot_bank();
-    draw_tabs();
+    else if (S.view == VIEW_BANK) bot_bank();
+    else if (S.view == VIEW_SHOP) bot_shop();
+    else bot_search();
+    if (S.screen == SCR_BROWSER && S.view == VIEW_SEARCH) draw_action_tabs(search_action());
+    else if (shop_action_tabs()) draw_shop_tabs();
+    else draw_tabs();
 
     C3D_FrameEnd(0);
 }
@@ -1017,11 +1075,14 @@ int main(void) {
     // prima di leggere salvataggi e banca.
     char rec[160];
     recover_result rr = xfer_recover(JOURNAL_PATH, BANK_PATH, rec, sizeof(rec));
+    char shop_msg[200];
+    shop_startup(shop_msg, sizeof(shop_msg));
     bank_status bs = bank_load(&g_bank, BANK_PATH);
     g_bank_ok = bs == BANK_OK || bs == BANK_NEW;
     library_scan(&g_lib);
     if (rr != RECOVER_NONE) toast("%s", rec);
     else if (!g_bank_ok) toast("banca.pkb danneggiata: la banca è disattivata");
+    else if (shop_msg[0]) toast("%s", shop_msg);
     hidSetRepeatParameters(18, 6);
 
     while (aptMainLoop()) {
@@ -1041,6 +1102,14 @@ int main(void) {
                 hidTouchRead(&tp);
                 touch_saves(tp.px, tp.py, top, bot);
             }
+        } else if (S.view == VIEW_SHOP || S.view == VIEW_SEARCH) {
+            if (S.view == VIEW_SHOP) shop_keys(down, rep);
+            else search_keys(down, rep);
+            if (down & KEY_TOUCH) {
+                touchPosition tp;
+                hidTouchRead(&tp);
+                touch_down(tp.px, tp.py);
+            }
         } else {
             if (rep & KEY_UP) move_cursor(0, -1);
             if (rep & KEY_DOWN) move_cursor(0, 1);
@@ -1050,7 +1119,7 @@ int main(void) {
             if (rep & KEY_R) change_box(1);
             if (down & KEY_Y) S.page = !S.page;
             if (down & KEY_X) set_view((S.view + 1) % VIEW_COUNT);
-            if (down & KEY_SELECT) rename_bank_box();
+            if (down & KEY_SELECT) search_enter();
             if (down & KEY_A) pick();
             u32 held_keys = hidKeysHeld();
             if (down & KEY_TOUCH) {
@@ -1072,6 +1141,7 @@ int main(void) {
     }
 
     if (S.screen == SCR_BROWSER) close_save();
+    playcoins_close();
     bank_free(&g_bank);
     if (g_gd_ok) gamedata_free(&g_gd);
     draw_exit();

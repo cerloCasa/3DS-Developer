@@ -121,6 +121,18 @@ bool unbound_box_set(gen3_save *save, unsigned box, unsigned slot, const uint8_t
                            UNBOUND_BOX_SIZE);
 }
 
+bool unbound_pc_find_free(const gen3_save *save, unsigned *box, unsigned *slot) {
+    uint8_t rec[UNBOUND_BOX_SIZE];
+    for (unsigned b = 0; b < UNBOUND_BOX_COUNT; b++)
+        for (unsigned k = 0; k < UNBOUND_BOX_SLOTS; k++)
+            if (unbound_box_raw(save, b, k, rec) && unbound_box_slot_empty(rec)) {
+                *box = b;
+                *slot = k;
+                return true;
+            }
+    return false;
+}
+
 #define DEX_SECTION       1
 #define DEX_CAUGHT_OFFSET 909
 #define DEX_MAX           809

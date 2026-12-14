@@ -271,75 +271,84 @@
       </details>
     </div>
 
-    <div class="phase" data-status="next">
+    <div class="phase" data-status="done">
       <span class="node">4</span>
-      <details class="card" open>
+      <details class="card">
         <summary>
           <span class="emoji">⚙️</span>
           <span class="title"><h3>Fase 4 · Motore di modifica</h3><p>Le operazioni che il negozio vende, senza un editor libero</p></span>
-          <span class="badge next">Prossima</span><span class="chev">›</span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Operazioni singole e verificate: IV, EV, livello con mosse imparate, mossa dal learnset, natura, cromatico</li>
-            <li>Controlli di coerenza: limiti di IV ed EV, mosse esistenti, statistiche ricalcolate</li>
-            <li>Ricalcolo del PID per natura e cromatico, mantenendo genere e abilità</li>
-            <li>Test su PC con <code>pkdump</code> per ogni operazione prima di usarla sulla console</li>
+            <li class="ok">Nucleo <code>pkedit</code>: IV ±1 (0–31), EV ±10 (252 per statistica, 510 in tutto), livelli (Caramella e pacco), mossa, natura, cromatico</li>
+            <li class="ok">Livelli: le mosse dei livelli raggiunti entrano negli slot liberi; con 4 mosse vengono saltate e si comprano con "Mossa". L'evoluzione la fa il gioco al livello successivo</li>
+            <li class="ok">Mossa: qualsiasi mossa per livello della specie, anche futura (come nel prototipo); PP Up dello slot azzerati</li>
+            <li class="ok">Natura e cromatico: nuovo PID che conserva genere, slot dell'abilità e (per la natura) il cromatico</li>
+            <li class="ok">Uova non modificabili: tutto si compra dopo la schiusa</li>
+            <li class="ok">Scrittura protetta: la modifica si applica solo se lo slot contiene ancora lo stesso Pokémon (PC e banca)</li>
+            <li class="ok">Test su PC (<code>tests/edittest</code>) sul salvataggio vero: limiti, 25 nature, cromatico con tutte le nature, livelli, mosse</li>
+            <li class="ok">Verificato nel gioco: Zubat Adamant cromatico, Lv 15, IV come previsto</li>
           </ul>
-          <div class="note">Niente editor libero né copia e incolla: ogni modifica passa dal negozio e si paga in Monete di gioco.</div>
+          <div class="note">Niente editor libero né copia e incolla: ogni modifica passa dal negozio e si paga in Monete di gioco. Nei box il gioco non salva le statistiche: le ricalcola quando il Pokémon entra in squadra.</div>
         </div>
       </details>
     </div>
 
-    <div class="phase" data-status="todo">
+    <div class="phase" data-status="done">
       <span class="node">5</span>
       <details class="card">
         <summary>
           <span class="emoji">🥚</span>
           <span class="title"><h3>Fase 5 · Creazione di uova</h3><p>Il motore che genera le uova vendute dal negozio</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Si scelgono solo specie (forma base, comprese le regionali), genere e natura</li>
-            <li>Solo famiglie con almeno un Pokémon registrato come <b>catturato</b> nel Pokédex del salvataggio (es. Dragonite catturato sblocca l'uovo di Dratini); le altre appaiono come sagome bloccate</li>
-            <li>Lettura dei flag "catturato" del Pokédex di Unbound: sezione 1, offset 909, 125 byte (un bit per numero nazionale, fino al 809; dal profilo di PUSE)</li>
-            <li>Uovo valido per Unbound: flag uovo, passi alla schiusa, mosse iniziali, Ball, ID dell'allenatore</li>
-            <li>IV casuali, abilità normale casuale, EV a zero, mosse iniziali della specie, mai cromatico: il resto si compra dopo la schiusa</li>
-            <li>PID cercato in modo da dare genere e natura scelti senza essere cromatico</li>
-            <li>L'uovo va nel primo posto libero del PC; se il PC è pieno l'acquisto è bloccato prima di pagare</li>
+            <li class="ok">Si scelgono solo specie (forma base, comprese le regionali), genere e natura</li>
+            <li class="ok">Solo famiglie con almeno un Pokémon <b>catturato</b> nel Pokédex: flag della sezione 1, offset 909, un bit per numero nazionale (colonna aggiunta a <code>species.tsv</code> dalla tabella di PUSE)</li>
+            <li class="ok">Escluse le specie che non si allevano (gruppo Sconosciuto senza evoluzioni, Ditto); i baby come Pichu restano</li>
+            <li class="ok">Uovo come <code>CreateEgg</code> di CFRU: livello di schiusa 1 (letto dalla ROM di Unbound), nome "タマゴ" dalla ROM, cicli alla schiusa nel campo amicizia, Poké Ball, luogo "uovo speciale"</li>
+            <li class="ok">PID casuale con natura e genere scelti, mai cromatico; abilità normale casuale; IV casuali; EV a zero; mosse iniziali della specie</li>
+            <li class="ok">L'uovo va nel primo posto libero del PC (o in banca); con PC pieno l'acquisto si blocca prima di pagare</li>
+            <li class="ok">Test su PC: regole di sblocco, 2000 uova casuali (mai cromatiche, natura e genere sempre giusti), scrittura nel salvataggio</li>
+            <li class="ok">Verificato nel gioco: l'uovo di Zubat si è schiuso con specie, genere, natura, IV e mosse previsti</li>
           </ul>
           <div class="note">Nessun generatore libero: le uova si ottengono solo comprandole.</div>
         </div>
       </details>
     </div>
 
-    <div class="phase" data-status="todo">
+    <div class="phase" data-status="done">
       <span class="node">6</span>
       <details class="card">
         <summary>
           <span class="emoji">🪙</span>
           <span class="title"><h3>Fase 6 · Monete di gioco e negozio</h3><p>Vendere Pokémon del PC e spendere le Monete di gioco del 3DS</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="badge done">Completata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
             <li class="ok">Prototipo HTML del negozio (scheda Negozio in <code>project/prototype/ui-fase2.html</code>)</li>
             <li class="ok">Prezzi e fasce in <code>romfs/config/negozio.ini</code>, modificabili dal prototipo; nell'app sostituibili con <code>sdmc:/3ds/pokebanca/negozio.ini</code></li>
-            <li>Lettura di <code>negozio.ini</code> in C: valori mancanti o non validi → predefiniti, con avviso</li>
-            <li>Controllo anti-sfruttamento all'avvio: se una combinazione di prezzi permette di creare monete comprando e rivendendo, l'app lo segnala</li>
-            <li>Lettura e scrittura delle Monete di gioco in <code>gamecoin.dat</code> (dati extra condivisi <code>f000000b</code>, totale a 16 bit all'offset <code>0x4</code>)</li>
-            <li>Scrittura minima e sicura: si cambia solo il totale, mai oltre 300, con copia di backup del file</li>
-            <li><b>Vendita</b> di Pokémon del PC, con conferma: il Pokémon esce dal salvataggio e le monete entrano</li>
-            <li>Prezzo di vendita predefinito dal totale delle statistiche base: &lt;400 → 1 · 400–499 → 2 · 500–579 → 3 · ≥580 → 8; +1 ogni 3 IV perfetti; cromatico +10</li>
-            <li><b>Uovo</b> con specie, genere e natura a scelta. Prezzo predefinito dalla fascia dell'evoluzione più forte della famiglia: &lt;400 → 6 · 400–499 → 10 · 500–579 → 20 · ≥580 → 40. L'uovo va nel primo posto libero del PC</li>
-            <li><b>IV +1 / IV −1</b> su una statistica, stesso prezzo (predefinito 1), sempre fra 0 e 31</li>
-            <li><b>EV +10 / EV −10</b> su una statistica, stesso prezzo (predefinito 1), rispettando i limiti 252 e 510</li>
-            <li><b>Caramella rara</b> (+1 livello, con le mosse imparate) 2 · confezione da 5 per 8</li>
-            <li><b>Mossa</b> dal learnset della specie 4 · <b>Natura</b> 10 · <b>Cromatico</b> 60 (nuovo PID che conserva natura, genere e abilità)</li>
-            <li>Ogni acquisto mostra il prezzo e le monete rimaste e chiede conferma</li>
+            <li class="ok">Lettura di <code>negozio.ini</code> in C: valori mancanti o non validi → predefiniti, con avviso</li>
+            <li class="ok">Controllo anti-sfruttamento all'avvio: se una combinazione di prezzi permette di creare monete comprando e rivendendo, l'app lo segnala</li>
+            <li class="ok">Lettura e scrittura delle Monete di gioco in <code>gamecoin.dat</code> (dati extra condivisi <code>f000000b</code>, totale a 16 bit all'offset <code>0x4</code>)</li>
+            <li class="ok">Scrittura minima e sicura: si cambia solo il totale, mai oltre 300, con copia di backup del file</li>
+            <li class="ok"><b>Vendita</b> di Pokémon del PC o della banca, con conferma: il Pokémon esce dal salvataggio e le monete entrano</li>
+            <li class="ok">Prezzo di vendita predefinito dal totale delle statistiche base: &lt;400 → 1 · 400–499 → 2 · 500–579 → 3 · ≥580 → 8; +1 ogni 3 IV perfetti; cromatico +10</li>
+            <li class="ok"><b>Uovo</b> con specie, genere e natura a scelta. Prezzo predefinito dalla fascia dell'evoluzione più forte della famiglia: &lt;400 → 6 · 400–499 → 10 · 500–579 → 20 · ≥580 → 40. L'uovo va nel primo posto libero del PC</li>
+            <li class="ok"><b>IV +1 / IV −1</b> su una statistica, stesso prezzo (predefinito 1), sempre fra 0 e 31</li>
+            <li class="ok"><b>EV +10 / EV −10</b> su una statistica, stesso prezzo (predefinito 1), rispettando i limiti 252 e 510</li>
+            <li class="ok"><b>Caramella rara</b> (+1 livello, con le mosse imparate) 2 · confezione da 5 per 8</li>
+            <li class="ok"><b>Mossa</b> dal learnset della specie 4 · <b>Natura</b> 10 · <b>Cromatico</b> 60 (nuovo PID che conserva natura, genere e abilità)</li>
+            <li class="ok">Ogni acquisto mostra il prezzo e le monete rimaste e chiede conferma</li>
+            <li class="ok">Acquisto interrotto (batteria, crash): un journal in <code>negozio.jrn</code> lo completa o lo annulla al riavvio, senza perdere monete né Pokémon</li>
+            <li class="ok">Uova solo di forme base che si allevano, sbloccate dal Pokédex; forme di battaglia e varianti escluse (<code>egg_exclude.tsv</code>)</li>
+            <li class="ok">Test su PC del nucleo: configurazione, prezzi, monete, acquisti, vendite e interruzioni (<code>tests/shoptest.c</code>)</li>
+            <li class="ok">Prova sul 3DS: accesso alle Monete di gioco, acquisti e vendite nel gioco</li>
           </ul>
-          <div class="note">Usa il motore di scrittura delle fasi 3–5: ricalcolo del PID, creazione di Pokémon, scrittura sicura. Con un limite di 300 monete e 10 al giorno camminando, i prezzi predefiniti sono pensati per piccoli acquisti frequenti.</div>
+          <div class="note">Usa il motore di scrittura delle fasi 3–5: ricalcolo del PID, creazione di Pokémon, scrittura sicura. Con un limite di 300 monete e 10 al giorno camminando, i prezzi predefiniti sono pensati per piccoli acquisti frequenti. Il negozio lavora sui box del PC e della banca: la squadra resta fuori, come per gli spostamenti.</div>
         </div>
       </details>
     </div>
@@ -350,7 +359,7 @@
         <summary>
           <span class="emoji">🔁</span>
           <span class="title"><h3>Fase 7 · Altri giochi e trasferimenti</h3><p>FireRed, Emerald, altre romhack e conversione fra giochi</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="badge todo">Rimandata</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
@@ -363,19 +372,20 @@
       </details>
     </div>
 
-    <div class="phase" data-status="todo">
+    <div class="phase" data-status="next">
       <span class="node">8</span>
       <details class="card">
         <summary>
           <span class="emoji">🚀</span>
           <span class="title"><h3>Fase 8 · Rifinitura e rilascio</h3><p>Pronta da usare tutti i giorni</p></span>
-          <span class="badge todo">Da fare</span><span class="chev">›</span>
+          <span class="badge next">In corso</span><span class="chev">›</span>
         </summary>
         <div class="body">
           <ul>
-            <li>Ricerca e filtri nella banca (specie, cromatici, IV perfetti)</li>
-            <li>Release <code>.cia</code> e <code>.3dsx</code> con QR per l'installazione da FBI</li>
-            <li>Guida d'uso nel README</li>
+            <li class="ok">Ricerca con SELECT fra PC e banca: nome o specie, cromatici, IV perfetti; A porta al box del Pokémon (<code>tests/searchtest.c</code>)</li>
+            <li>Release <code>.cia</code> e <code>.3dsx</code> con QR per l'installazione da FBI (il QR richiede un indirizzo pubblico: oggi la repo è privata)</li>
+            <li>Prova sul 3DS della ricerca</li>
+            <li class="ok">Guida d'uso nel README</li>
           </ul>
         </div>
       </details>

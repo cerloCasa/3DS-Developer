@@ -21,6 +21,7 @@ struct gbarom_profile {
     long base_stats; unsigned base_stats_size;
     long evolutions;
     long learnsets;  // tabella di puntatori, voci (u16 mossa, u8 livello) chiuse da 00 00 FF
+    long egg_nickname; // testo usato da CreateEgg di CFRU per il nome dell'uovo
 };
 
 static const gbarom_profile PROFILES[] = {
@@ -34,6 +35,7 @@ static const gbarom_profile PROFILES[] = {
         .base_stats = 0x19E0C9C, .base_stats_size = 28,
         .evolutions = 0x19F3A7A,
         .learnsets = 0x1A2457C,
+        .egg_nickname = 0x25F83E,
     },
 };
 
@@ -146,6 +148,20 @@ unsigned gbarom_evolutions(const gbarom *rom, unsigned species, gbarom_evo out[G
     return n;
 }
 
+unsigned gbarom_special_forms(const gbarom *rom, unsigned species, uint16_t *out, unsigned max) {
+    const gbarom_profile *p = rom->profile;
+    uint8_t raw[EVO_STRIDE];
+    if (!p || species == 0 || species >= p->species_count) return 0;
+    if (!rd(rom, p->evolutions + (long)species * EVO_STRIDE, raw, sizeof(raw))) return 0;
+    unsigned n = 0;
+    for (unsigned k = 0; k < GBAROM_EVOS_MAX && n < max; k++) {
+        const uint8_t *e = raw + k * EVO_ENTRY_SIZE;
+        uint16_t method = rd16(e), target = rd16(e + 4);
+        if (method >= 0xFD && target && target != species && target < p->species_count) out[n++] = target;
+    }
+    return n;
+}
+
 unsigned gbarom_learnset(const gbarom *rom, unsigned species, gbarom_learn *out, unsigned max) {
     const gbarom_profile *p = rom->profile;
     if (!p || species == 0 || species >= p->species_count) return 0;
@@ -168,6 +184,32 @@ unsigned gbarom_learnset(const gbarom *rom, unsigned species, gbarom_learn *out,
         q += (long)(chunk / 3 * 3);
     }
     return n;
+}
+
+bool gbarom_species_breeding(const gbarom *rom, unsigned species, gbarom_breeding *out) {
+    const gbarom_profile *p = rom->profile;
+    uint8_t b[28];
+    if (!p || species == 0 || species >= p->species_count || p->base_stats_size < 22) return false;
+    if (!rd(rom, p->base_stats + (long)species * p->base_stats_size, b, sizeof(b))) return false;
+    memcpy(out->base, b, 6);
+    out->gender = b[16];
+    out->egg_cycles = b[17];
+    out->growth = b[19];
+    out->egg_groups[0] = b[20];
+    out->egg_groups[1] = b[21];
+    return true;
+}
+
+bool gbarom_egg_nickname(const gbarom *rom, uint8_t out[10]) {
+    const gbarom_profile *p = rom->profile;
+    if (!p || !p->egg_nickname || !rd(rom, p->egg_nickname, out, 10)) return false;
+    // Dopo il terminatore il gioco copia byte qualsiasi: meglio riempire con 0xFF.
+    bool end = false;
+    for (int i = 0; i < 10; i++) {
+        if (end) out[i] = 0xFF;
+        else if (out[i] == 0xFF) end = true;
+    }
+    return end && out[0] != 0xFF;
 }
 
 // --- Grafica ---------------------------------------------------------------

@@ -145,6 +145,12 @@ static void fill_view(const session *s, mon_view *v) {
     v->shiny = pk_is_shiny(m, UNBOUND_SHINY_THRESHOLD);
 }
 
+void session_view_raw(const session *s, const uint8_t *rec, mon_view *v) {
+    memset(v, 0, sizeof(*v));
+    unbound_decode_box(rec, &v->m);
+    if (v->m.present) fill_view(s, v);
+}
+
 bool session_open(session *s, const save_entry *e, const gamedata *gd, bank *bk) {
     memset(s, 0, sizeof(*s));
     s->entry = e;
@@ -188,6 +194,7 @@ void session_close(session *s) {
     if (s->has_rom) gbarom_close(&s->rom);
     gen3_save_free(&s->save);
     free(s->prevo);
+    free(s->eggs);
     memset(s, 0, sizeof(*s));
 }
 
@@ -230,6 +237,119 @@ unsigned session_pc_count(const session *s) {
     return n;
 }
 
+unsigned session_bst(const session *s, unsigned species) {
+    gbarom_breeding b;
+    if (!s->has_rom || !gbarom_species_breeding(&s->rom, species, &b)) return 0;
+    unsigned t = 0;
+    for (int i = 0; i < 6; i++) t += b.base[i];
+    return t;
+}
+
+unsigned session_family_bst(const session *s, unsigned species) {
+    family_member fam[FAMILY_MAX];
+    unsigned nf = session_family(s, species, fam), best = session_bst(s, species);
+    for (unsigned i = 0; i < nf; i++) {
+        unsigned b = session_bst(s, fam[i].species);
+        if (b > best) best = b;
+    }
+    return best;
+}
+
+shop_sell_price session_sell_price(const session *s, const shop_cfg *cfg, const pk_mon *m) {
+    unsigned perfect = 0;
+    for (int i = 0; i < 6; i++) perfect += m->ivs[i] == 31;
+    return shop_sell(cfg, session_bst(s, m->species), perfect, pk_is_shiny(m, UNBOUND_SHINY_THRESHOLD));
+}
+
+static int cmp_egg(const void *a, const void *b) {
+    const egg_entry *x = a, *y = b;
+    return x->dex != y->dex ? (int)x->dex - (int)y->dex : (int)x->species - (int)y->species;
+}
+
+const egg_entry *session_egg_list(session *s, unsigned *count) {
+    *count = 0;
+    if (!s->has_rom || !s->prevo) return NULL;
+    if (!s->eggs) {
+        unsigned n = s->gd->species_count, k = 0;
+        s->eggs = calloc(n ? n : 1, sizeof(egg_entry));
+        uint8_t *special = calloc(n ? n : 1, 1);
+        if (!s->eggs || !special) {
+            free(special);
+            free(s->eggs);
+            s->eggs = NULL;
+            return NULL;
+        }
+        // Mega, Gigamax e simili: forme di battaglia, non nascono dalle uova.
+        // Stesso per le forme di un Pokemon evoluto (Unfezant femmina, Aegislash
+        // spada...): il loro numero del Pokedex appartiene a una specie con pre-evoluzione.
+        uint8_t *evolved_dex = calloc(1024, 1);
+        for (unsigned sp = 1; evolved_dex && sp < n; sp++) {
+            const gd_species *g = gd_species_get(s->gd, sp);
+            if (g && g->dex < 1024 && s->prevo[sp]) evolved_dex[g->dex] = 1;
+        }
+        for (unsigned sp = 1; sp < n; sp++) {
+            uint16_t t[GBAROM_EVOS_MAX];
+            unsigned nt = gbarom_special_forms(&s->rom, sp, t, GBAROM_EVOS_MAX);
+            for (unsigned i = 0; i < nt; i++)
+                if (t[i] < n) special[t[i]] = 1;
+        }
+        for (unsigned sp = 1; sp < n; sp++) {
+            const gd_species *g = gd_species_get(s->gd, sp);
+            // Senza numero del Pokedex non c'e' modo di sbloccarla (forme speciali).
+            if (!g || !g->dex || s->prevo[sp] || special[sp] || (s->gd->egg_exclude && s->gd->egg_exclude[sp]) ||
+                (evolved_dex && g->dex < 1024 && evolved_dex[g->dex]))
+                continue;
+            gbarom_evo evos[GBAROM_EVOS_MAX];
+            bool evolves = gbarom_evolutions(&s->rom, sp, evos) > 0;
+            if (pke_egg_species_ok(&s->rom, sp, false, evolves) != PKE_EGG_OK) continue;
+            egg_entry *e = &s->eggs[k++];
+            e->species = (uint16_t)sp;
+            e->dex = g->dex;
+            e->family_bst = (uint16_t)session_family_bst(s, sp);
+            gbarom_species_types(&s->rom, sp, e->types);
+            uint16_t by = 0;
+            if (session_egg_check(s, sp, &by) == PKE_EGG_OK) e->unlocked_by = by;
+        }
+        free(special);
+        free(evolved_dex);
+        qsort(s->eggs, k, sizeof(egg_entry), cmp_egg);
+        // Varianti estetiche (Burmy, Furfrou...): stesso numero, tipi e statistiche
+        // di una voce gia' tenuta -> una voce sola. Le forme regionali hanno tipi diversi.
+        unsigned w = 0;
+        for (unsigned i = 0; i < k; i++) {
+            const egg_entry *e = &s->eggs[i];
+            unsigned bi = session_bst(s, e->species);
+            bool dup = false;
+            for (unsigned j = w; j-- > 0 && s->eggs[j].dex == e->dex && !dup;) {
+                const uint8_t *tj = s->eggs[j].types;
+                dup = e->types[0] == tj[0] && e->types[1] == tj[1] && bi == session_bst(s, s->eggs[j].species);
+            }
+            if (!dup) s->eggs[w++] = *e;
+        }
+        k = w;
+        s->egg_count = k;
+    }
+    *count = s->egg_count;
+    return s->eggs;
+}
+
+pke_egg_check session_egg_check(const session *s, unsigned species, uint16_t *unlocked_by) {
+    if (unlocked_by) *unlocked_by = 0;
+    if (!s->has_rom || !s->prevo || species >= s->gd->species_count) return PKE_EGG_NO_DATA;
+    family_member fam[FAMILY_MAX];
+    unsigned nf = session_family(s, species, fam);
+    pke_egg_check st = pke_egg_species_ok(&s->rom, species, s->prevo[species] != 0, nf > 1);
+    if (st != PKE_EGG_OK) return st;
+    for (unsigned i = 0; i < nf; i++) {
+        const gd_species *sp = gd_species_get(s->gd, fam[i].species);
+        if (sp && sp->dex && unbound_dex_caught(&s->save, sp->dex)) {
+            if (unlocked_by) *unlocked_by = fam[i].species;
+            return PKE_EGG_OK;
+        }
+    }
+    return PKE_EGG_LOCKED;
+}
+
 unsigned session_family(const session *s, unsigned species, family_member out[FAMILY_MAX]) {
     if (!s->has_rom || !s->prevo || species >= s->gd->species_count) return 0;
     unsigned root = species;
@@ -252,4 +372,77 @@ unsigned session_family(const session *s, unsigned species, family_member out[FA
         }
     }
     return n;
+}
+
+// --- Ricerca ---------------------------------------------------------------------
+
+// Minuscole per il confronto: ASCII e lettere latine accentate in UTF-8 (À-Þ -> à-þ).
+static void fold(const char *in, char *out, size_t size) {
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)in; *p && n + 1 < size; p++) {
+        unsigned char c = *p;
+        if (c >= 'A' && c <= 'Z') c = (unsigned char)(c + 32);
+        else if (p > (const unsigned char *)in && p[-1] == 0xC3 && c >= 0x80 && c <= 0x9E && c != 0x97) c += 0x20;
+        out[n++] = (char)c;
+    }
+    out[n] = 0;
+}
+
+bool search_filter_empty(const search_filter *f) {
+    return !f->text[0] && !f->shiny && !f->min_perfect && f->where == SEARCH_ALL;
+}
+
+bool session_mon_matches(const session *s, const search_filter *f, const pk_mon *m) {
+    if (!m->present) return false;
+    if (f->shiny && !pk_is_shiny(m, UNBOUND_SHINY_THRESHOLD)) return false;
+    if (f->min_perfect) {
+        unsigned p = 0;
+        for (int i = 0; i < 6; i++) p += m->ivs[i] == 31;
+        if (p < f->min_perfect) return false;
+    }
+    if (f->text[0]) {
+        char want[32], a[48], b[48];
+        fold(f->text, want, sizeof(want));
+        fold(gd_species_name(s->gd, m->species), a, sizeof(a));
+        fold(m->nickname, b, sizeof(b));
+        if (!strstr(a, want) && !strstr(b, want)) return false;
+    }
+    return true;
+}
+
+unsigned session_search(session *s, const search_filter *f, search_hit *out, unsigned max) {
+    unsigned n = 0;
+    if (f->where != SEARCH_BANK)
+        for (unsigned b = 0; b < UNBOUND_BOX_COUNT; b++)
+            for (unsigned k = 0; k < UNBOUND_BOX_SLOTS; k++) {
+                if (!session_mon_matches(s, f, &s->boxes[b][k].m)) continue;
+                if (n < max) out[n] = (search_hit){false, (uint16_t)b, (uint8_t)k};
+                n++;
+            }
+    if (f->where != SEARCH_PC && s->bank)
+        for (unsigned b = 0; b < s->bank->box_count; b++)
+            for (unsigned k = 0; k < BANK_SLOTS; k++) {
+                const bank_slot *sl = &s->bank->boxes[b].slots[k];
+                if (!sl->present || sl->format != PK_FMT_UNBOUND_BOX) continue;
+                pk_mon m;
+                unbound_decode_box(sl->raw, &m);
+                if (!session_mon_matches(s, f, &m)) continue;
+                if (n < max) out[n] = (search_hit){true, (uint16_t)b, (uint8_t)k};
+                n++;
+            }
+    return n;
+}
+
+bool session_hit_view(session *s, const search_hit *h, mon_view *v) {
+    memset(v, 0, sizeof(*v));
+    if (!h->bank) {
+        if (h->box >= UNBOUND_BOX_COUNT || h->slot >= UNBOUND_BOX_SLOTS) return false;
+        *v = s->boxes[h->box][h->slot];
+        return v->m.present;
+    }
+    if (!s->bank || h->box >= s->bank->box_count || h->slot >= BANK_SLOTS) return false;
+    const bank_slot *sl = &s->bank->boxes[h->box].slots[h->slot];
+    if (!sl->present || sl->format != PK_FMT_UNBOUND_BOX) return false;
+    session_view_raw(s, sl->raw, v);
+    return v->m.present;
 }

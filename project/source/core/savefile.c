@@ -120,9 +120,17 @@ bool savefile_mkdirs(const char *dir) {
 static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 bool savefile_backup(const char *path, const char *dir, unsigned keep) {
-    if (!savefile_mkdirs(dir)) return false;
+    size_t size;
+    uint8_t *data = savefile_read(path, &size);
+    if (!data) return false;
     const char *base = strrchr(path, '/');
-    base = base ? base + 1 : path;
+    bool ok = savefile_backup_buf(base ? base + 1 : path, data, size, dir, keep);
+    free(data);
+    return ok;
+}
+
+bool savefile_backup_buf(const char *base, const void *data, size_t size, const char *dir, unsigned keep) {
+    if (!savefile_mkdirs(dir)) return false;
     const char *dot = strrchr(base, '.');
     size_t stem = dot ? (size_t)(dot - base) : strlen(base);
     const char *ext = dot ? dot : "";
@@ -135,12 +143,7 @@ bool savefile_backup(const char *path, const char *dir, unsigned keep) {
     if (snprintf(out, sizeof(out), "%s/%.*s_%s%s", dir, (int)stem, base, stamp, ext) >= (int)sizeof(out))
         return false;
 
-    size_t size;
-    uint8_t *data = savefile_read(path, &size);
-    if (!data) return false;
-    bool ok = write_all(out, data, size) && same_content(out, data, size);
-    free(data);
-    if (!ok) return false;
+    if (!write_all(out, data, size) || !same_content(out, data, size)) return false;
 
     // Pulizia: i nomi contengono la data, quindi l'ordine alfabetico e' cronologico.
     DIR *d = opendir(dir);
