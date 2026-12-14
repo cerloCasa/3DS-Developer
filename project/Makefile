@@ -63,7 +63,7 @@ RSF             :=  meta/app.rsf
 # Cartelle
 #---------------------------------------------------------------------------------
 BUILD       :=  build
-SOURCES     :=  source
+SOURCES     :=  source source/core
 DATA        :=  data
 INCLUDES    :=  include
 GRAPHICS    :=  gfx
