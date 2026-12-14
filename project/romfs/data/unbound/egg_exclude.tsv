@@ -1,0 +1,20 @@
+# Specie mai in vendita come uovo: forme che i dati della ROM non distinguono
+# (forme di battaglia, nuclei di Minior, leggendari che passano la regola delle forme base).
+# Formato: id interno<TAB>motivo. Le righe che non iniziano con un numero si ignorano.
+713	Rotom forma elettrodomestico
+714	Rotom forma elettrodomestico
+715	Rotom forma elettrodomestico
+716	Rotom forma elettrodomestico
+717	Rotom forma elettrodomestico
+1047	Wishiwashi forma banco
+989	Tipo Zero (leggendario)
+1006	Cosmog (leggendario)
+1074	Poipole (Ultracreatura)
+1083	Meltan (mitico)
+1065	Minior forma nucleo
+1066	Minior forma nucleo
+1067	Minior forma nucleo
+1068	Minior forma nucleo
+1069	Minior forma nucleo
+1070	Minior forma nucleo
+1071	Minior forma nucleo

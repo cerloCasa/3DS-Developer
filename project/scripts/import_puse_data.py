@@ -5,11 +5,15 @@ PUSE (https://github.com/Zannael/PUSE, licenza MIT) contiene i dati di
 Pokemon Unbound estratti dalla ROM. Questo script li trasforma in file TSV
 semplici da leggere in C sul 3DS:
 
-  species.tsv    id  nome  curva_crescita  abilita1  abilita2  abilita_nascosta  soglia_genere  tipo1  tipo2
-                 (tipi con la numerazione CFRU: 0 Normale ... 17 Buio, 23 Folletto)
+  species.tsv    id  nome  curva_crescita  abilita1  abilita2  abilita_nascosta  soglia_genere  tipo1  tipo2  nazionale
+                 (tipi con la numerazione CFRU: 0 Normale ... 17 Buio, 23 Folletto;
+                  nazionale = numero del Pokedex nazionale, 0 se la specie non ha un flag nel Pokedex)
   moves.tsv      id  nome
   items.tsv      id  nome
   abilities.tsv  id  nome
+
+Il numero nazionale arriva da pokedex_species_map.json di PUSE
+(3ds-homebrew/romfs/data/), da copiare nella stessa cartella dei dati.
 
 Uso:
   python3 scripts/import_puse_data.py <cartella PUSE/backend/data> romfs/data/unbound
@@ -49,6 +53,8 @@ def main():
     abilities = json.loads((src / "species_abilities_meta.json").read_text(encoding="utf-8"))
     identity = json.loads((src / "species_identity_meta.json").read_text(encoding="utf-8"))
     types = json.loads((src / "species_types.json").read_text(encoding="utf-8"))
+    dex_file = src / "pokedex_species_map.json"
+    dex = json.loads(dex_file.read_text(encoding="utf-8"))["species_to_dex"] if dex_file.exists() else {}
 
     rows = []
     for sid in sorted(species):
@@ -66,6 +72,7 @@ def main():
             identity.get(k, {}).get("gender_threshold", 127),
             types.get(k, {}).get("type1_id", 0),
             types.get(k, {}).get("type2_id", types.get(k, {}).get("type1_id", 0)),
+            dex.get(k, 0),
         ])
     write_tsv(dst / "species.tsv", rows)
 

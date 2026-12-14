@@ -215,6 +215,43 @@ xfer_status xfer_move_bank(xfer_ctx *c, unsigned bbox, unsigned bslot, unsigned 
     return XFER_OK;
 }
 
+xfer_status xfer_pc_replace(xfer_ctx *c, unsigned box, unsigned slot, const uint8_t *expect, const uint8_t *rec) {
+    if (box == UNBOUND_PRESET_BOX) return XFER_ERR_READONLY;
+    if (!pc_ok(box, slot)) return XFER_ERR_ARGS;
+    uint8_t cur[UNBOUND_BOX_SIZE];
+    unbound_box_raw(c->save, box, slot, cur);
+    if (expect ? memcmp(cur, expect, UNBOUND_BOX_SIZE) != 0 : !unbound_box_slot_empty(cur))
+        return expect ? XFER_ERR_EMPTY : XFER_ERR_OCCUPIED;
+    xfer_status st = check_save(c);
+    if (st) return st;
+    unbound_box_set(c->save, box, slot, rec);
+    if (!write_save(c)) {
+        unbound_box_set(c->save, box, slot, cur);
+        return XFER_ERR_WRITE_SAVE;
+    }
+    return XFER_OK;
+}
+
+xfer_status xfer_bank_replace(xfer_ctx *c, unsigned bbox, unsigned bslot, const uint8_t *expect, const uint8_t *rec) {
+    bank_slot *sl = bslot_at(c->bank, bbox, bslot);
+    if (!sl) return XFER_ERR_ARGS;
+    if (expect ? !sl->present || sl->format != PK_FMT_UNBOUND_BOX || memcmp(sl->raw, expect, UNBOUND_BOX_SIZE) != 0
+               : sl->present)
+        return expect ? XFER_ERR_EMPTY : XFER_ERR_OCCUPIED;
+    bank_slot old = *sl;
+    memset(sl, 0, sizeof(*sl));
+    if (rec) {
+        sl->present = true;
+        sl->format = PK_FMT_UNBOUND_BOX;
+        memcpy(sl->raw, rec, UNBOUND_BOX_SIZE);
+    }
+    if (!write_bank(c)) {
+        *sl = old;
+        return XFER_ERR_WRITE_BANK;
+    }
+    return XFER_OK;
+}
+
 xfer_status xfer_save_bank(xfer_ctx *c) { return write_bank(c) ? XFER_OK : XFER_ERR_WRITE_BANK; }
 
 // --- Recupero dopo un'interruzione -------------------------------------------

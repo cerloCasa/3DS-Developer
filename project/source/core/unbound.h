@@ -48,6 +48,9 @@ bool unbound_box_raw(const gen3_save *save, unsigned box, unsigned slot, uint8_t
 // Slot vuoto: in Unbound sono 58 byte a zero (PUSE release_pc_mon).
 bool unbound_box_slot_empty(const uint8_t rec[UNBOUND_BOX_SIZE]);
 
+// Primo posto libero nei box 1-24 (il Preset escluso). false = PC pieno.
+bool unbound_pc_find_free(const gen3_save *save, unsigned *box, unsigned *slot);
+
 // Flag "catturato" del Pokedex (numero nazionale 1..809).
 bool unbound_dex_caught(const gen3_save *save, unsigned national);
 

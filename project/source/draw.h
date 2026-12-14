@@ -79,4 +79,7 @@ typedef struct { float top, side, bottom; } disc_inset;
 void draw_mon(float x, float y, float w, float h, disc_inset disc, unsigned species, const uint8_t types[2],
               bool shiny, mon_kind kind, const char *name);
 
+// Sagoma scura (specie non ancora sbloccata nel negozio).
+void draw_mon_dark(float x, float y, float w, float h, unsigned species, mon_kind kind);
+
 void draw_sprite_cache_clear(void);

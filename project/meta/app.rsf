@@ -33,6 +33,13 @@ AccessControlInfo:
   UseExtSaveData          : false
   FileSystemAccess:
     - DirectSdmc
+    - DirectSdmcWrite
+    # Monete di gioco: gamecoin.dat nei dati extra condivisi f000000b (NAND).
+    - CategorySystemApplication
+    - CategoryHardwareCheck
+    - CategoryFileSystemTool
+    - CtrNandRo
+    - CtrNandRw
   MemoryType              : Application
   SystemMode              : 64MB
   SystemModeExt           : 124MB

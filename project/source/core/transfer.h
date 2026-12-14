@@ -50,6 +50,13 @@ xfer_status xfer_withdraw(xfer_ctx *c, unsigned bbox, unsigned bslot, unsigned b
 // Spostamenti interni: se l'arrivo e' occupato i due Pokemon si scambiano.
 xfer_status xfer_move_pc(xfer_ctx *c, unsigned box, unsigned slot, unsigned box2, unsigned slot2);
 xfer_status xfer_move_bank(xfer_ctx *c, unsigned bbox, unsigned bslot, unsigned bbox2, unsigned bslot2);
+// Sostituisce il Pokemon in uno slot (modifiche del negozio, uova nuove).
+// `rec` = NULL svuota lo slot (vendita).
+// `expect` = byte attesi nello slot (NULL = lo slot deve essere vuoto): se non
+// combaciano non si scrive nulla, cosi' una modifica non finisce mai sul Pokemon sbagliato.
+xfer_status xfer_pc_replace(xfer_ctx *c, unsigned box, unsigned slot, const uint8_t *expect, const uint8_t *rec);
+xfer_status xfer_bank_replace(xfer_ctx *c, unsigned bbox, unsigned bslot, const uint8_t *expect, const uint8_t *rec);
+
 // Salva la banca dopo modifiche che non riguardano il salvataggio (nomi, box nuovi).
 xfer_status xfer_save_bank(xfer_ctx *c);
 
