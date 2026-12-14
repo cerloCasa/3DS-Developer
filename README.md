@@ -27,6 +27,8 @@ Oggi supporta **Pokémon Unbound 2.1**.
 
 Ti serve un 3DS con **Luma3DS** e **FBI**, oppure l'**Homebrew Launcher**.
 
+Scarica l'ultima versione dalle [release](https://github.com/cerloCasa/3DS-Developer/releases/tag/pokebanca-v0.8.0):
+
 | File | Come si usa |
 |---|---|
 | `pokebanca.cia` | Copialo sulla SD e installalo con FBI: compare nel menu HOME |
