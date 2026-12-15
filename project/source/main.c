@@ -313,10 +313,14 @@ static void top_card(const mon_view *v) {
     // Etichette sopra le colonne dei numeri: "STATISTICHE" occupa l'inizio della riga.
     draw_text(c1 + bw + 24, 116, T_XS, COL_MUTED, ALIGN_RIGHT, 0, "IV");
     draw_text(rx + rw, 116, T_XS, COL_MUTED, ALIGN_RIGHT, 0, "EV");
+    // Natura Gen3: n / 5 = statistica potenziata, n % 5 = depotenziata (Att, Dif, Vel, AtSp, DfSp).
+    // Se coincidono la natura e' bilanciata e le etichette restano bianche.
+    const unsigned nat = pk_nature(m), up = 1 + nat / 5, down = 1 + nat % 5;
     for (int i = 0; i < 6; i++) {
         float ry = 130 + i * 14.5f;
         char n[8];
-        draw_text(rx, ry, T_S, COL_TEXT, ALIGN_LEFT, 0, STAT_NAMES[i]);
+        u32 lc = up == down ? COL_TEXT : (unsigned)i == up ? COL_GREEN : (unsigned)i == down ? COL_RED : COL_TEXT;
+        draw_text(rx, ry, T_S, lc, ALIGN_LEFT, 0, STAT_NAMES[i]);
         meter(c1, ry + 4.5f, bw, m->ivs[i] / 31.0f, COL_TEAL);
         snprintf(n, sizeof(n), "%u", m->ivs[i]);
         draw_text(c1 + bw + 24, ry, T_S, COL_MUTED, ALIGN_RIGHT, 0, n);

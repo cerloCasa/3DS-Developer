@@ -4,9 +4,6 @@
 // Flusso fedele al prototipo: articolo -> Pokemon -> scelte -> conferma.
 // La squadra resta fuori: il negozio lavora sui box del PC e della banca.
 
-#define COL_GREEN C2D_Color32(0x3e, 0xcf, 0x8e, 0xff)
-#define COL_RED   C2D_Color32(0xff, 0x8a, 0x8d, 0xff)
-
 typedef enum { ST_ITEMS, ST_PICK, ST_STAT, ST_MOVE, ST_SLOT, ST_NATURE, ST_SPECIES, ST_GENDER, ST_CONFIRM } shop_step;
 
 static const uint8_t FLOW[SI_COUNT][5] = {
@@ -982,6 +979,98 @@ static void preview_view(mon_view *v) {
     memo = *v;
 }
 
+// Testo a capo per parole dentro `max_w`: righe di al massimo `cap` byte.
+// Se non basta `max_lines`, l'ultima riga finisce con "…".
+static unsigned wrap_text(const char *s, float px, float max_w, char (*lines)[160], unsigned max_lines) {
+    unsigned n = 0;
+    const size_t cap = sizeof(lines[0]);
+    while (*s && n < max_lines) {
+        char *ln = lines[n];
+        size_t len = 0;
+        ln[0] = '\0';
+        while (*s == ' ') s++;
+        while (*s) {
+            const char *e = s;
+            while (*e && *e != ' ') e++;
+            size_t wl = (size_t)(e - s), add = wl + (len ? 1 : 0);
+            if (len + add + 1 > cap) break;
+            char tmp[160];
+            memcpy(tmp, ln, len);
+            if (len) tmp[len] = ' ';
+            memcpy(tmp + len + (len ? 1 : 0), s, wl);
+            tmp[len + add] = '\0';
+            if (len && draw_text_width(px, tmp) > max_w) break;
+            memcpy(ln, tmp, len + add + 1);
+            len += add;
+            s = e;
+            while (*s == ' ') s++;
+        }
+        if (!len) break; // parola troppo lunga per il buffer: si lascia stare
+        n++;
+    }
+    if (*s && n) {
+        char *ln = lines[n - 1];
+        size_t len = strlen(ln);
+        if (len + 4 > sizeof(lines[0])) len = sizeof(lines[0]) - 4;
+        memcpy(ln + len, "…", 4);
+    }
+    return n;
+}
+
+// Scheda della mossa sotto il cursore, sopra l'anteprima del Pokemon.
+static void top_move_overlay(unsigned move, const gbarom_move *mi, bool known) {
+    // Memo: la descrizione sta nella ROM sulla SD, non si rilegge a ogni fotogramma.
+    static unsigned desc_move = ~0u;
+    static char desc[256];
+    static bool has_desc;
+    if (desc_move != move) {
+        desc_move = move;
+        has_desc = g_ses.has_rom && gbarom_move_desc(&g_ses.rom, move, desc, sizeof(desc));
+    }
+
+    const float x = 12, y = 108, w = TOP_W - 24, h = 126;
+    draw_rect(0, BAR_H, TOP_W, SCR_H - BAR_H, C2D_Color32(0x0b, 0x11, 0x26, 0x90));
+    draw_panel(x, y, w, h, 6, COL_PANEL, COL_GOLD, 1.5f);
+    draw_text(x + 10, y + 9, T_L, COL_TEXT, ALIGN_LEFT, w - 20, gd_move_name(&g_gd, move));
+
+    const float cy = y + 34;
+    if (known) {
+        static const char *const CAT[3] = {"Fisica", "Speciale", "Stato"};
+        // Larghezze delle colonne (somma = w - 20): tipo e categoria hanno l'icona.
+        static const float CW[5] = {84, 92, 66, 70, 44};
+        char pow[12], acc[8], pp[8];
+        if (mi->power > 1) snprintf(pow, sizeof(pow), "%u", mi->power);
+        else snprintf(pow, sizeof(pow), "%s", mi->power == 1 ? "Variabile" : "—");
+        // Precisione 0 = la mossa non manca mai.
+        if (mi->accuracy) snprintf(acc, sizeof(acc), "%u%%", mi->accuracy);
+        else snprintf(acc, sizeof(acc), "%s", "—");
+        snprintf(pp, sizeof(pp), "%u", mi->pp);
+        const char *lab[5] = {"Tipo", "Categoria", "Potenza", "Precisione", "PP"};
+        const char *val[5] = {pk_type_name(mi->type), mi->category < 3 ? CAT[mi->category] : "?", pow, acc, pp};
+        float cx = x + 10;
+        for (int i = 0; i < 5; i++) {
+            float cw = CW[i], vx = cx;
+            draw_text(cx, cy, T_XS, COL_MUTED, ALIGN_LEFT, cw - 4, lab[i]);
+            // Tipo e categoria: icona e nome.
+            if (i == 0) draw_type_icon(cx, cy + 12, mi->type, ICON_TYPE18), vx += 22;
+            if (i == 1 && mi->category < 3) draw_category_icon(cx, cy + 12, mi->category), vx += 22;
+            draw_text(vx, cy + 14, T_M, COL_TEXT, ALIGN_LEFT, cw - 4 - (vx - cx), val[i]);
+            cx += cw;
+        }
+    } else {
+        draw_text(x + 10, cy + 6, T_S, COL_MUTED, ALIGN_LEFT, w - 20, "Dati della mossa non disponibili");
+    }
+    draw_rect(x + 10, y + 71, w - 20, 1, COL_LINE);
+
+    if (!has_desc) {
+        draw_text(x + 10, y + 79, T_S, COL_MUTED, ALIGN_LEFT, w - 20, "Nessuna descrizione.");
+        return;
+    }
+    char lines[3][160];
+    unsigned n = wrap_text(desc, T_S, w - 20, lines, 3);
+    for (unsigned i = 0; i < n; i++) draw_text(x + 10, y + 77 + i * 14.5f, T_S, COL_TEXT, ALIGN_LEFT, w - 20, lines[i]);
+}
+
 static void top_shop(void) {
     shop_item it = (shop_item)SH.item;
     if (!g_ses.bank) {
@@ -1028,6 +1117,8 @@ static void top_shop(void) {
     preview_view(&pv);
     shop_top_bar("anteprima", true);
     if (pv.m.present) top_card(&pv);
+    if (SH.step == ST_MOVE && SH.cur < SH.nlearn)
+        top_move_overlay(SH.learn[SH.cur], &SH.learn_info[SH.cur], SH.learn_known[SH.cur]);
 }
 
 // --- Schermo inferiore ---------------------------------------------------------------
