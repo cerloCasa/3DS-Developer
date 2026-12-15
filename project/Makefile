@@ -37,6 +37,7 @@ APP_DESCRIPTION  := $(call manifest,DESCRIPTION)
 APP_AUTHOR       := $(call manifest,AUTHOR)
 APP_PRODUCT_CODE := $(call manifest,PRODUCT_CODE)
 APP_UNIQUE_ID    := $(call manifest,UNIQUE_ID)
+APP_VERSION      := $(or $(call manifest,VERSION),0.1.0)
 
 # Controlli: chiavi obbligatorie e formato dei valori.
 $(foreach key,NAME TITLE PRODUCT_CODE UNIQUE_ID,\
@@ -51,6 +52,18 @@ endif
 UNIQUE_ID_DEC := $(shell echo "$(APP_UNIQUE_ID)" | grep -Eq '^0[xX][0-9A-Fa-f]{1,5}$$' && printf '%d' "$(APP_UNIQUE_ID)")
 ifeq ($(shell [ "$(UNIQUE_ID_DEC)" -ge 768 ] 2>/dev/null && [ "$(UNIQUE_ID_DEC)" -le 1015807 ] && echo ok),)
 $(error Software-Manifest: UNIQUE_ID "$(APP_UNIQUE_ID)" non valido, serve un valore esadecimale fra 0x00300 e 0xF7FFF)
+endif
+
+# VERSION: MAGGIORE.MINORE.PATCH, limiti di makerom 63.63.15
+ifeq ($(shell echo "$(APP_VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' && echo ok),)
+$(error Software-Manifest: VERSION "$(APP_VERSION)" non valida, formato atteso MAGGIORE.MINORE.PATCH)
+endif
+VERSION_PARTS := $(subst ., ,$(APP_VERSION))
+VERSION_MAJOR := $(word 1,$(VERSION_PARTS))
+VERSION_MINOR := $(word 2,$(VERSION_PARTS))
+VERSION_MICRO := $(word 3,$(VERSION_PARTS))
+ifeq ($(shell [ $(VERSION_MAJOR) -le 63 ] && [ $(VERSION_MINOR) -le 63 ] && [ $(VERSION_MICRO) -le 15 ] && echo ok),)
+$(error Software-Manifest: VERSION "$(APP_VERSION)" fuori limite, massimo 63.63.15)
 endif
 
 # Risorse per il menu HOME
@@ -79,7 +92,7 @@ CFLAGS  :=  -g -Wall -O2 -mword-relocations \
             -ffunction-sections \
             $(ARCH)
 
-CFLAGS  +=  $(INCLUDE) -D__3DS__
+CFLAGS  +=  $(INCLUDE) -D__3DS__ -DAPP_VERSION=\"$(APP_VERSION)\"
 
 CXXFLAGS    := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 
@@ -185,7 +198,8 @@ cia: 3dsx
 		-elf $(TARGET).elf -rsf "$(strip $(RSF))" \
 		-icon $(BUILD)/icon.smdh -banner $(BUILD)/banner.bnr \
 		-DAPP_TITLE="$(TARGET)" -DAPP_PRODUCT_CODE="$(APP_PRODUCT_CODE)" \
-		-DAPP_UNIQUE_ID="$(APP_UNIQUE_ID)" $(MAKEROM_ROMFS)
+		-DAPP_UNIQUE_ID="$(APP_UNIQUE_ID)" $(MAKEROM_ROMFS) \
+		-major $(VERSION_MAJOR) -minor $(VERSION_MINOR) -micro $(VERSION_MICRO)
 	@echo built ... $(TARGET).cia
 
 #---------------------------------------------------------------------------------

@@ -15,3 +15,7 @@ PRODUCT_CODE = CTR-H-HELO
 # Deve essere diverso da quello di ogni altra app installata,
 # altrimenti installando il .cia la sovrascrivi.
 UNIQUE_ID = 0xB3D5A
+
+# Versione dell'app nel formato MAGGIORE.MINORE.PATCH (es. 1.2.0).
+# Limiti del .cia: MAGGIORE e MINORE fra 0 e 63, PATCH fra 0 e 15.
+VERSION = 0.1.0
