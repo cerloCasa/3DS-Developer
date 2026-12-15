@@ -18,4 +18,4 @@ UNIQUE_ID = 0x52FC9
 
 # Versione dell'app nel formato MAGGIORE.MINORE.PATCH (es. 1.2.0).
 # Limiti del .cia: MAGGIORE e MINORE fra 0 e 63, PATCH fra 0 e 15.
-VERSION = 0.8.0
+VERSION = 1.0.0
