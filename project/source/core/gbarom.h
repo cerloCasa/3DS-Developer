@@ -48,6 +48,9 @@ void gbarom_close(gbarom *rom);
 const char *gbarom_profile_name(const gbarom *rom);
 
 bool gbarom_move_info(const gbarom *rom, unsigned move, gbarom_move *out);
+// Descrizione della mossa in UTF-8 su una sola riga (gli a capo del gioco diventano spazi).
+// false se la ROM non ha una descrizione per la mossa.
+bool gbarom_move_desc(const gbarom *rom, unsigned move, char *out, unsigned out_size);
 bool gbarom_species_types(const gbarom *rom, unsigned species, uint8_t types[2]);
 // Evoluzioni dirette (senza mega/gigamax). Restituisce quante.
 unsigned gbarom_evolutions(const gbarom *rom, unsigned species, gbarom_evo out[GBAROM_EVOS_MAX]);

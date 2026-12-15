@@ -30,6 +30,8 @@
 #define COL_MALE    C2D_Color32(0x5a, 0xa9, 0xff, 0xff)
 #define COL_FEMALE  C2D_Color32(0xff, 0x7a, 0xa8, 0xff)
 #define COL_EMPTY   C2D_Color32(0x4a, 0x52, 0x6c, 0xff)
+#define COL_GREEN   C2D_Color32(0x3e, 0xcf, 0x8e, 0xff)
+#define COL_RED     C2D_Color32(0xff, 0x8a, 0x8d, 0xff)
 
 // Glifi dei pulsanti nel font di sistema.
 #define GLYPH_A    "\uE000"
@@ -68,6 +70,8 @@ float draw_text_width(float px, const char *s);
 
 void draw_type_icon(float x, float y, uint8_t cfru_type, type_icon_size size);
 u32 draw_type_color(uint8_t cfru_type);
+// Icona da 18 px della categoria di una mossa (0 fisica, 1 speciale, 2 stato).
+void draw_category_icon(float x, float y, uint8_t category);
 void draw_emblem(float x, float y, emblem_id e, int size); // size: 96, 30 o 14
 void draw_shiny(float x, float y, int size);                // 16 o 10
 void draw_vault(float x, float y);

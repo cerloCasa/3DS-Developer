@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "gen3text.h"
 #include "pk.h"
 
 // --- Profili ---------------------------------------------------------------
@@ -18,6 +19,7 @@ struct gbarom_profile {
     // Indirizzi (nella ROM) dei puntatori alle tabelle grafiche.
     long gfx_front, gfx_normal_pal, gfx_shiny_pal, gfx_icons, gfx_icon_index, gfx_icon_pals;
     long moves;      unsigned move_size, move_count;
+    long move_descs; // puntatori al testo, indicizzati per mossa (0 = "No move information.")
     long base_stats; unsigned base_stats_size;
     long evolutions;
     long learnsets;  // tabella di puntatori, voci (u16 mossa, u8 livello) chiuse da 00 00 FF
@@ -31,7 +33,8 @@ static const gbarom_profile PROFILES[] = {
         .species_count = 1268,
         .gfx_front = 296, .gfx_normal_pal = 304, .gfx_shiny_pal = 308,
         .gfx_icons = 312, .gfx_icon_index = 316, .gfx_icon_pals = 320,
-        .moves = 0x900000, .move_size = 12, .move_count = 922,
+        .moves = 0xA769AF, .move_size = 12, .move_count = 922, // la tabella a 0x900000 e' una copia vecchia ferma alla mossa 677
+        .move_descs = 0x99F190,
         .base_stats = 0x19E0C9C, .base_stats_size = 28,
         .evolutions = 0x19F3A7A,
         .learnsets = 0x1A2457C,
@@ -122,6 +125,30 @@ bool gbarom_move_info(const gbarom *rom, unsigned move, gbarom_move *out) {
     out->priority = (int8_t)e[7];
     out->category = e[10];
     return true;
+}
+
+bool gbarom_move_desc(const gbarom *rom, unsigned move, char *out, unsigned out_size) {
+    const gbarom_profile *p = rom->profile;
+    if (out_size) out[0] = '\0';
+    if (!p || !p->move_descs || move == 0 || move >= p->move_count || out_size == 0) return false;
+    long off = rd_ptr(rom, p->move_descs + (long)move * 4);
+    if (off < 0) return false;
+    uint8_t raw[256];
+    size_t n = sizeof(raw);
+    if (off + (long)n > rom->size) n = (size_t)(rom->size - off);
+    if (!rd(rom, off, raw, n)) return false;
+    // 0xFE e' l'a capo del gioco: lo si toglie qui e si va a capo dove serve a chi disegna.
+    for (size_t i = 0; i < n && raw[i] != 0xFF; i++)
+        if (raw[i] == 0xFE) raw[i] = 0x00;
+    gen3_text_decode(raw, n, out, out_size);
+    // Spazi doppi (a capo dopo uno spazio) e in coda.
+    char *w = out;
+    for (const char *r = out; *r; r++)
+        if (*r != ' ' || (w > out && w[-1] != ' ')) *w++ = *r;
+    while (w > out && w[-1] == ' ') w--;
+    *w = '\0';
+    // Le mosse senza testo (Z, Max...) puntano a "-".
+    return strlen(out) > 2;
 }
 
 bool gbarom_species_types(const gbarom *rom, unsigned species, uint8_t types[2]) {

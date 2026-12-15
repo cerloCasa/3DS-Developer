@@ -170,6 +170,11 @@ void draw_shiny(float x, float y, int size) {
     sheet_image(size >= 16 ? ui_shiny16_idx : ui_shiny10_idx, x, y, size, size, NULL);
 }
 
+void draw_category_icon(float x, float y, uint8_t category) {
+    static const size_t IDX[3] = {ui_cat18_physical_idx, ui_cat18_special_idx, ui_cat18_status_idx};
+    if (category < 3) sheet_image(IDX[category], x, y, 18, 18, NULL);
+}
+
 void draw_vault(float x, float y) { sheet_image(ui_vault_idx, x, y, 32, 32, NULL); }
 void draw_lock(float x, float y) { sheet_image(ui_lock_idx, x, y, 9, 9, NULL); }
 

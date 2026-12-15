@@ -51,6 +51,13 @@ DISC_HALF = '<svg viewBox="0 0 64 64"><clipPath id="h"><path d="M64 0 L64 64 L0 
 VAULT = ('<svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="3" fill="#24345e" stroke="#9eadcc" stroke-width="2"/>'
          '<circle cx="16" cy="16" r="7" fill="none" stroke="#f6c440" stroke-width="2"/><circle cx="16" cy="16" r="2" fill="#f6c440"/>'
          '<path d="M16 9v3M16 20v3M9 16h3M20 16h3" stroke="#f6c440" stroke-width="2"/><rect x="6" y="27" width="4" height="2" fill="#9eadcc"/><rect x="22" y="27" width="4" height="2" fill="#9eadcc"/></svg>')
+# Categorie delle mosse: disegni originali (cerchio colorato + glifo bianco, come i tipi).
+CATEGORY_SIZES = [18]
+CATEGORIES = {
+    "physical": ("#e8603c", '<path d="M8 1.5 9.4 5.2 13.2 3.6 11.3 7.2 14.8 9 10.9 9.9 11.6 13.9 8 11.6 4.4 13.9 5.1 9.9 1.2 9 4.7 7.2 2.8 3.6 6.6 5.2Z" fill="#fff"/>'),
+    "special": ("#4a7fd6", '<circle cx="8" cy="8" r="5.6" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="8" cy="8" r="2.4" fill="#fff"/>'),
+    "status": ("#8f97a8", '<circle cx="8" cy="8" r="5" fill="none" stroke="#fff" stroke-width="2.2"/>'),
+}
 LOCK = ('<svg viewBox="0 0 16 16"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="#9eadcc" stroke-width="1.8"/>'
         '<rect x="3" y="7" width="10" height="7.5" rx="1.5" fill="#9eadcc"/></svg>')
 
@@ -95,6 +102,12 @@ def main():
                      f'box-shadow:inset 0 -1px 0 #0004;display:grid;place-items:center">'
                      f'<svg viewBox="0 0 16 16" style="width:72%;height:72%;display:block">{glyphs[t]}</svg></div>')
             items.append((f"type{s}_{t.lower()}", s, s, inner))
+    for c, (color, glyph) in CATEGORIES.items():
+        for s in CATEGORY_SIZES:
+            inner = (f'<div style="width:{s}px;height:{s}px;border-radius:50%;background:{color};'
+                     f'box-shadow:inset 0 -1px 0 #0004;display:grid;place-items:center">'
+                     f'<svg viewBox="0 0 16 16" style="width:72%;height:72%;display:block">{glyph}</svg></div>')
+            items.append((f"cat{s}_{c}", s, s, inner))
     for s in (16, 10):
         items.append((f"shiny{s}", s, s, sparkle.replace("<svg ", f'<svg style="width:{s}px;height:{s}px;display:block;filter:drop-shadow(0 0 1px #000)" ')))
     for g, svg in emblems.items():
