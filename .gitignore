@@ -11,3 +11,6 @@ project/*.cia
 
 # Cache di Python degli strumenti
 tools/__pycache__/
+
+# Test della logica compilati per PC
+project/tests/gametest

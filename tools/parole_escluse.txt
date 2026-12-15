@@ -1,0 +1,25 @@
+# Parole che tools/parole.py non usa mai come soluzione (restano valide come
+# tentativi). Separate da spazi o a capo; dopo "#" e' commento.
+
+# Volgari o offensive
+anale cazzo coito merda negro orgia pirla porno seghe segga sfiga tette troia zozza
+
+# Preposizioni articolate
+begli dagli dalla dallo degli della dello negli nella nello sugli sulla sullo
+
+# Imperativi con pronome attaccato
+dacci dammi danne datti dicci digli dilla dillo dimmi sappi vammi vatti
+
+# Parole troncate, latine o straniere
+affar alcun alter ancor bacon badge bleah blues bluff catch coach color cover
+cream crepe cross culpa dance drive email flash focus forge forum frame front
+grill hallo hindi input labor login longo lumen lupus macho match mater metal
+minor model modem modus mouse nurse pater pence pinot punch ranch range rigor
+roast roses rouge round sahib scoop scout serge shunt slang smash sound space
+staff stage stand stars start strip sucre super theta timor torah trend troll
+trust tutor vitro
+
+# Nomi propri
+adone circe cipro corea dante diana elisa faust giuda india libia luigi macao
+malta mauro mingo moira nepal nissa paolo pepsi rambo rocco romeo sonia tesla
+tibet tupac velma berta lissa cline lamia

@@ -8,6 +8,7 @@
 #   docker compose run --rm clean              pulisce la build e svuota output/
 #   docker compose run --rm shell              shell nel container per comandi manuali
 #   docker compose run --rm uniqueid [--apply] genera un UNIQUE_ID libero (tools/uniqueid.py)
+#   docker compose run --rm parole             rigenera le liste di parole (tools/parole.py)
 
 x-3ds: &base
   image: 3ds-dev
@@ -55,6 +56,21 @@ services:
       - .:/repo
     entrypoint: ["python3", "tools/uniqueid.py"]
     command: []
+
+  # Liste di parole di GuessTheWord (tools/parole.py): serve unmunch di Hunspell.
+  parole:
+    image: debian:bookworm-slim
+    working_dir: /repo
+    volumes:
+      - .:/repo
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        apt-get update -qq >/dev/null
+        apt-get install -y -qq --no-install-recommends hunspell-tools python3 ca-certificates >/dev/null
+        python3 tools/parole.py
 
   shell:
     <<: *base

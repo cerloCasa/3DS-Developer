@@ -8,9 +8,9 @@ BasicInfo:
   ProductCode             : $(APP_PRODUCT_CODE)
   Logo                    : Homebrew
 
-# Per includere una RomFS nel .cia: imposta ROMFS nel Makefile e togli il commento.
-#RomFs:
-#  RootPath               : $(APP_ROMFS)
+# RomFS del .cia: la cartella ROMFS del Makefile (liste di parole).
+RomFs:
+  RootPath               : $(APP_ROMFS)
 
 TitleInfo:
   Category                : Application
@@ -33,6 +33,13 @@ AccessControlInfo:
   UseExtSaveData          : false
   FileSystemAccess:
     - DirectSdmc
+    - DirectSdmcWrite
+    # Monete di gioco: gamecoin.dat nei dati extra condivisi f000000b (NAND).
+    - CategorySystemApplication
+    - CategoryHardwareCheck
+    - CategoryFileSystemTool
+    - CtrNandRo
+    - CtrNandRw
   MemoryType              : Application
   SystemMode              : 64MB
   SystemModeExt           : 124MB
