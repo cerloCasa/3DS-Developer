@@ -1,0 +1,1007 @@
+# Pokéfattoria — progetto
+
+> Bozza di progetto, 18/12/2026. App separata per 3DS, compagna della Pokébanca.
+
+Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
+
+La fattoria **non tocca i salvataggi GBA**. Lo scambio di Pokémon passa solo dalla **Pokébanca**: i Pokémon arrivano dalla banca e ci tornano, e anche quelli nati in fattoria si possono spedire lì.
+
+## Scelte fatte
+
+| Tema | Scelta |
+|---|---|
+| App | **Separata**, nome **Pokéfattoria**, gioco supportato **Unbound 2.1** |
+| Collegamento | **Solo con la Pokébanca** (`banca.pkb`). Nessuna scrittura sui `.sav` |
+| Pokémon | Dalla **banca**, oppure **interni**: 3 iniziali più quelli dell'Agenzia |
+| Interni → banca | Si possono spedire nella banca **gratis**, come veri Pokémon di Unbound con l'**allenatore del giocatore** |
+| Agenzia | **Qualsiasi specie**, anche leggendaria, frenata da fasce di reputazione, offerte rare e leggendari solo come ricompense |
+| Valuta | **Pokédollari (₽)** interni senza limite, con un **cambio in entrambe le direzioni** con le Monete di gioco |
+| Ritmo monete | Una partita avanzata deve poter dare **100 o più Monete di gioco al giorno**. Il negozio della Pokébanca resta com'è |
+| Produzione | **Continua**, anche ad app chiusa, finché il deposito non è pieno |
+| Profondità | **Media**: catene di 2–3 passaggi e ordini da pianificare |
+| Risorse | **Agricole e artigianali**, lavorate dai Pokémon nei **laboratori** |
+| Mercato e clienti | **Prezzi giornalieri** e **ordini a scadenza** |
+| Luoghi | **13 campi**, **10 laboratori** e **11 luoghi di servizio**. **Si comprano** con i ₽ e si **potenziano**: posti, deposito, velocità, nuove risorse e ricette |
+| Oggetti | Cibo, strumenti, consumabili, oggetti per i Pokémon interni (Caramelle Rare, pietre evolutive) e **Ball** che decidono la Ball dei Pokémon spediti nella banca |
+| Resa | **Tipo, livello, natura e statistiche, talenti di specie** |
+| Esperienza | **EXP vera** nel record del Pokémon più un **livello di mestiere** interno |
+| Fatica | **Energia**, che si recupera riposando o con il cibo |
+| Eventi | **Stagioni**, **meteo del giorno**, **fiere settimanali** |
+| Schermi | **Sopra la mappa** con cursore, oppure un **pannello contestuale**; **sotto un menu a griglia** (touch). Stile **legno e carta**, font di sistema, 3D leggero sulla mappa |
+| Borsa del GBA | I prodotti restano in fattoria |
+| Iniziali | **Lavoratori fissi**: Bidoof, Roggenrola e Combee |
+| Rientro in banca | **Box e posto scelti a mano** a ogni rientro |
+| Extra | **Pensione** con uova come in Unbound, **amicizia** che sale, **cromatici** all'Agenzia, **congedo** dei Pokémon interni |
+| Obiettivi | **Collezione dei leggendari**, **diario degli obiettivi**, **registro dei mestieri** |
+| Notifiche | Notifiche nel menu HOME per **depositi pieni** e **clienti speciali** |
+| Audio | **Musica ed effetti originali** in stile chiptune, che si possono spegnere |
+| Mosse | Le **mosse da lavoro** danno un bonus, con al massimo 2 mosse che contano |
+| Strumenti | **Strumenti della fattoria** dati ai Pokémon al lavoro, che si consumano col tempo. Lo strumento del record non conta |
+| Giorno e notte | **Ciclo giorno/notte**: di notte i tipi notturni rendono di più |
+| Pokémon interni | Limitati dai posti del **Dormitorio**, che si potenzia |
+| Tutorial | **Guida a missioni** del vecchio fattore |
+| Partite | **Una sola** fattoria |
+| Assenza | Si recuperano al massimo **7 giorni** |
+| Altre funzioni | **Qualità** a stelle, **gusti** secondo la natura, **piani di turno**, **esplorazioni**, **albero delle migliorie**, **Rifondazione**, **feste stagionali**, **concorsi**, **incarichi del giorno**, **contratti**, **minigiochi** (accelerometro e pennino), **Pokémon del mese**, **statistiche**, **tratti individuali**, **aure dei leggendari**, **prestiti**, **catena delle schiuse**, **clienti con una storia**, **Gazzetta**, **asta della domenica**, **fattoria didattica**, **ricette segrete**, **Serra**, **Bestiario**, **missioni di soccorso**, **assegnazione automatica**, **modalità vacanza**, **registro degli eventi**, **coda dei laboratori**, **umore e varietà**, **soprannomi**, **eredità del mestiere**, **venditore ambulante**, **baratto**, **cassetta della posta**, **Storia della fattoria**, **sfide della Rifondazione**, **titoli del fattore**, **Almanacco**, **filtri e ricerca**, **preferiti**, **Fine giornata**, **visualizzatore su PC**, **coppie di amici**, **veterani**, **salute**, **paese che cresce**, **opere del paese**, **decorazioni**, **profilo del 3DS** (nome e compleanno), **microfono**, **schede rapide**, **ordinamento del magazzino** |
+| Altre app | Nessun collegamento oltre a banca e Monete di gioco |
+
+## Il giro di gioco
+
+1. Al primo avvio la fattoria ti affida 3 lavoratori di livello 5, uguali per tutti:
+   - **Bidoof** per Orto e Pascolo;
+   - **Roggenrola** per la Miniera;
+   - **Combee** per il Bosco e il Miele.
+
+   Il **vecchio fattore** apre la **guida a missioni**: 10 compiti, uno alla volta. Per esempio: assegna Bidoof all'Orto, raccogli le Bacche, vendi al mercato, prepara un Succo, compra il Pascolo, completa un ordine, assumi un Pokémon all'Agenzia, porta un Pokémon dalla banca. Ogni compito sblocca il successivo e dà qualche ₽. Finché la guida non è finita, i clienti chiedono solo ordini facili.
+2. Assegni i Pokémon ai posti di lavoro. Quelli presi dalla banca escono dalla banca finché lavorano.
+3. Il tempo passa, anche ad app chiusa. Quando torni, **raccogli** dai depositi.
+4. Mandi le risorse ai laboratori, vendi al mercato o completi gli ordini dei clienti.
+5. Con i ₽ compri luoghi e potenziamenti, assumi all'Agenzia oppure cambi i ₽ in Monete di gioco.
+6. Rimandi i Pokémon nella banca con l'EXP guadagnata. Dalla Pokébanca li riporti nel gioco come sempre.
+
+## Collegamento con la Pokébanca
+
+- Pokéfattoria legge e scrive `sdmc:/3ds/pokebanca/banca.pkb`, versione 1, con le stesse regole della Pokébanca: firma, CRC e scrittura atomica. Se la versione è sconosciuta o il file è corrotto, la banca non si tocca e si gioca solo con i Pokémon interni.
+- **Dalla banca alla fattoria**: journal, poi fattoria (con il Pokémon), poi banca (posto vuoto), con lo stesso schema di `transfer.c`.
+- **Dalla fattoria alla banca**: scegli **a mano box e posto** della banca, dalla scheda Banca, che mostra i box come la Pokébanca. Poi journal, banca (con il Pokémon, EXP e amicizia aggiornate) e infine fattoria (posto vuoto). Se il posto scelto è occupato, non si scrive nulla.
+- **Pokémon interni spediti nella banca**: si crea un vero record dei box di Unbound con specie, livello, EXP, natura, IV, mosse del livello, la **Ball scelta** fra quelle prodotte in Officina (Poké Ball se non ne hai) e luogo "Pokéfattoria". È lo stesso motore delle uova della Pokébanca, con un nuovo `pke_create_mon`. Da quel momento il Pokémon è della banca e può tornare in fattoria come tutti gli altri.
+- **Allenatore**: alla prima spedizione la fattoria chiede di scegliere un salvataggio di Unbound, **solo in lettura**, e ne legge nome, genere e ID allenatore (`pke_trainer_from_save`). Li ricorda nel file della partita. Nel gioco i Pokémon risultano tuoi e obbediscono.
+- **Se la Pokébanca è a metà di un'operazione** (esiste un suo journal), la fattoria non tocca la banca e chiede di aprire prima la Pokébanca. Lo stesso vale per i journal della fattoria, che si recuperano all'avvio.
+- Prima della prima modifica di ogni sessione si fa un backup di `banca.pkb`, del file della partita e di `gamecoin.dat` (ultime 10 copie). Se la banca cambia sulla SD mentre la fattoria è aperta, la fattoria si ferma invece di sovrascriverla.
+
+## Luoghi
+
+### Campi (producono risorse grezze)
+
+| Campo | Statistica | Tipi favoriti | Risorse (livello che le sblocca) | Prezzo |
+|---|---|---|---|---|
+| 🌱 **Orto** | Dif. Sp. | Erba, Coleottero, Terra | Bacche (1) · Erbe medicinali (3) | iniziale |
+| 🐄 **Pascolo** | Difesa | Normale, Erba, Lotta | Latte Mumu (1) · Lana (3) | 500 ₽ |
+| 🌲 **Bosco** | Attacco | Coleottero, Volante, Erba, Lotta | Legna (1) · Miele (3) | 1.000 ₽ |
+| ⛏️ **Miniera** | Attacco | Roccia, Acciaio, Terra, Lotta | Minerale di ferro (1) · Frammenti di pietra (3) | 2.500 ₽ |
+| 🎣 **Lago** | Velocità | Acqua, Ghiaccio, Volante | Alghe (1) · Perle (3) | 5.000 ₽ |
+| 🌸 **Prato fiorito** | Att. Sp. | Folletto, Erba, Coleottero | Fiori (1) · Nettare (3) | 1.500 ₽ |
+| 🍎 **Frutteto** | Velocità | Erba, Volante, Coleottero | Ghicocche (1) · Frutta dolce (3) | 3.500 ₽ |
+| 🌋 **Cratere** | Att. Sp. | Fuoco, Roccia, Terra | Carbone (1) · Ossidiana (3) | 8.000 ₽ |
+| 🏜️ **Dune** | Difesa | Terra, Roccia, Acciaio | Sabbia (1) · Fossili (3) | 10.000 ₽ |
+| 🌙 **Grotta** | Dif. Sp. | Buio, Spettro, Psico, Veleno | Minifunghi (1) · Polvere di stella (3) | 12.000 ₽ |
+| 🧊 **Ghiacciaio** | Dif. Sp. | Ghiaccio, Acqua | Ghiaccio puro (1) · Cristalli (3) | 15.000 ₽ |
+| ⚡ **Parco eolico** | Velocità | Elettro, Volante, Acciaio | Energia (1) · Calamite (3) | 20.000 ₽ |
+| 🌿 **Serra** | quella del campo copiato | quelli del campo copiato | Le risorse di un altro campo già comprato, a metà velocità | 25.000 ₽ |
+
+- La **Grotta** rende ×1,5 di notte e ×0,7 di giorno, oltre al bonus notturno dei tipi. È il campo pensato per Buio, Spettro e Psico.
+- Il **Ghiacciaio** rende ×1,25 d'inverno e ×0,8 d'estate.
+- **Cratere** e **Parco eolico** sono al chiuso: il meteo non li tocca, tranne il temporale, che dà +30% al Parco eolico.
+- La **Serra** copia un campo già comprato (si sceglie, e si può cambiare): produce le stesse risorse a **metà velocità**, ma **senza stagioni né meteo**, quindi anche le Bacche d'inverno o il Ghiaccio puro d'estate. Non dà risorse rare e non ha imprevisti.
+
+### Laboratori (trasformano le risorse)
+
+| Laboratorio | Statistica | Tipi favoriti | Prezzo |
+|---|---|---|---|
+| 🍳 **Cucina** | Att. Sp. | Fuoco, Normale, Erba | 800 ₽ |
+| 🧵 **Telaio** | Velocità | Coleottero, Psico, Folletto | 2.000 ₽ |
+| 🔨 **Fucina** | Attacco | Fuoco, Acciaio, Lotta | 3.000 ₽ |
+| ⚗️ **Erboristeria** | Att. Sp. | Erba, Veleno, Psico | 4.000 ₽ |
+| 🔴 **Officina Ball** | Dif. Sp. | Acciaio, Elettro, Normale | 6.000 ₽ |
+| 🧀 **Caseificio** | Difesa | Normale, Ghiaccio | 2.500 ₽ |
+| 🎨 **Tintoria** | Velocità | Folletto, Acqua, Psico | 5.000 ₽ |
+| 🪟 **Vetreria** | Att. Sp. | Fuoco, Roccia | 7.000 ₽ |
+| 🔬 **Laboratorio di ricerca** | Att. Sp. | Psico, Acciaio | 25.000 ₽ |
+| 🦴 **Laboratorio fossili** | Att. Sp. | Psico, Elettro, Roccia | 30.000 ₽ |
+
+- Il **Laboratorio fossili** rianima un Pokémon fossile da un Fossile, 5 Energia e 24 ore di lavoro. Il Pokémon diventa **interno** di livello 5 e occupa un letto del Dormitorio. Il Fossile dà una specie fossile a caso tra quelle di Unbound (`fossili.tsv`), e le specie si leggono dalla ROM: senza ROM il laboratorio è chiuso.
+- Il **Laboratorio di ricerca** produce gli oggetti per i Pokémon interni: Caramelle Rare e pietre evolutive.
+
+### Altri luoghi (servizi, non producono risorse)
+
+| Luogo | Prezzo | Effetto |
+|---|---|---|
+| 🛏️ **Dormitorio** | iniziale | Letti per i Pokémon interni (vedi sotto) |
+| 🥚 **Pensione** | 8.000 ₽ | Uova (vedi "Pensione") |
+| 🏚️ **Silo** | 5.000 ₽ | Capienza dei depositi di tutti i campi +25% per livello, fino a +125% |
+| 🛒 **Bancarella** | 4.000 ₽ | Vende da sola una risorsa scelta mentre sei via, a prezzo del giorno ma solo entro la domanda giornaliera. Un posto per livello |
+| 🗼 **Torre meteo** | 6.000 ₽ | Mostra il meteo dei prossimi 1–3 giorni, in base al livello: il meteo è calcolato da un seme, quindi si conosce prima |
+| ♨️ **Terme** | 9.000 ₽ | Un Pokémon a riposo alle Terme recupera energia 3 volte più in fretta. Ogni giorno consuma 2 Carbone; senza Carbone funziona come un riposo normale |
+| 🏛️ **Museo** | 10.000 ₽ | Si donano Fossili, pietre, Ossidiana, Cristalli e risorse rare in cambio di reputazione. Ogni oggetto diverso donato riempie una vetrina, che diventa una nuova collezione del Diario |
+| 🏋️ **Palestra della fattoria** | 12.000 ₽ | Il Pokémon non produce ma riceve EXP ×3, consumando 1 cibo ogni 4 ore. Serve anche per allenare i Pokémon della banca |
+| 🏫 **Scuola di mestiere** | 15.000 ₽ | Un maestro con mestiere ≥ 6 in un luogo fa salire un allievo nello stesso mestiere 3 volte più in fretta. Nessuno dei due produce |
+| 🎟️ **Biglietteria** | 14.000 ₽ | Apre la **fattoria didattica**: i visitatori pagano un biglietto (vedi "Fattoria didattica") |
+| 🚢 **Molo delle spedizioni** | 18.000 ₽ | Spedizioni di 1–3 giorni che pagano ×2,5 il prezzo base. Le risorse partono subito e i ₽ arrivano al ritorno. Una spedizione per livello |
+
+Bancarella e Molo vendono **dentro** i limiti del mercato: la Bancarella usa la domanda del giorno, il Molo paga meno di un ordine dei clienti (×2,5 contro ×2–3, ma senza aspettare un cliente).
+
+### Dormitorio
+
+È il posto dove dormono i **Pokémon interni**. Parte con **6 letti** e si potenzia come gli altri luoghi:
+
+| Livello | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Letti | 6 | 10 | 15 | 22 | 30 |
+
+- Se i letti sono pieni, l'Agenzia non assume e le uova non si schiudono: il posto di lavoro aspetta finché un letto non si libera.
+- Per liberare un letto si spedisce un Pokémon nella banca o lo si congeda.
+- I Pokémon della banca al lavoro non occupano letti.
+
+### Ricette
+
+| Prodotto | Ingredienti | Dove | Livello |
+|---|---|---|---|
+| Succo di bacche | 3 Bacche | Cucina | 1 |
+| Frullato Mumu | 2 Latte Mumu + 2 Bacche | Cucina | 1 |
+| PokéBlocco | 2 Miele + 3 Bacche | Cucina | 2 |
+| Torta di miele | 1 Frullato Mumu + 2 Miele | Cucina | 3 |
+| Stoffa | 3 Lana | Telaio | 1 |
+| Sciarpa | 2 Stoffa + 2 Bacche (tinta) | Telaio | 2 |
+| Filo Rosso | 3 Stoffa + 1 Perla | Telaio | 3 |
+| Lingotto | 3 Minerale + 1 Legna | Fucina | 1 |
+| Attrezzi | 2 Lingotti + 2 Legna | Fucina | 2 |
+| Pietrastante | 3 Frammenti + 2 Lingotti | Fucina | 3 |
+| Cesoie | 1 Lingotto + 1 Legna | Fucina | 1 |
+| Campanaccio | 1 Lingotto + 1 Lana | Fucina | 2 |
+| Kit di riparazione | 2 Attrezzi + 1 Fiala | Fucina | 3 |
+| Canna da pesca | 2 Legna + 1 Stoffa | Telaio | 2 |
+| Pozione | 2 Erbe + 1 Succo | Erboristeria | 1 |
+| Superpozione | 2 Pozioni + 1 Miele | Erboristeria | 2 |
+| Concime | 2 Alghe + 1 Erbe | Erboristeria | 1 |
+| Esca | 2 Bacche + 1 Minifungo | Erboristeria | 2 |
+| Repellente | 1 Fiala + 2 Erbe | Erboristeria | 3 |
+| Zuppa di funghi | 3 Minifunghi + 1 Erbe | Cucina | 2 |
+| Lavottino | 2 Frutta dolce + 1 Carbone | Cucina | 3 |
+| Formaggio | 3 Latte Mumu | Caseificio | 1 |
+| Gelato | 2 Latte Mumu + 1 Ghiaccio puro | Caseificio | 2 |
+| Tintura | 3 Fiori | Tintoria | 1 |
+| Sciarpa colorata | 1 Sciarpa + 1 Tintura | Tintoria | 2 |
+| Vetro | 2 Sabbia + 1 Carbone | Vetreria | 1 |
+| Fiala | 1 Vetro | Vetreria | 1 |
+| Lanterna | 1 Vetro + 1 Carbone | Vetreria | 2 |
+| Batteria | 3 Energia + 1 Calamita | Vetreria | 3 |
+| Caramella Rara | 3 Polvere di stella + 1 Cristallo | Ricerca | 1 |
+| Pietrafocaia | 4 Frammenti + 3 Carbone | Ricerca | 2 |
+| Pietraidrica | 4 Frammenti + 2 Perle | Ricerca | 2 |
+| Pietrafolgore | 4 Frammenti + 4 Energia | Ricerca | 2 |
+| Pietrafoglia | 4 Frammenti + 3 Fiori | Ricerca | 2 |
+| Pietralunare | 4 Frammenti + 3 Polvere di stella | Ricerca | 3 |
+| Poké Ball | 1 Lingotto + 1 Legna | Officina | 1 |
+| Mega Ball | 1 Poké Ball + 2 Ghicocche | Officina | 2 |
+| Ultra Ball | 1 Mega Ball + 2 Ghicocche + 1 Lingotto | Officina | 3 |
+| Chic Ball | 2 Poké Ball + 1 Perla + 1 Stoffa | Officina | 3 |
+| Ball speciali (Rete, Sub, Minor, Bis, Timer…) | 1 Poké Ball + 3 Ghicocche + 1 risorsa del tema (es. Alghe per la Sub Ball) | Officina | 4 |
+
+Le risorse servono anche dentro il gioco:
+- **cibo** (Succo, Frullato, PokéBlocco, Torta, Formaggio, Gelato, Zuppa di funghi, Lavottino) per ridare energia;
+- **Attrezzi, Lingotti, Stoffa, Vetro e Ossidiana** come materiali per i potenziamenti dei livelli alti;
+- **strumenti** da dare ai Pokémon e **consumabili** da usare sui luoghi;
+- **oggetti per i Pokémon interni**: Caramelle Rare e pietre evolutive;
+- **Ball**, che decidono in quale Ball arriva un Pokémon interno spedito nella banca;
+- **Carbone** per le Terme, **Fossili** per il Laboratorio fossili, **Energia** per Batterie e fossili.
+
+### Cibo
+
+| Cibo | Energia | Altro |
+|---|---|---|
+| Succo di bacche | +20 | |
+| Frullato Mumu | +40 | |
+| Formaggio | +30 | |
+| Zuppa di funghi | +40 | Buio, Spettro e Psico +10% per 12 h |
+| Gelato | +40 | D'estate l'energia non cala per 6 h |
+| PokéBlocco | +50 | Bonus mestiere per un'ora |
+| Lavottino | +60 | |
+| Torta di miele | +100 | |
+
+### Consumabili sui luoghi
+
+| Oggetto | Effetto |
+|---|---|
+| Concime | Un campo all'aperto ×1,5 per 24 h |
+| Esca | Lago: risorse rare ×3 per 12 h |
+| Repellente | Nessun selvatico in un luogo per 48 h |
+| Kit di riparazione | Ripara un guasto e lo impedisce per 72 h |
+| Batteria | Un laboratorio ×2 per 6 h |
+
+### Oggetti per i Pokémon interni
+
+Funzionano solo sui Pokémon interni. Quelli della banca crescono con l'EXP e si fanno evolvere nel gioco.
+
+- **Caramella Rara**: +1 livello, con le mosse nuove imparate come in `pke_level_up`.
+- **Pietrafocaia, Pietraidrica, Pietrafolgore, Pietrafoglia, Pietralunare**: fanno **evolvere** in fattoria un Pokémon interno che evolve con quella pietra. Le regole di evoluzione si leggono dalla ROM; il mestiere resta, perché il Pokémon è lo stesso (stesso PID).
+- Prima di fissare l'elenco va controllato quali pietre e Ball esistono in Unbound 2.1. Nei dati del gioco i nomi sono in inglese; quelli italiani qui sono i nomi ufficiali.
+
+### Ball
+
+- Ogni Ball prodotta in Officina si può usare come strumento (+10% di risorse rare) **oppure** tenere da parte.
+- Quando un Pokémon interno viene **spedito nella banca**, scegli la Ball in cui arriva tra quelle in magazzino, e la Ball si consuma. È un campo vero del record di Unbound, quindi nel gioco il Pokémon appare in quella Ball. Senza Ball in magazzino arriva in una Poké Ball, gratis.
+- Le Ball disponibili sono quelle del campo "ball" di Unbound (`pk_ball_name` della Pokébanca).
+
+Risorse, ricette, prezzi base e talenti stanno in file TSV (`romfs:/data/fattoria/`). Una ricetta nuova è una riga in più, non codice nuovo.
+
+### Potenziamenti
+
+Ogni luogo arriva al livello 5. Si pagano in ₽, e dal livello 3 servono anche materiali.
+
+| Livello | Posti | Deposito | Velocità | Novità |
+|---|---|---|---|---|
+| 1 | 2 | 24 | ×1 | Risorse e ricette di livello 1 |
+| 2 | 3 | 48 | ×1,15 | Ricette di livello 2 |
+| 3 | 3 | 96 | ×1,3 | Seconda risorsa del campo, ricette di livello 3 |
+| 4 | 4 | 144 | ×1,45 | Risorse rare |
+| 5 | 5 | 240 | ×1,6 | Risorse rare più frequenti |
+
+## Produzione
+
+Ogni posto produce a ritmo continuo:
+
+```
+unità/ora = base_risorsa × velocità_luogo × tipo × livello × natura_stat × talento × mosse × strumento × mestiere × energia × evento × ora
+```
+
+| Fattore | Valori predefiniti |
+|---|---|
+| `base_risorsa` | Dal TSV, per es. Bacche 2/h e Perle 0,2/h |
+| `velocità_luogo` | Dalla tabella dei potenziamenti |
+| `tipo` | ×1,5 se un tipo è favorito, ×1 altrimenti. Nessun malus |
+| `livello` | 0,5 + livello/100 |
+| `natura_stat` | ×1,1 o ×0,9 se la natura alza o abbassa la statistica del luogo, poi × (1 + IV/310) |
+| `talento` | Specie speciali da `talenti.tsv`, per es. Miltank ×2 al Pascolo, Combee e Vespiquen ×2 sul Miele, Machamp ×1,8 in Miniera, Chansey ×1,5 in Erboristeria |
+| `mosse` | +20% per ogni mossa da lavoro adatta al luogo, al massimo 2 (vedi sotto) |
+| `strumento` | Bonus dello strumento della fattoria dato al Pokémon (vedi sotto) |
+| `mestiere` | +5% per livello di mestiere (1–10) |
+| `energia` | ×1 sopra il 50%, poi cala fino a ×0,25 a energia 0 |
+| `evento` | Stagione, meteo e fiera (vedi sotto) |
+| `ora` | Di **notte** (20–6) Buio, Spettro e Psico ×1,25, gli altri ×0,9. La Grotta in più rende ×1,5 di notte e ×0,7 di giorno |
+
+### Mosse da lavoro
+
+Sono elencate in `mosse_lavoro.tsv`, che dice per ogni mossa in quali luoghi conta. Alcuni esempi:
+
+| Luogo | Mosse |
+|---|---|
+| Orto | Foglielama, Fossa, Sintesi, Semitraglia |
+| Pascolo | Latte Mumu, Riposo, Pestone |
+| Bosco | Taglio, Foglielama, Forza, Raffica |
+| Miniera | Spaccaroccia, Fossa, Forza, Frana |
+| Lago | Surf, Sub, Cascata, Mulinello |
+| Cucina e Fucina | Lanciafiamme, Braciere, Fuocobomba |
+| Telaio | Millebave, Ragnatela |
+| Erboristeria | Aromaterapia, Sintesi, Velenpolvere |
+| Officina Ball | Tuonoshock, Ferroscudo, Gyrosfera |
+| Prato fiorito | Petalodanza, Aromaterapia, Magibrillio |
+| Frutteto | Foglielama, Raffica, Semitraglia |
+| Cratere | Lanciafiamme, Fossa, Frana |
+| Dune | Fossa, Terremoto, Sabbiotomba |
+| Grotta | Neropulsar, Palla Ombra, Psichico |
+| Ghiacciaio | Geloraggio, Bora, Spaccaroccia |
+| Parco eolico | Tuonoshock, Tornado, Raffica |
+| Caseificio | Latte Mumu, Pestone |
+| Tintoria | Petalodanza, Pistolacqua |
+| Vetreria | Lanciafiamme, Braciere |
+| Ricerca e Fossili | Psichico, Tuonoshock, Calmamente |
+
+I nomi definitivi si prendono dalla tabella delle mosse di Unbound.
+
+### Strumenti della fattoria
+
+Un prodotto della fattoria si può **dare** a un Pokémon al lavoro: il bonus dura un certo numero di ore, poi lo strumento si consuma. Lo strumento che il Pokémon tiene nel record del gioco non cambia e non conta.
+
+| Strumento | Effetto | Durata |
+|---|---|---|
+| Attrezzi | +25% in Miniera e Bosco | 48 h |
+| Cesoie | +25% in Orto, Frutteto e Prato fiorito | 48 h |
+| Campanaccio | +25% al Pascolo | 72 h |
+| Canna da pesca | +25% al Lago, risorse rare ×2 | 48 h |
+| Lanterna | Annulla il ×0,9 notturno; in Grotta annulla anche il ×0,7 di giorno | 48 h |
+| Sciarpa | +25% nei luoghi all'aperto d'inverno, +10% altrove | 72 h |
+| Sciarpa colorata | +25% di amicizia guadagnata | 72 h |
+| Poké Ball (e le altre Ball) | +10% di probabilità di risorse rare | 24 h |
+| Chic Ball | +10% di amicizia guadagnata e +5% di produzione | 72 h |
+| Pozione / Superpozione | L'energia cala della metà | 12 h / 24 h |
+
+- In un campo si sceglie quale risorsa produrre. In un laboratorio si sceglie la ricetta, e il lavoro va avanti finché ci sono ingredienti nel magazzino.
+- Quando il deposito è pieno, la produzione si ferma.
+- Dal livello 4 un campo ha una piccola probabilità di dare un'unità di una risorsa di livello superiore.
+
+### Lavoro di squadra
+
+I bonus di squadra si sommano fra loro, con un massimo di +30% per Pokémon.
+
+- **Squadra di tipi**: se in un luogo lavorano almeno 3 Pokémon e ognuno ha un tipo favorito diverso, tutti hanno +10%.
+- **Coppie affiatate**: due Pokémon che lavorano insieme nello stesso luogo per 48 ore in tutto diventano affiatati, e da allora hanno +10% quando sono di nuovo insieme. Ogni Pokémon ha al massimo 3 compagni affiatati, che si vedono nella sua scheda.
+- **Capo squadra**: il Pokémon con il mestiere più alto nel luogo dà agli altri +2% per ogni suo livello di mestiere, quindi fino a +20%. Il capo non riceve il proprio bonus.
+
+## Pokémon
+
+### Energia
+
+- Va da 0 a 100. Lavorando scende di 4 punti all'ora, a riposo in fattoria risale di 10 punti all'ora.
+- I Pokémon della banca arrivano sempre con l'energia piena.
+- Il cibo ridà subito energia (vedi la tabella "Cibo"). Alle **Terme** il riposo è 3 volte più veloce.
+
+### Esperienza
+
+- **EXP vera**: ogni ora di lavoro dà EXP in base al livello del luogo. I Pokémon della banca la ricevono nel record quando tornano nella banca, con `pke_level_up`: imparano le mosse nuove e quelle in eccesso vengono saltate. L'evoluzione la fa poi il gioco. Anche i Pokémon interni salgono di livello.
+- **Mestiere**: un livello da 1 a 10 per ogni coppia Pokémon/luogo, che sale con le ore lavorate lì. Si ricorda per PID + ID allenatore, quindi resta anche se il Pokémon torna nella banca e poi viene rimandato a lavorare.
+
+### Amicizia
+
+- Lavorare dà +1 di amicizia ogni 2 ore, il cibo +2 e il PokéBlocco +5, fino a 255. Il valore si scrive nel record quando il Pokémon torna in banca, quindi serve anche per le evoluzioni che dipendono dall'amicizia.
+
+### Pensione
+
+- È un luogo da comprare (8.000 ₽), che sale di livello come gli altri. Ogni livello aggiunge una coppia di posti.
+- Due Pokémon **compatibili** (stesso gruppo uova e sesso opposto, oppure Ditto) producono un uovo ogni 12–24 ore. Ogni uovo consuma cibo: 2 Frullati o 1 Torta.
+- L'uovo è della **forma base**, con le regole di specie delle uova della Pokébanca. Eredita:
+  - la natura, se un genitore tiene una **Pietrastante** prodotta nella Fucina;
+  - 3 IV dai genitori, 5 con un **Filo Rosso** prodotto nel Telaio;
+  - l'abilità nascosta con il 60% di probabilità, se la madre (o il genitore non Ditto) ce l'ha.
+- L'uovo si schiude **in fattoria**: va messo in un posto di lavoro, dove non produce ma conta le ore. Quando si schiude diventa un **Pokémon interno** di livello 1.
+- Possono stare in pensione anche i Pokémon della banca. Le uova non entrano mai direttamente nella banca: prima si schiudono.
+- I gruppi uova e i cicli di schiusa si leggono dalla ROM. Senza ROM la pensione è chiusa.
+- I leggendari non si allevano, come nel gioco.
+
+### Agenzia
+
+Ogni giorno propone **4 Pokémon** da assumere, di livello da 5 a 30. Possono uscire tutte le specie, ma i rari sono difficili da ottenere:
+
+| Fascia (BST, come le uova della Pokébanca) | Reputazione per sbloccarla | Probabilità per offerta | Prezzo indicativo |
+|---|---|---|---|
+| Comuni (< 400) | 0 | 70% | 300–1.500 ₽ |
+| Non comuni (400–499) | 1 | 22% | 2.000–8.000 ₽ |
+| Rari (500–579) | 3 | 7% | 15.000–40.000 ₽ |
+| Rarissimi (≥ 580, non leggendari) | 5 | 1% | 80.000–150.000 ₽ |
+| **Leggendari e misteriosi** | — | mai in vendita | solo come ricompensa |
+
+- La **reputazione** va da 0 a 10. Sale completando ordini (più punti per quelli difficili) e potenziando i luoghi. Una fascia non ancora sbloccata non esce mai.
+- I **leggendari** arrivano solo dai **clienti speciali**: ordini rari, al massimo uno al mese, dalla reputazione 7. Chiedono prodotti avanzati in grandi quantità, durano diversi giorni e hanno come ricompensa un leggendario preciso, mostrato nell'ordine.
+- Le specie leggendarie e misteriose sono elencate in `leggendari.tsv`.
+- **Cromatici**: ogni offerta ha l'1% di probabilità di essere cromatica, e il prezzo è ×5. I leggendari dei clienti speciali non sono mai cromatici.
+- **Congedo**: un Pokémon interno che non serve si può congedare. Rende il 20% del prezzo di fascia, più una risorsa a caso del luogo dove ha lavorato di più. Il congedo chiede conferma ed è definitivo. Per i Pokémon della banca il congedo non esiste: si rimandano in banca.
+
+### Obiettivi
+
+- **Collezione dei leggendari**: una pagina con le sagome di tutti i leggendari di Unbound, che si riempie man mano che arrivano dai clienti speciali.
+- **Diario degli obiettivi**: traguardi con ricompense in ₽, reputazione o risorse rare. Per esempio: produci 1.000 Bacche, porta un luogo al livello 5, completa 50 ordini, fai schiudere 10 uova, ottieni un cromatico. Stanno in `obiettivi.tsv`.
+- **Vetrine del Museo**: ogni oggetto diverso donato al Museo riempie una vetrina (fossili, pietre, Ossidiana, Cristalli, risorse rare).
+- **Registro dei mestieri**: un "Pokédex della fattoria" con le specie che hanno lavorato, il loro mestiere migliore e le ore totali. Si completa facendo lavorare specie diverse.
+- Senza ROM la fattoria funziona lo stesso, ma senza sprite.
+
+## Denaro
+
+- **Mercato, vendite**: ogni risorsa ha un prezzo base. Ogni giorno il prezzo cambia fra ×0,7 e ×1,4, con un seme calcolato dalla data, e una risorsa è in offerta a ×1,6.
+  - **Domanda giornaliera**: per ogni risorsa il mercato compra al prezzo pieno solo fino a una quantità al giorno, scritta nel TSV (per es. 60 Bacche, 5 Perle). Oltre quella quantità, ogni unità vale il 2% in meno, fino a un minimo del 30% del prezzo del giorno. La domanda si rinnova a mezzanotte.
+  - Così conviene vendere tante risorse diverse e lavorare per gli ordini, invece di produrre una cosa sola.
+- **Mercato, acquisti**: si possono comprare risorse a **×3,5 il prezzo base**, con un prezzo fisso che non segue l'andamento del giorno. Serve a completare un ordine a cui manca poco. Dato che un ordine paga al massimo ×3, comprare per rivendere non conviene mai.
+- **Clienti**: fino a 3 ordini aperti. Ne arriva uno nuovo ogni 4–8 ore. Ogni ordine chiede 1–3 prodotti, paga da ×2 a ×3 il prezzo base, dà reputazione e scade dopo 24–72 ore.
+- **Sportello di cambio** (valori in `fattoria.ini`):
+  - 100 ₽ → 1 Moneta di gioco, fino al tetto di 300 del 3DS;
+  - 1 Moneta di gioco → 50 ₽.
+
+  Comprare e rivendere costa sempre più di quanto rende, quindi le monete non si possono moltiplicare. Se `fattoria.ini` permette di guadagnare con un giro di cambio, all'avvio compare un avviso.
+- **Obiettivo di bilanciamento**: a partita avanzata, con tutti i luoghi al livello 4–5 e circa 20 Pokémon al lavoro, la fattoria deve rendere almeno 10.000 ₽ al giorno in vendite, cioè 100 o più Monete di gioco.
+
+## Eventi
+
+- **Stagioni**, dal calendario del 3DS (emisfero nord):
+  - primavera: Erbe e Miele ×1,25;
+  - estate: Bacche e Alghe ×1,25;
+  - autunno: Legna e Frammenti ×1,25;
+  - inverno: Lana e Latte ×1,25, Bacche ×0,8;
+  - il Ghiacciaio rende ×1,25 d'inverno e ×0,8 d'estate, il Prato fiorito ×1,25 in primavera, il Frutteto ×1,25 in autunno.
+- **Meteo del giorno**, con un seme calcolato dalla data e probabilità che dipendono dalla stagione:
+  - sole: Fuoco ed Erba ×1,2;
+  - pioggia: Acqua ×1,3, Fuoco ×0,8;
+  - neve: Ghiaccio ×1,3;
+  - temporale: Elettro ×1,3, campi all'aperto ×0,9;
+  - nuvoloso: nessun effetto.
+- **Fiera della domenica**: tutti i prezzi del mercato ×1,2 e un cliente della fiera con un ordine grande e una buona reputazione in palio.
+
+### Imprevisti
+
+Sono calcolati dal seme del giorno, durante la simulazione, al massimo uno ogni 12 ore. I numeri stanno in `fattoria.ini`.
+
+- **Pokémon selvatici**: un selvatico del luogo, per es. Rattata nell'Orto, Zubat in Miniera o Magikarp al Lago, mangia il 10–25% di un deposito. Lo evita un Pokémon messo **di guardia**, in un posto apposito del luogo dal livello 2: un Pokémon di guardia non produce, ma è favorito se è di livello più alto del selvatico. Se la guardia vince, il selvatico si può **tenere** come Pokémon interno, se c'è un letto libero nel Dormitorio. La specie dei selvatici dipende dal luogo (`selvatici.tsv`).
+- **Guasti**: un laboratorio si guasta e si ferma, con una probabilità che cala con il livello e diventa 0 al livello 5. Si ripara con 1–2 **Attrezzi**. Gli Attrezzi diventano così una risorsa da tenere sempre in magazzino.
+- **Sorprese positive**: una risorsa rara trovata in un deposito, un visitatore che lascia 200–2.000 ₽, oppure, raramente, un **uovo misterioso** di una specie a caso della fascia sbloccata, che si schiude in fattoria come quelli della pensione.
+
+Gli imprevisti accaduti mentre l'app era chiusa compaiono in un **riepilogo all'apertura**: "Mentre eri via…".
+
+## Altre funzioni
+
+### Qualità dei prodotti
+
+- Ogni unità prodotta ha **1, 2 o 3 stelle**. Le stelle alzano il prezzo: ×1, ×1,25, ×1,6.
+- **Nei campi** la probabilità dipende dal mestiere: 2★ con il 6% per livello di mestiere; 3★ con il 4% per ogni livello sopra il 5. La natura che alza la statistica del luogo aggiunge +5% a entrambe.
+- **Nei laboratori** il prodotto parte dalla media delle stelle degli ingredienti (arrotondata per difetto) e può salire di una stella con le stesse probabilità del mestiere.
+- Nel magazzino le stelle sono pile separate. Alcuni ordini, i concorsi e i contratti chiedono una qualità minima.
+
+### Gusti dei Pokémon
+
+- Come in Gen3, la natura decide un **sapore preferito** (quello della statistica che alza) e uno **sgradito** (quello della statistica che abbassa). Le nature neutre non hanno preferenze.
+
+  | Statistica | Attacco | Difesa | Velocità | Att. Sp. | Dif. Sp. |
+  |---|---|---|---|---|---|
+  | Sapore | Piccante | Aspro | Dolce | Secco | Amaro |
+
+- Ogni cibo ha un sapore:
+
+  | Cibo | Sapore |
+  |---|---|
+  | Lavottino | piccante |
+  | Succo di bacche | aspro |
+  | Frullato Mumu, Gelato | dolce |
+  | Formaggio | secco |
+  | Zuppa di funghi | amaro |
+  | PokéBlocco | quello delle bacche usate, scelto nella ricetta |
+  | Torta di miele | neutro |
+
+- Il cibo preferito dà **+50% di energia** e +3 di amicizia; quello sgradito dà metà energia e nessuna amicizia. La scheda del Pokémon mostra i suoi gusti.
+
+### Piani di turno
+
+- Le assegnazioni di tutta la fattoria si salvano come **piani**, fino a 4: per esempio "Giorno", "Notte", "Pensione piena".
+- Ogni piano può avere un **orario**: la simulazione lo applica da sola, anche ad app chiusa. Per esempio alle 20 i Pokémon notturni passano in Grotta, alle 6 tornano ai loro campi.
+- Un piano si applica solo con i Pokémon presenti in fattoria; un posto il cui Pokémon manca (rientrato in banca, in esplorazione) resta vuoto, e il riepilogo "Mentre eri via…" lo segnala.
+
+### Esplorazioni
+
+- Dalla **Bacheca delle esplorazioni** (nella Casa) si manda una squadra di 1–3 Pokémon in una regione lontana per 4, 8 o 24 ore. I Pokémon in esplorazione non producono e perdono energia.
+- Ogni regione richiede almeno un Pokémon di certi tipi:
+
+  | Regione | Tipi richiesti | Cosa si trova |
+  |---|---|---|
+  | Foresta antica | Erba, Coleottero | Erbe rare, Ghicocche, uova di tipo Erba e Coleottero |
+  | Vette innevate | Ghiaccio, Roccia, Volante | Cristalli, Ghiaccio puro, uova di tipo Ghiaccio |
+  | Isole lontane | Acqua, Volante | Perle, Alghe rare, Grandi Perle da vendere |
+  | Rovine | Psico, Spettro, Buio | Polvere di stella, Fossili, pietre evolutive |
+  | Vulcano | Fuoco, Terra | Ossidiana, Carbone, Frammenti |
+
+- Al ritorno la squadra porta risorse in base a durata, livelli e mestiere "Esploratore" (un mestiere in più). Con una piccola probabilità porta un **uovo** o un **selvatico** che chiede di unirsi alla fattoria, se c'è un letto libero.
+- Le regioni si sbloccano con la reputazione (1, 3, 5, 6, 8).
+
+### Albero delle migliorie
+
+Tre rami con 5 migliorie ciascuno, comprate con ₽ e prodotti. Sono permanenti e restano anche dopo la Rifondazione.
+
+| Ramo | Esempi |
+|---|---|
+| 🌾 **Campi** | Depositi +10% · Risorse rare +5% · Energia −10% di fatica · Selvatici −20% · Un posto in più in ogni campo |
+| 🔨 **Laboratori** | Ingredienti −10% (a caso un'unità risparmiata) · Guasti −30% · Stelle +5% · Lavorazioni +10% · Una ricetta in coda in più |
+| 💰 **Commercio** | Un ordine aperto in più · Domanda del mercato +20% · Spedizioni del Molo +1 · Agenzia: un'offerta in più al giorno · Bancarella: un posto in più |
+
+I valori finali si fissano nel bilanciamento. Nessuna miglioria può rendere conveniente un giro di cambio ₽ ↔ Monete.
+
+### Rifondazione
+
+- Quando la fattoria ha reputazione 10 e tutti i campi al livello 5 si può **rifondare**: si ricomincia con l'Orto e 3 lavoratori.
+- Si **tengono**: migliorie, collezioni (leggendari, Museo, registro dei mestieri, obiettivi), statistiche, fino a 6 Pokémon interni a scelta e, ovviamente, i Pokémon della banca, che non sono mai toccati.
+- Si **perdono**: ₽, magazzino, luoghi e livelli, gli altri Pokémon interni, la reputazione. I Pokémon della banca al lavoro tornano prima in banca, nei posti scelti.
+- Ogni rifondazione dà un **Seme d'oro**: +10% di produzione permanente, fino a 5.
+- **Sfide facoltative**: al momento di rifondare si possono scegliere una o più regole difficili, valide per tutta la nuova partita. Ogni sfida completata (cioè arrivando alla rifondazione successiva rispettandola) dà **Semi d'oro in più**, che superano il limite di 5 fino a un massimo di 10:
+
+  | Sfida | Regola | Semi in più |
+  |---|---|---|
+  | 🚫 Senza Agenzia | L'Agenzia resta chiusa: solo iniziali, uova e Pokémon della banca | +1 |
+  | 🏦 Solo banca | Niente Pokémon interni oltre ai 3 iniziali: lavorano solo quelli della banca | +2 |
+  | 📉 Mercato a metà | Tutti i prezzi di vendita al 50%; ordini e contratti restano normali | +1 |
+  | 🌧️ Anno difficile | Imprevisti ×2 e niente Torre meteo | +1 |
+  | ⏳ Senza recupero | Il tempo offline conta al massimo 1 giorno invece di 7 | +1 |
+
+  Le sfide si vedono nella barra in alto con un'icona e non si possono togliere a metà; se si rinuncia, la partita continua senza premio.
+
+### Feste stagionali
+
+Quattro eventi alle stesse date ogni anno, dal calendario del 3DS:
+
+| Festa | Date | Cosa porta |
+|---|---|---|
+| 🌸 Festa dei fiori | 20 marzo – 3 aprile | Fiori e Nettare ×1,5, ordini di Tinture e Sciarpe colorate |
+| 🍎 Sagra del raccolto | 22 settembre – 6 ottobre | Frutteto e Orto ×1,5, prezzi del cibo ×1,3 |
+| 🏮 Notte delle lanterne | 24 – 31 ottobre | Grotta sempre "di notte", Lanterne molto richieste, un cliente speciale in più |
+| ❄️ Mercatino della neve | 10 – 26 dicembre | Gelato e Sciarpe ×1,5 di prezzo, ordini regalo che danno reputazione doppia |
+
+Ogni festa ha un obiettivo nel Diario e una decorazione ricordo sulla mappa, che resta.
+
+### Concorsi settimanali
+
+- Ogni lunedì si annuncia il prodotto della settimana, per esempio "il miglior Formaggio". Entro domenica si consegna una partita di 5 unità.
+- Il punteggio dipende dalle stelle e dal livello del laboratorio. Lo si confronta con quelli di tre rivali immaginari, calcolati dal seme della settimana.
+- Premi: oro, argento, bronzo, con ₽, reputazione e una medaglia nel Diario.
+
+### Incarichi del giorno
+
+- Ogni giorno 3 incarichi piccoli, calcolati dal seme della data. Per esempio "prepara 5 Succhi", "raccogli dal Lago", "vendi 20 Bacche".
+- Premi modesti in ₽ e risorse, più un bonus se si completano tutti e 3.
+- **I giorni persi non si recuperano**, come in GuessTheWord. Contano solo le azioni fatte quel giorno, non quelle simulate per giorni precedenti.
+
+### Contratti
+
+- Un cliente fisso propone un contratto di **4 settimane**: ogni settimana una consegna uguale, per esempio "20 Lingotti di almeno 2★".
+- Ogni consegna paga ×1,5 il prezzo base; a contratto completato arriva un premio grande e molta reputazione.
+- Saltare una settimana rompe il contratto: il premio finale si perde, le consegne fatte restano pagate.
+- Un solo contratto attivo per volta, dalla reputazione 4.
+
+### Minigiochi del 3DS
+
+Sempre **facoltativi**: chi non li fa non perde nulla, chi li fa ottiene un piccolo bonus. Ognuno si può fare una volta al giorno per luogo.
+
+| Minigioco | Luogo | Come si gioca | Premio |
+|---|---|---|---|
+| 🍎 **Scuoti l'albero** | Frutteto | Si inclina e si scuote il 3DS (accelerometro, `hidAccelRead`): più l'albero oscilla, più frutti cadono | Ghicocche e Frutta dolce pari al 20% della produzione del giorno |
+| 🥛 **Mungitura** | Pascolo | Col pennino si trascina a ritmo, senza andare troppo veloci | Latte Mumu +10 unità e amicizia +2 al Pokémon del Pascolo |
+| ✂️ **Tosatura** | Pascolo (dal livello 3) | Col pennino si passa sulla lana seguendo il contorno | Lana +8 unità |
+| 🎣 **Pesca** | Lago | Si lancia con il pennino e si tira al momento giusto | Una risorsa rara del Lago con buona probabilità |
+| 🌬️ **Soffia sul mulino** | Parco eolico | Si soffia nel microfono: più il soffio è lungo e regolare, più le pale girano | Energia +15% della produzione del giorno |
+| 🔥 **Spegni l'incendio** | Qualsiasi (imprevisto) | Quando un guasto è un piccolo incendio, si soffia nel microfono per spegnerlo prima che finisca il tempo | Il guasto si ripara subito, senza materiali |
+
+L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si legge con il servizio `mic` di libctru (`micInit` con un buffer condiviso, campioni a 8 bit): basta il volume medio, nessuna registrazione viene salvata. Entrambi sono da provare nel prototipo della fase 1, insieme alle notifiche. Chi non può soffiare può tenere premuto **A**, con lo stesso premio.
+
+### Pokémon del mese
+
+- Il primo giorno del mese la fattoria premia il Pokémon che ha prodotto di più (in valore di mercato) nel mese passato.
+- Riceve una **targa** nel Registro dei mestieri e +1 livello di mestiere nel suo luogo principale. Se è un Pokémon della banca, la targa resta anche dopo il rientro.
+
+### Statistiche
+
+- Una pagina del Diario con i grafici degli ultimi **30 giorni**: produzione per risorsa, ₽ guadagnati per fonte (mercato, ordini, Molo, Bancarella, concorsi), Monete cambiate, ore di lavoro per luogo.
+- Si salvano solo i totali del giorno, in un anello di 30 voci nel file della partita.
+
+### Tratti individuali
+
+- Ogni Pokémon ha **1 o 2 tratti**, calcolati dal PID con una funzione di hash: sono fissi per sempre, uguali ogni volta che il Pokémon torna in fattoria, e non occupano spazio nel salvataggio.
+- I tratti si vedono nella scheda del Pokémon e nel Registro dei mestieri.
+
+| Tratto | Effetto |
+|---|---|
+| ☀️ Mattiniero | +20% dalle 6 alle 10 |
+| 🌙 Nottambulo | +20% dalle 22 alle 2 |
+| 💪 Instancabile | Fatica −25% |
+| 🍰 Goloso | +50% di energia dal cibo, ma la fatica è +10% |
+| 🔍 Pignolo | Stelle +10%, velocità −10% |
+| ⚡ Sbrigativo | Velocità +10%, stelle −10% |
+| 🤝 Socievole | Il bonus di squadra vale il doppio per lui |
+| 🐺 Solitario | +15% se è l'unico Pokémon nel luogo |
+| 🍀 Fortunato | Risorse rare +50% |
+| 📚 Studioso | Il mestiere sale il 30% più in fretta |
+| 🌧️ Amante della pioggia | +15% quando piove, −5% col sole |
+| 🛡️ Coraggioso | Come guardia vale 10 livelli in più contro i selvatici |
+
+### Aure dei leggendari
+
+- Un leggendario **assegnato a un posto di lavoro** produce come gli altri e in più dà un'**aura** a tutta la fattoria. Sono attive al massimo **3 aure** alla volta.
+- Le aure stanno in `leggendari.tsv`, una riga per leggendario di Unbound. Alcuni esempi:
+
+| Leggendario | Aura |
+|---|---|
+| Groudon | Tutti i campi all'aperto hanno sempre "sole" |
+| Kyogre | Tutti i campi all'aperto hanno sempre "pioggia" |
+| Rayquaza | Niente temporali né effetti negativi del meteo |
+| Celebi | Orto, Frutteto e Prato fiorito ignorano la stagione |
+| Jirachi | Una sorpresa positiva garantita al giorno |
+| Regirock / Regice / Registeel | Miniera / Ghiacciaio / Fucina ×1,5 |
+| Moltres / Articuno / Zapdos | Cratere / Ghiacciaio / Parco eolico ×1,5 |
+| Heatran | Le Terme non consumano Carbone |
+| Cresselia | Fatica −30% per tutti |
+| Darkrai | La Grotta è sempre "di notte" |
+| Ho-Oh | Amicizia ×2 per tutti |
+| Lugia | Lago: risorse rare ×2 |
+| Mew | Agenzia: un'offerta in più al giorno |
+
+- Senza un'aura propria, un leggendario dà comunque +10% a tutti i Pokémon del suo luogo.
+
+### Pokémon in prestito
+
+- Ogni tanto un NPC offre in **prestito** un lavoratore forte, per 24, 48 o 72 ore, in cambio di ₽ o prodotti. Per esempio "Machamp livello 60, mestiere Miniera 8, per 48 ore: 15 Lingotti".
+- Il Pokémon in prestito lavora come un interno ma **non occupa un letto**, non si può spedire in banca né congedare, e non guadagna EXP. Allo scadere torna dal proprietario da solo.
+- Al massimo 2 prestiti attivi. Con l'affinità alta di un cliente (vedi sotto), i suoi prestiti costano meno.
+
+### Catena delle schiuse
+
+- La probabilità di cromatico di un uovo della pensione parte da quella del gioco (1 su 4096 con la soglia di Unbound).
+- Ogni uovo schiuso dalla **stessa coppia**, senza cambiarla, aumenta la probabilità del successivo: ×2 dopo 5 uova, ×4 dopo 15, ×6 dopo 30 (il massimo). Cambiare un genitore azzera la catena.
+- Dopo la prima **Rifondazione** si può creare l'**Amuleto cromatico** nel Laboratorio di ricerca: ×3 su tutte le uova e sulle offerte dell'Agenzia.
+- Un Pokémon interno cromatico deve restare cromatico anche nella banca. Il cromatico dipende dall'ID allenatore, quindi il PID definitivo si sceglie con `pke_find_pid` quando l'allenatore è noto (alla prima spedizione, se non lo era prima).
+
+### Clienti con una storia
+
+- 8 clienti fissi, ognuno con un carattere e i suoi prodotti preferiti:
+
+  | Cliente | Chiede soprattutto |
+  |---|---|
+  | 👒 Signora Rosa, cuoca | Cibo e dolci |
+  | 🧔 Fabbro Gino | Lingotti e Attrezzi |
+  | 🎣 Pescatore Nino | Esche e risorse del Lago |
+  | 🧵 Sarta Lia | Stoffa, Sciarpe e Tinture |
+  | 🌿 Dottoressa Salvia | Pozioni ed Erbe |
+  | 🦴 Professor Ammonite | Fossili, Sabbia e Vetro |
+  | 🍬 Mia, la bambina golosa | PokéBlocchi, Gelati e Torte |
+  | 🔮 La Viaggiatrice misteriosa | Gli ordini speciali dei leggendari |
+
+- Servendo un cliente sale la sua **affinità**, da 0 a 5 cuori. A ogni cuore si sblocca qualcosa: un dialogo, uno sconto sui suoi prestiti, una **ricetta segreta**, un premio unico, e al quinto cuore un ordine speciale che vale molto.
+- Un ordine lasciato scadere fa perdere un po' di affinità.
+
+### Gazzetta della fattoria
+
+- Ogni mattina alle 6 esce un numero nuovo, sullo schermo superiore quando apri l'app. Contiene:
+  - la **tendenza dei prezzi di domani** per 2–3 risorse ("Le Perle saliranno"), calcolata dallo stesso seme del mercato;
+  - il meteo del giorno e, con la Torre meteo, dei giorni successivi;
+  - **voci** sui clienti speciali e sulle aste in arrivo;
+  - un consiglio del vecchio fattore e una notizia buffa sui Pokémon della fattoria.
+- I numeri vecchi restano nel Registro degli eventi.
+
+### Asta della domenica
+
+- Ogni domenica 3 lotti rari, per esempio un Fossile raro, un uovo con cromatico garantito, una pietra evolutiva, 50 Perle 3★.
+- Si fa un'**offerta segreta** in ₽ fino alle 20. Gli NPC fanno le loro offerte, calcolate dal seme della settimana e mai mostrate prima: vince l'offerta più alta, e si paga solo se si vince.
+- Il valore dei lotti è sempre superiore a quello che si potrebbe ricavare rivendendoli, ma non abbastanza da creare un guadagno sicuro.
+
+### Fattoria didattica
+
+- Con la **Biglietteria** arrivano visitatori che pagano un biglietto. Ogni giorno la fattoria incassa ₽ in base all'**attrattiva**:
+
+  | Pokémon al lavoro | Punti |
+  |---|---|
+  | Comune | 1 |
+  | Non comune | 2 |
+  | Raro | 4 |
+  | Rarissimo | 8 |
+  | Cromatico | ×3 |
+  | Leggendario | 15 |
+
+  In più conta +2 per ogni festa in corso.
+- Il livello della Biglietteria limita i punti che contano (da 30 a 150) e i ₽ per punto. Così collezionare rari, cromatici e leggendari diventa anche una rendita.
+
+### Ricette segrete
+
+- 10 ricette nascoste, in `ricette_segrete.tsv`. Per esempio: Torta arcobaleno, Elisir del fattore, Ball antica (una Ball che esiste in Unbound).
+- Si scoprono in tre modi:
+  - **sperimentando** in un laboratorio con la modalità "Prova", che consuma gli ingredienti; se la combinazione è sbagliata non dà niente, ma a volte dà un indizio;
+  - trovando **appunti** durante le esplorazioni;
+  - come premio dei **cuori** dei clienti.
+- Una ricetta scoperta resta per sempre, anche dopo la Rifondazione.
+
+### Bestiario dei selvatici
+
+- Ogni specie selvatica incontrata (negli imprevisti o nelle esplorazioni) entra nel **Bestiario**, con quante volte è stata vista, cacciata o tenuta.
+- Ogni specie nuova dà un piccolo premio, e i traguardi del Bestiario (10, 25, 50 specie) danno risorse rare. È una pagina del Diario.
+
+### Missioni di soccorso
+
+- Una fattoria vicina chiede aiuto: "ci servono 2 Pokémon di tipo Acqua per 12 ore" oppure "un Pokémon con mestiere Fucina ≥ 5 per 24 ore".
+- I Pokémon partono come in un'esplorazione: non producono e perdono energia, ma guadagnano EXP e mestiere.
+- Premi: reputazione, prodotti e, raramente, un uovo di una specie della regione. Una missione per volta, dalla reputazione 2.
+
+### Assegnazione automatica
+
+- Un pulsante nella sezione Fattoria assegna ogni Pokémon libero al posto dove dà più ₽ all'ora, calcolati con la formula della produzione e i prezzi base.
+- Un posto si può **bloccare** con il lucchetto per escluderlo. Prima di applicare, un'anteprima mostra i cambiamenti e il guadagno previsto.
+- Rispetta i piani di turno: si può usare per riempire un piano.
+
+### Modalità vacanza
+
+- Dalle opzioni si mette la fattoria **in pausa** fino a 30 giorni: niente produzione e niente fatica, ma neanche ordini scaduti, contratti rotti, incarichi persi o imprevisti.
+- Al ritorno tutto riprende da dove si era fermato, e tutti i Pokémon hanno l'energia piena.
+- Una vacanza ogni 30 giorni. Il tempo in vacanza non conta per il limite dei 7 giorni recuperabili.
+
+### Registro degli eventi
+
+- Lo storico degli ultimi 7 giorni: raccolte, vendite, ordini, imprevisti, schiuse, aste, Gazzette, rientri in banca. Si salvano fino a 300 eventi in un anello nel file della partita.
+- Il riepilogo "Mentre eri via…" è la prima pagina del registro.
+
+### Coda dei laboratori
+
+- Ogni laboratorio accetta fino a **3 ricette in coda**, oltre a quella in corso: finita una, parte la successiva se ci sono gli ingredienti.
+- Così una catena intera procede da sola, per esempio Minerale → Lingotto → Attrezzi in Fucina.
+- La miglioria "Una ricetta in coda in più" porta la coda a 4.
+
+### Umore e varietà
+
+- Ogni Pokémon ha un **umore** (😄 🙂 😐 😒) che dipende da quanto varia il suo lavoro.
+- Lo stesso luogo per più di **3 giorni** di fila fa calare l'umore: −5% di resa al quarto giorno, fino a **−15%** dal sesto in poi.
+- L'umore torna pieno **cambiando luogo** per almeno un turno, mangiando il **cibo preferito** (vedi "Gusti dei Pokémon") o riposando alle **Terme**.
+- I piani di turno che alternano due luoghi evitano il calo. I Pokémon con il tratto **Instancabile** si annoiano un giorno più tardi; i mestieri non perdono livelli.
+- L'umore si vede sulla scheda e, come icona piccola, nei posti del luogo.
+
+### Soprannomi
+
+- I Pokémon interni si possono **rinominare** dalla scheda, con la tastiera di sistema del 3DS (`swkbd`), fino a 10 caratteri.
+- Il soprannome deve stare nel set di caratteri della Gen3: i caratteri non ammessi vengono rifiutati subito, prima della conferma.
+- Quando il Pokémon va nella banca, il soprannome finisce nel record con la codifica di `gen3text`, come quelli presi in gioco.
+- I Pokémon della banca al lavoro mostrano il loro soprannome ma **non si possono rinominare**: i loro byte non si toccano.
+
+### Eredità del mestiere
+
+- Un uovo della pensione eredita parte del **mestiere** dei genitori: nel luogo in cui il genitore migliore ha il mestiere più alto, il piccolo parte da livello **1, 2 o 3** (un terzo del livello del genitore, arrotondato per difetto, massimo 3).
+- Se entrambi i genitori sono esperti nello stesso luogo, il piccolo prende +1 (sempre massimo 3).
+- Così la pensione diventa anche un modo per crescere lavoratori specializzati.
+
+### Venditore ambulante
+
+- Passa **1 o 2 volte a settimana**, in giorni scelti dal seme della settimana, e resta **4 ore**. La Gazzetta annuncia il suo arrivo il giorno prima.
+- Vende cose che **non si producono**: semi rari per l'Orto e il Prato fiorito (risorse rare ×2 per un giorno), **appunti** di ricette segrete, **Cristalli**, strumenti della fattoria rari, a volte un uovo di una specie lontana.
+- Ha 4–6 oggetti per visita, ognuno in quantità limitata. I prezzi sono alti e non si possono rivendere con profitto.
+
+### Baratto
+
+- Ogni giorno 2–3 NPC propongono uno **scambio di risorse**, per esempio "10 Lana per 3 Perle" o "5 Lingotti per 1 Fossile".
+- Il valore che si riceve è sempre **un po' inferiore** (circa il 90%) a quello che si dà, calcolato con i prezzi base: serve per avere subito una risorsa che manca senza passare dal mercato, non per guadagnare.
+- Gli scambi scadono a mezzanotte e non si ripetono nello stesso giorno.
+
+### Cassetta della posta
+
+- Un'unica casella per tutto quello che arriva per posta: **lettere** dei clienti (anche quelle sbloccate dai cuori), **regali**, risultati di **concorsi** e **aste**, ricompense delle **missioni di soccorso**, capitoli della **Storia della fattoria**.
+- I premi non arrivano direttamente in magazzino: si **ritirano** dalla lettera, così niente va perso se il magazzino è pieno.
+- La cassetta sta sulla mappa vicino alla casa; nella barra in alto un'icona ✉️ con un numero segnala le lettere non lette. Tiene fino a 50 lettere; le più vecchie già ritirate si cancellano da sole.
+
+### Storia della fattoria
+
+- Una trama a **capitoli** che si sbloccano con i traguardi del gioco, raccontata con lettere, dialoghi e pagine del diario del vecchio fattore:
+
+  | Capitolo | Si sblocca con | Cosa succede |
+  |---|---|---|
+  | 1. La fattoria abbandonata | Inizio | Si scopre la lettera del vecchio fattore |
+  | 2. I primi raccolti | Primi 3 luoghi | Il paese ricomincia a comprare |
+  | 3. Il diario ritrovato | Reputazione 3 | Le pagine del diario indicano luoghi dimenticati |
+  | 4. La Viaggiatrice | Primo cliente speciale | Arriva la Viaggiatrice misteriosa |
+  | 5. Il segreto del vecchio fattore | Reputazione 6 e 3 leggendari | Si scopre chi era davvero |
+  | 6. La promessa | Reputazione 10 | Il finale, con un leggendario che arriva in fattoria |
+
+- Ogni capitolo dà un premio (₽, una ricetta segreta, un luogo scontato) e il finale dà un leggendario **garantito**, l'unico che non arriva da un cliente speciale. I testi stanno in `romfs:/lang/storia_*.txt`.
+- Dopo la Rifondazione la storia non ricomincia; si può rileggere dal Diario.
+
+### Titoli del fattore
+
+- Traguardi speciali sbloccano **titoli**: per esempio "Re del formaggio" (1.000 Formaggi), "Amico dei leggendari" (5 leggendari), "Mano d'oro" (100 prodotti a 3★), "Pescatore paziente" (record di pesca), "Rifondatore" (prima Rifondazione).
+- Si sceglie un titolo da mostrare: compare nella **Gazzetta**, nelle **lettere** dei clienti ("Caro Re del formaggio…") e nella scheda della fattoria.
+- I titoli stanno in `titoli.tsv` e restano dopo la Rifondazione. Non danno bonus: sono solo per vanto.
+
+### Almanacco
+
+- Un'**enciclopedia** dentro il gioco, una pagina del Diario, con risorse, ricette, luoghi, tratti, aure, selvatici e clienti.
+- Ogni voce parte **nascosta** e si riempie quando la si scopre: una risorsa al primo raccolto, una ricetta al primo uso, un tratto quando un Pokémon lo mostra.
+- Ogni voce dice a cosa serve, da dove viene, dove si usa e il prezzo base. Dalle voci si salta alle pagine collegate (dalla risorsa alla ricetta, dalla ricetta al laboratorio).
+
+### Filtri e ricerca
+
+- In tutte le liste di Pokémon (fattoria, Dormitorio, scelta per un posto, banca) ci sono **filtri** per tipo, tratto, mestiere, energia, umore e "solo liberi", e **ordinamenti** per resa nel posto, livello, mestiere, energia e umore.
+- I filtri si combinano e restano ricordati per ogni lista fino alla chiusura dell'app.
+
+### Preferiti e protezione
+
+- Un Pokémon si segna come **preferito** ⭐ dalla scheda.
+- I preferiti **non si possono congedare** (bisogna prima togliere la stella), l'**assegnazione automatica** non li sposta e la **Rifondazione** li propone per primi fra i 6 da tenere.
+- Nelle liste i preferiti stanno in cima, se si sceglie quell'ordinamento.
+
+### Fine giornata
+
+- Un pulsante nella sezione Fattoria fa la routine di ogni giorno **in un colpo**:
+  1. raccoglie tutti i depositi;
+  2. vende le **eccedenze** sopra una soglia scelta per ogni risorsa (per esempio "tieni 50 Bacche"), senza mai toccare quello che serve per ordini e contratti in corso;
+  3. riempie le **code dei laboratori** con le ultime ricette usate, se ci sono gli ingredienti;
+  4. dà il **cibo preferito** ai Pokémon sotto il 30% di energia, se c'è in magazzino.
+- Prima di applicare mostra un **riepilogo** con quanto si vende, i ₽ che si incassano e il cibo usato; ogni passo si può spegnere.
+
+### Visualizzatore su PC
+
+- Uno strumento in `tools/fattoria_viewer.py` legge `fattoria.pkf` (copiato dalla SD) e genera una **pagina HTML** con statistiche, magazzino, Pokémon, collezioni, registro degli eventi e storico di ₽ e Monete.
+- Usa lo stesso codice di lettura del nucleo compilato su PC, solo in lettura: non modifica mai la partita.
+- Serve soprattutto per il **bilanciamento** e il debug: confrontare partite simulate e partite vere, vedere dove si guadagna troppo o troppo poco.
+
+### Coppie di amici
+
+- Due Pokémon che lavorano **nello stesso luogo** per 7 giorni (anche non di fila) diventano **amici** 💞. Ogni Pokémon può avere al massimo 2 amici.
+- Quando sono nello stesso luogo, entrambi hanno **+10%** di resa. Se restano separati per più di 3 giorni sono un po' giù: −5% finché non tornano insieme o non passano altri 3 giorni.
+- L'amicizia non finisce mai; si vede nella scheda e nell'assegnazione (un cuore sul posto accanto all'amico). È diversa dal **lavoro di squadra**, che dipende da tipi e specie e non dalla storia dei Pokémon.
+- I Pokémon della banca possono fare amicizia: l'amicizia resta salvata nella fattoria con il loro PID, anche quando tornano in banca.
+
+### Veterani
+
+- Dopo **1.000 ore di lavoro** in totale un Pokémon diventa **veterano** 🎖️: ha una medaglia sulla scheda e nel Registro dei mestieri.
+- I veterani:
+  - fanno da **maestri alla Scuola** senza smettere di produrre (gli altri maestri non producono);
+  - hanno **+5%** fisso di resa ovunque;
+  - danno metà del loro bonus di mestiere a un Pokémon non veterano che lavora con loro nello stesso luogo, per esempio un veterano Miniera 8 dà +20% al compagno.
+- Altre medaglie a 3.000 e 10.000 ore, solo per vanto e per l'Album di foto. Sono traguardi lenti: con 8 ore al giorno servono circa 4 mesi per la prima.
+
+### Salute
+
+- Ogni giorno c'è una piccola probabilità (1–2%, di più sotto la pioggia, la neve o in Ghiacciaio) che un Pokémon prenda il **raffreddore** 🤧.
+- Un Pokémon raffreddato produce **a metà** e non guadagna mestiere. Guarisce da solo in 3 giorni, oppure subito:
+  - con una **Pozione** (1 giorno) o una **Superpozione** (subito);
+  - riposando alle **Terme** per un turno;
+  - lasciandolo un turno in **Erboristeria** come "paziente", senza produrre.
+- Non è contagioso e non è mai grave: un Pokémon non può stare male più di una volta a settimana. I tratti **Instancabile** e **Coraggioso** dimezzano la probabilità.
+- Così le Pozioni servono anche dentro la fattoria, non solo da vendere.
+
+### Paese che cresce
+
+- Il paese vicino ha 5 **livelli**, che salgono con la reputazione della fattoria e con le **Opere del paese** finite:
+
+  | Livello | Si sblocca con | Cosa apre |
+  |---|---|---|
+  | 1. Borgo | Inizio | Emporio (sementi e cibo base) |
+  | 2. Villaggio | Reputazione 2 | Falegname (decorazioni), 2 clienti fissi in più |
+  | 3. Paese | Reputazione 4 e 1 opera | Mercato coperto: la domanda giornaliera di 3 risorse sale del 20% |
+  | 4. Cittadina | Reputazione 7 e 3 opere | Stazione: arrivano più visitatori alla fattoria didattica e il Venditore ambulante passa una volta in più |
+  | 5. Città | Reputazione 10 e 5 opere | Grande fiera ogni mese, clienti speciali più frequenti |
+
+- Sullo schermo superiore, dalla home, si vede il paese in lontananza che si ingrandisce. Un paese più grande compra di più, ma non cambia mai il cambio in Monete.
+
+### Opere del paese
+
+- Grandi progetti comuni che il sindaco annuncia uno alla volta. Si **donano risorse** a rate, anche per settimane, finché la barra non è piena:
+
+  | Opera | Serve | Bonus permanente |
+  |---|---|---|
+  | 🌉 Ponte sul fiume | 300 Legna, 80 Lingotti | Le esplorazioni durano il 20% in meno |
+  | 🗼 Faro | 120 Vetro, 60 Lanterne, 200 Frammenti di pietra | Il Molo fa una spedizione in più a settimana |
+  | 🌾 Mulino comune | 400 Legna, 50 Attrezzi | Cucina e Caseificio +15% |
+  | 💧 Acquedotto | 500 Frammenti di pietra, 100 Lingotti | Orto, Frutteto e Prato fiorito +10% col sole |
+  | ⛲ Piazza | 150 Vetro, 200 Frammenti di pietra, 50 Tinture | Attrattiva della fattoria didattica +20 |
+  | 🏥 Ambulatorio | 100 Pozioni, 30 Superpozioni | Raffreddore −50% per tutti |
+
+- Ogni dono dà un po' di **reputazione** (sempre meno di quella che darebbe un ordine con le stesse risorse) e la Gazzetta racconta i lavori. Le opere restano dopo la Rifondazione.
+
+### Decorazioni
+
+- Il **Falegname** del paese (dal livello 2) vende decorazioni, e alcune si costruiscono in Fucina e Vetreria: staccionate, aiuole, lampioni, panchine, statue di Pokémon, fontane.
+- Si piazzano sulla mappa su caselle libere attorno ai luoghi, con il cursore come in un editor semplice. Si possono spostare gratis.
+- Effetti:
+  - ogni decorazione dà **attrattiva** alla fattoria didattica (da 1 a 10 punti);
+  - quelle vicino a un luogo danno **umore** ai Pokémon che ci lavorano: si annoiano un giorno più tardi;
+  - alcune hanno un effetto proprio: i **lampioni** tolgono il −10% notturno ai tipi non notturni del luogo accanto, gli **spaventapasseri** dimezzano i selvatici nell'Orto.
+- Il numero di caselle per decorazioni cresce con il livello dei luoghi. Non si vendono: si possono solo mettere in un deposito.
+
+### Profilo del 3DS
+
+- Alla prima apertura l'app legge il **nome** e il **compleanno** dal profilo del 3DS (`CFGU_GetConfigInfoBlk2`, blocchi del nome utente e della data di nascita). Il nome è proposto come nome del fattore e si può cambiare.
+- Il giorno del **compleanno**:
+  - festa sulla mappa con palloncini e musica;
+  - un **regalo** nella Cassetta della posta (un uovo con mosse speciali o una risorsa rara);
+  - un **cliente speciale garantito** quel giorno;
+  - una pagina speciale della Gazzetta.
+- Se il 3DS non ha un compleanno impostato, la festa si fa nel giorno in cui è stata fondata la fattoria.
+
+### Schede rapide
+
+- Tenendo premuti **L + R** si apre un menu a ventaglio con **4 azioni preferite**, scelte dalle opzioni. Per esempio: Raccogli tutto, Fine giornata, Mercato, Cassetta della posta, Assegnazione automatica, Gazzetta.
+- Funziona da qualsiasi schermata; con il pennino si tocca l'azione, con la croce si sceglie e si rilascia L + R.
+
+### Ordina magazzino
+
+- Il Magazzino si può **ordinare** per valore totale, quantità, nome, prezzo di oggi rispetto al base, oppure "a cosa serve".
+- Le risorse **ferme** (che non servono a nessuna ricetta attiva, ordine, contratto o opera) hanno un'etichetta grigia "ferma", con un tasto per venderle subito al prezzo di oggi o metterle fra le eccedenze di Fine giornata.
+- Le risorse che servono a un ordine o a un'opera in corso hanno un'etichetta che dice per cosa e quante ne mancano.
+
+## Schermi e comandi
+
+### Struttura
+
+- **Home**: in alto c'è la **mappa della fattoria**, in basso un **menu a griglia** con 7 pulsanti grandi: Fattoria, Magazzino, Mercato, Ordini, Agenzia, Banca, Diario. Ogni sezione si apre a schermo intero sullo schermo inferiore, e **B** torna alla home.
+- **Barra in alto nello schermo inferiore**, sempre visibile: ₽, stagione, meteo e ora.
+- **Mappa interattiva**: dalla home la croce muove un **cursore** fra i luoghi, e **A** apre il dettaglio del luogo. Toccando la sezione Fattoria si apre anche una miniatura toccabile della mappa. Se la mappa non entra tutta nello schermo, scorre seguendo il cursore.
+- **Schermo superiore contestuale**: nella home mostra la mappa viva. Quando è aperta una sezione, mostra un **pannello legato a quella sezione**:
+
+  | Sezione aperta | Schermo superiore |
+  |---|---|
+  | Dettaglio di un luogo | Il luogo ingrandito sulla mappa, con i Pokémon al lavoro |
+  | Magazzino | Scheda della risorsa selezionata: a cosa serve, ricette, prezzo |
+  | Mercato | Grafico del prezzo degli ultimi 7 giorni e domanda rimasta |
+  | Ordini | Il cliente con il suo ordine, la ricompensa e la scadenza |
+  | Agenzia, Banca, lista di Pokémon | Scheda del Pokémon selezionato: sprite, tipi, natura, mestieri, energia, mosse da lavoro, resa prevista |
+  | Diario | Dettaglio dell'obiettivo o del leggendario selezionato |
+
+### Schermate principali
+
+- **Dettaglio di un luogo, a pagine**: L e R, oppure le linguette in alto, passano da una pagina all'altra.
+  1. **Posti**: caselle con icona, barra dell'energia e resa all'ora; il posto di guardia, se c'è; la risorsa o la ricetta scelta.
+  2. **Deposito**: contenuto, capienza, tempo che manca a riempirlo, pulsante **Raccogli**.
+  3. **Potenziamento**: livello attuale, costo del prossimo e cosa sblocca.
+- **Assegnare un Pokémon**, in due modi:
+  - **trascinandolo** col pennino o con A da una lista sotto i posti, come nella Pokébanca; durante il trascinamento ogni posto mostra la resa prevista;
+  - **toccando un posto vuoto**: si apre una lista di Pokémon ordinata per **resa in quel posto**, con il migliore in cima.
+- **Magazzino**: **griglia di icone 24×24** con la quantità e filtri Grezze · Prodotti · Cibo · Strumenti · Decorazioni, e ordinamenti (vedi "Ordina magazzino"). Toccando un'icona si sceglie: vendi, usa (cibo), dai a un Pokémon (strumenti).
+- **Mercato**: lista delle risorse con il prezzo di oggi, una freccia rispetto al prezzo base e la domanda rimasta. Il grafico dei 7 giorni è sullo schermo superiore. I prezzi passati non si salvano: si ricalcolano dal seme della data.
+
+### Stile
+
+- **Legno e carta**: pannelli di legno, cartellini e fogli di carta, etichette dall'aspetto scritto a mano, tutto in pixel art disegnata da noi.
+- **Font di sistema del 3DS** (quello di citro2d, come la Pokébanca), leggibile e con tutti gli accenti.
+- **3D stereoscopico leggero sulla mappa**: edifici, alberi e Pokémon un po' sollevati rispetto al terreno. È spento quando il cursore del 3D è a zero, e i menu restano piatti.
+
+### Avvisi e conferme
+
+- **Stato**: un **fumetto "!"** sopra il luogo sulla mappa (deposito pieno, guasto, selvatico, uovo schiuso) e un **badge con un numero** sui pulsanti del menu, per es. Ordini ②.
+- **Eventi importanti**: un **messaggio a comparsa** per qualche secondo in basso sullo schermo superiore. Per esempio: nuovo cliente speciale, obiettivo completato, leggendario ottenuto, cromatico all'Agenzia.
+- **Conferme solo per le azioni costose o definitive**: acquisto di luoghi e potenziamenti, assunzioni all'Agenzia, congedo, sportello di cambio, spostamenti da e verso la banca. Vendita, raccolta e uso del cibo sono immediati.
+
+### Comandi
+
+| Tasto | Cosa fa |
+|---|---|
+| Croce | Cursore sulla mappa o nelle liste |
+| **A** | Apri, scegli, prendi o posa un Pokémon |
+| **B** | Indietro, fino alla home |
+| **X** | Raccogli tutti i depositi |
+| **Y** | Scheda del Pokémon o della risorsa selezionata |
+| **L / R** | Pagina precedente o successiva |
+| **START** | Opzioni ed esci |
+| **L + R** (tenuti) | Schede rapide con 4 azioni preferite |
+
+Il pennino può fare tutto quello che fanno i tasti. I comandi sono coerenti con la Pokébanca dove possibile.
+
+### Lingue e grafica
+
+- **Lingue: italiano e inglese**. Tutti i testi stanno in file di lingua (`romfs:/lang/it.txt`, `en.txt`), e la lingua si sceglie in automatico da quella del 3DS: italiano se il 3DS è in italiano, inglese in tutti gli altri casi. Si può cambiare dalle opzioni. I nomi di specie e mosse arrivano dai TSV di Unbound, che sono in inglese, quindi anche in italiano restano i nomi del gioco.
+- La grafica di fattoria, risorse, icone di tipo e meteo è **disegnata da noi** in pixel art (`tools/grafica.py`). Gli sprite dei Pokémon si leggono dalla ROM, se c'è, come nella Pokébanca, e non si copiano nell'app.
+
+## Notifiche e audio
+
+- **Notifiche nel menu HOME**: l'app le scrive con il servizio `news` di libctru. Il 3DS non permette di programmare notifiche future, quindi la fattoria le prepara **alla chiusura**, calcolando in anticipo cosa succederà:
+  - "I depositi di Orto e Miniera saranno pieni alle 18:30";
+  - "Giovedì arriva un cliente speciale". Gli arrivi si calcolano da un seme, quindi si conoscono prima.
+
+  Da verificare nella fase 1: che `news` funzioni da `.cia` con Luma3DS.
+- **Audio**: musica chiptune e suoni composti apposta, per raccolta, vendita, ordine completato, uovo schiuso e leggendario. Il formato è Ogg o WAV in `romfs`, riprodotto con `ndsp`. Si può spegnere dalle opzioni.
+
+## Tempo e orologio
+
+- Tutto si calcola dal tempo passato fra l'**ultima ora vista** e l'ora attuale: produzione, ingredienti, energia, ordini, mercato, meteo. La simulazione procede a passi di un minuto all'apertura dell'app, con un massimo di **7 giorni** recuperabili. Dopo un'assenza più lunga, il tempo oltre i 7 giorni va perso senza penalità: gli ordini scaduti spariscono e i depositi sono pieni.
+- La partita è **una sola**: c'è un solo file `fattoria.pkf`.
+- La vista della fattoria segue l'ora: alba, giorno, tramonto e notte.
+- Se l'orologio torna indietro non succede nulla finché non supera di nuovo l'ultima ora vista.
+
+## File
+
+| File | Contenuto |
+|---|---|
+| `sdmc:/3ds/pokefattoria/fattoria.pkf` | Partita: ₽, reputazione, magazzino, luoghi, posti, Pokémon interni, Pokémon della banca al lavoro (byte originali + posto in banca), mestieri, energia, ordini, allenatore, ultima ora vista. Con firma, versione e CRC32 |
+| `sdmc:/3ds/pokefattoria/fattoria.ini` | Facoltativo: cambio e moltiplicatori dell'economia |
+| `sdmc:/3ds/pokefattoria/backup/` | Backup di partita, banca e Monete di gioco |
+| `tools/fattoria_viewer.py` | Sul PC: legge una copia di `fattoria.pkf` e genera una pagina HTML con statistiche e collezioni |
+| `sdmc:/3ds/pokebanca/banca.pkb` | La banca, condivisa con la Pokébanca |
+
+## Codice
+
+| Dalla Pokébanca (copiato) | Nuovo |
+|---|---|
+| `bank`, `savefile`, `pk.h`, schema dei journal di `transfer` | `farm.c/.h`: partita, luoghi, posti, magazzino |
+| `gamedata`, `gbarom` (sprite, mosse, BST) | `sim.c`: simulazione del tempo, produzione, energia, eventi |
+| `pkedit` (`pke_level_up`, motore delle uova) | `pke_create_mon`, `pke_add_exp`, `pke_evolve` |
+| `gen3save` + `unbound`, solo in lettura per l'allenatore | `economy.c`: mercato, ordini, reputazione, cambio, `fattoria.ini` |
+| wallet di `shop` e `playcoins` | `roster.c`: iniziali, Agenzia, fasce, mestieri |
+| `draw`, ricerca di ROM e salvataggi di `library` | `farm_bank.c`: scambi con la banca con journal |
+| `gen3text` (soprannomi) | `story.c`: capitoli, titoli, Almanacco, cassetta della posta |
+| | UI: vista della fattoria, schede del touch, filtri delle liste |
+
+Il nucleo (`farm`, `sim`, `economy`, `roster`) si compila anche su PC, con test come nella Pokébanca: simulazione di settimane intere, orologio all'indietro, interruzioni a metà scrittura, coerenza con la Pokébanca su una copia di `banca.pkb`, e controllo che il cambio non crei monete.
+
+## Fasi
+
+1. **Ramo e base**: `app/pokefattoria` da `main`, copia del nucleo della Pokébanca, nuovo ID con `tools/uniqueid.py`, questo documento come `ROADMAP`. Prototipo dei rischi: notifiche `news`, accelerometro, microfono e lettura del profilo (`CFGU`) da `.cia` con Luma3DS.
+2. **Nucleo su PC**: formato della partita, TSV di risorse, ricette e talenti, simulazione del tempo ed eventi, test.
+3. **Pokémon**: iniziali, tratti, gusti, umore, coppie di amici, veterani, salute, soprannomi, eredità del mestiere, preferiti, piani di turno, esplorazioni, missioni di soccorso, prestiti, aure dei leggendari, catena delle schiuse, energia, amicizia, mestieri, mosse da lavoro, strumenti, Dormitorio, lavoro di squadra, Agenzia con fasce e cromatici, congedo, pensione e uova, fossili, Caramelle Rare ed evoluzioni con le pietre; `pke_create_mon`, `pke_add_exp` e `pke_evolve`.
+4. **Banca**: scambi con journal e recupero, spedizione dei Pokémon interni nella Ball scelta, lettura dell'allenatore.
+5. **Economia**: mercato con domanda giornaliera e acquisti, qualità a stelle, ordini, clienti con affinità, Gazzetta, asta della domenica, venditore ambulante, baratto, cassetta della posta, paese che cresce, opere del paese, fattoria didattica, contratti, reputazione, clienti speciali, fiera, concorsi, sportello di cambio.
+6. **Luoghi, potenziamenti e imprevisti**: acquisto dei 34 luoghi, livelli, materiali, risorse rare; servizi (Silo, Bancarella, Torre meteo, Terme, Museo, Palestra, Scuola, Biglietteria, Molo); consumabili; Serra; ricette segrete e coda dei laboratori; selvatici e guardie, Bestiario, guasti, sorprese, riepilogo "Mentre eri via".
+7. **Obiettivi e progressione**: diario, collezione dei leggendari, vetrine del Museo, registro dei mestieri, guida a missioni del vecchio fattore, incarichi del giorno, feste stagionali, Pokémon del mese, statistiche, albero delle migliorie, Rifondazione con sfide, Storia della fattoria a capitoli, compleanno dal profilo del 3DS, titoli del fattore, Almanacco.
+8. **UI, comodità e minigiochi**: mappa fissa in stile GBA con cursore, menu a griglia, pannelli contestuali, stile legno e carta, 3D leggero, fumetti, badge e messaggi; assegnazione automatica, Fine giornata, filtri e ricerca, schede rapide, ordinamento del magazzino, decorazioni sulla mappa, modalità vacanza, registro degli eventi; minigiochi (Scuoti l'albero, Mungitura, Tosatura, Pesca, Soffia sul mulino, Spegni l'incendio); testi in italiano e inglese; notifiche.
+9. **Bilanciamento** con la simulazione su PC e il visualizzatore `tools/fattoria_viewer.py`, verso l'obiettivo di 100 o più Monete al giorno a partita avanzata.
+10. **Rifinitura**: grafica, musica e suoni, banner, README, release `.cia`.

@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokéfattoria — i tuoi Pokémon al lavoro, sul tuo 3DS</title>
+<meta name="description" content="Pokéfattoria: il gestionale per Nintendo 3DS dove i tuoi Pokémon lavorano, producono risorse e ti fanno guadagnare Monete di gioco.">
+<style>
+:root{
+  --cream:#fff8ec; --paper:#fffdf7; --ink:#2b2118; --ink-soft:#6b5a4a;
+  --wood:#9a6a3f; --wood-dark:#6e4726; --wood-light:#c99665;
+  --leaf:#3fae5a; --leaf-dark:#23803d; --leaf-light:#bdeac6;
+  --sky:#8fd3ff; --sun:#ffcf3f; --berry:#e2456a; --water:#3a9be0; --gold:#f2b705;
+  --radius:22px; --shadow:0 18px 40px -18px rgba(70,40,10,.45);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);color:var(--ink);background:var(--cream);line-height:1.55;overflow-x:hidden}
+a{color:inherit}
+img,svg{display:block}
+.wrap{width:min(1150px,92vw);margin:0 auto}
+section{padding:110px 0;position:relative}
+h1,h2,h3{line-height:1.12;margin:0 0 .5em}
+h2{font-size:clamp(2rem,4.2vw,3.1rem);letter-spacing:-.02em}
+h3{font-size:1.25rem}
+p{margin:0 0 1em}
+.eyebrow{display:inline-flex;gap:.5em;align-items:center;font-weight:700;font-size:.82rem;text-transform:uppercase;letter-spacing:.12em;color:var(--leaf-dark);background:var(--leaf-light);padding:.45em .95em;border-radius:99px;margin-bottom:1.1em}
+.lead{font-size:1.18rem;color:var(--ink-soft);max-width:680px}
+.center{text-align:center}.center .lead{margin-inline:auto}
+.btn{display:inline-flex;align-items:center;gap:.55em;font:inherit;font-weight:700;border:0;cursor:pointer;padding:.95em 1.6em;border-radius:99px;text-decoration:none;transition:transform .2s,box-shadow .2s,background .2s}
+.btn:hover{transform:translateY(-3px)}
+.btn-primary{background:var(--leaf);color:#fff;box-shadow:0 10px 24px -10px var(--leaf-dark)}
+.btn-primary:hover{background:var(--leaf-dark)}
+.btn-ghost{background:rgba(255,255,255,.75);color:var(--ink);backdrop-filter:blur(6px)}
+.card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px;position:relative}
+.grid{display:grid;gap:22px}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g3,.g4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.g2,.g3,.g4{grid-template-columns:1fr}section{padding:80px 0}}
+
+/* ---------- reveal ---------- */
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+.reveal.d1{transition-delay:.1s}.reveal.d2{transition-delay:.2s}.reveal.d3{transition-delay:.3s}.reveal.d4{transition-delay:.4s}
+
+/* ---------- nav ---------- */
+nav.top{position:fixed;inset:0 0 auto 0;z-index:50;transition:background .3s,box-shadow .3s}
+nav.top.solid{background:rgba(255,248,236,.92);backdrop-filter:blur(10px);box-shadow:0 4px 20px -12px rgba(0,0,0,.3)}
+nav.top .wrap{display:flex;align-items:center;justify-content:space-between;height:66px}
+.logo{display:flex;align-items:center;gap:.5em;font-weight:900;font-size:1.25rem;text-decoration:none}
+.logo .ball{width:28px;height:28px;border-radius:50%;background:linear-gradient(var(--berry) 0 46%,#222 46% 54%,#fff 54%);border:3px solid #222;position:relative;animation:wobble 4s ease-in-out infinite}
+.logo .ball::after{content:"";position:absolute;inset:50% auto auto 50%;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #222;transform:translate(-50%,-50%)}
+@keyframes wobble{0%,80%,100%{transform:rotate(0)}85%{transform:rotate(-16deg)}90%{transform:rotate(14deg)}95%{transform:rotate(-6deg)}}
+nav.top ul{display:flex;gap:1.4em;list-style:none;margin:0;padding:0;font-weight:600;font-size:.95rem}
+nav.top ul a{text-decoration:none;opacity:.8}nav.top ul a:hover{opacity:1}
+@media(max-width:820px){nav.top ul{display:none}}
+
+/* ---------- hero ---------- */
+.hero{min-height:100vh;padding:0;display:flex;align-items:center;overflow:hidden;color:var(--ink)}
+.sky{position:absolute;inset:0;background:linear-gradient(#7cc8ff,#c9ecff 55%,#fff1d6);animation:daycycle 48s linear infinite}
+@keyframes daycycle{
+  0%,40%{filter:none}
+  50%{filter:hue-rotate(-25deg) saturate(1.4) brightness(.95)}
+  62%,80%{filter:brightness(.38) saturate(.7) hue-rotate(40deg)}
+  92%{filter:hue-rotate(-20deg) saturate(1.3)}
+  100%{filter:none}}
+.sun{position:absolute;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,#fff6b0,var(--sun) 60%,#ffb200);box-shadow:0 0 80px 30px rgba(255,210,70,.55);top:12%;right:12%;animation:sunmove 48s linear infinite}
+@keyframes sunmove{0%{transform:translate(0,0)}55%{transform:translate(-60vw,60vh)}56%{transform:translate(20vw,60vh)}100%{transform:translate(0,0)}}
+.cloud{position:absolute;background:#fff;border-radius:99px;opacity:.9;filter:drop-shadow(0 6px 8px rgba(0,0,0,.06));animation:drift linear infinite}
+.cloud::before,.cloud::after{content:"";position:absolute;background:#fff;border-radius:50%}
+.cloud::before{width:55%;height:160%;left:15%;top:-70%}
+.cloud::after{width:40%;height:130%;right:12%;top:-45%}
+@keyframes drift{from{transform:translateX(-30vw)}to{transform:translateX(130vw)}}
+.hills{position:absolute;inset:auto 0 0 0;height:46vh}
+.hills .h1,.hills .h2{position:absolute;bottom:0;border-radius:50% 50% 0 0}
+.hills .h1{left:-20%;width:90%;height:70%;background:#8fd68f}
+.hills .h2{right:-25%;width:100%;height:85%;background:#6cc46f}
+.field{position:absolute;inset:auto 0 0 0;height:30vh;background:repeating-linear-gradient(90deg,#4fb55c 0 34px,#45a752 34px 68px);box-shadow:inset 0 14px 0 #5cc068}
+.rows{position:absolute;inset:auto 0 3vh 0;height:16vh;display:flex;justify-content:space-around;align-items:flex-end;pointer-events:none}
+.crop{font-size:clamp(22px,3vw,38px);animation:sway 3s ease-in-out infinite;transform-origin:bottom center}
+@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.critter{position:absolute;bottom:8vh;font-size:clamp(30px,4vw,48px);animation:walk 22s linear infinite;filter:drop-shadow(0 6px 4px rgba(0,0,0,.2))}
+.critter span{display:inline-block;animation:hop .5s ease-in-out infinite alternate}
+@keyframes hop{to{transform:translateY(-8px)}}
+@keyframes walk{0%{left:-8%;transform:scaleX(1)}49%{left:100%;transform:scaleX(1)}50%{left:100%;transform:scaleX(-1)}99%{left:-8%;transform:scaleX(-1)}100%{left:-8%;transform:scaleX(1)}}
+.bee{position:absolute;font-size:30px;animation:buzz 9s ease-in-out infinite}
+@keyframes buzz{0%{transform:translate(0,0)}25%{transform:translate(120px,-50px) rotate(10deg)}50%{transform:translate(240px,10px)}75%{transform:translate(110px,50px) rotate(-10deg)}100%{transform:translate(0,0)}}
+.floaters{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.floater{position:absolute;bottom:-40px;font-size:26px;animation:rise linear infinite;opacity:0}
+@keyframes rise{0%{transform:translateY(0) rotate(0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translateY(-105vh) rotate(260deg);opacity:0}}
+.hero-content{position:relative;z-index:5;padding-top:90px;padding-bottom:28vh}
+.hero h1{font-size:clamp(3rem,8.5vw,6.6rem);font-weight:950;letter-spacing:-.04em;margin-bottom:.15em;color:#fff;text-shadow:0 4px 0 var(--wood-dark),0 10px 30px rgba(60,30,0,.35)}
+.hero h1 .accent{color:var(--sun)}
+.hero .tag{font-size:clamp(1.15rem,2.2vw,1.5rem);font-weight:600;max-width:640px;background:rgba(255,253,247,.82);backdrop-filter:blur(6px);padding:.7em 1em;border-radius:16px;box-shadow:var(--shadow)}
+.hero .cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:26px}
+.coin-ticker{position:absolute;z-index:6;right:4vw;top:110px;background:var(--paper);border-radius:18px;padding:14px 18px;box-shadow:var(--shadow);display:flex;gap:14px;align-items:center;animation:bob 4s ease-in-out infinite}
+.coin-ticker b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.coin-ticker small{display:block;color:var(--ink-soft);font-size:.78rem}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@media(max-width:820px){.coin-ticker{display:none}}
+.scroll-hint{position:absolute;z-index:6;bottom:22px;left:50%;transform:translateX(-50%);color:#fff;font-weight:700;font-size:.85rem;text-align:center;animation:bob 2s ease-in-out infinite}
+
+/* ---------- loop ---------- */
+.loop{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:48px;position:relative}
+.loop .step{background:var(--paper);border-radius:var(--radius);padding:26px 22px;box-shadow:var(--shadow);text-align:center;position:relative;transition:transform .3s}
+.loop .step:hover{transform:translateY(-8px) rotate(-1deg)}
+.loop .step .ico{font-size:52px;display:inline-block;animation:bob 3s ease-in-out infinite}
+.loop .step:nth-child(2) .ico{animation-delay:.4s}.loop .step:nth-child(3) .ico{animation-delay:.8s}.loop .step:nth-child(4) .ico{animation-delay:1.2s}
+.loop .step .num{position:absolute;top:-14px;left:-10px;width:38px;height:38px;border-radius:50%;background:var(--wood);color:#fff;font-weight:900;display:grid;place-items:center;box-shadow:0 4px 0 var(--wood-dark)}
+.loop .step:not(:last-child)::after{content:"➜";position:absolute;right:-20px;top:50%;font-size:22px;color:var(--wood);transform:translateY(-50%);animation:nudge 1.4s ease-in-out infinite;z-index:2}
+@keyframes nudge{50%{transform:translate(6px,-50%)}}
+@media(max-width:900px){.loop{grid-template-columns:repeat(2,1fr)}.loop .step::after{display:none}}
+@media(max-width:620px){.loop{grid-template-columns:1fr}}
+.pill-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:36px}
+.pill{background:#fff;border-radius:99px;padding:.55em 1.1em;font-weight:600;box-shadow:0 6px 16px -10px rgba(0,0,0,.4)}
+
+/* ---------- 3DS mockup ---------- */
+.ds-section{background:linear-gradient(180deg,var(--cream),#f3e6cf)}
+.ds-layout{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+@media(max-width:960px){.ds-layout{grid-template-columns:1fr}}
+.ds{width:min(440px,92vw);margin:0 auto;filter:drop-shadow(0 30px 40px rgba(60,30,0,.35))}
+.ds .lid,.ds .base{background:linear-gradient(145deg,#2d6b91,#1d4b69);border-radius:26px;padding:20px}
+.ds .lid{border-radius:26px 26px 10px 10px;padding:22px 34px 26px}
+.ds .base{border-radius:10px 10px 30px 30px;margin-top:6px;display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:10px;padding:18px 16px 26px}
+.screen{background:#111;border-radius:8px;padding:6px;box-shadow:inset 0 0 0 3px #0a2233}
+.screen .inner{border-radius:4px;overflow:hidden;position:relative;background:var(--paper)}
+.top-screen .inner{aspect-ratio:400/240}
+.bottom-screen .inner{aspect-ratio:320/240}
+.dpad{width:48px;height:48px;position:relative;justify-self:center}
+.dpad::before,.dpad::after{content:"";position:absolute;background:#0f2534;border-radius:4px}
+.dpad::before{inset:16px 0}.dpad::after{inset:0 16px}
+.abxy{width:52px;height:52px;position:relative;justify-self:center}
+.abxy i{position:absolute;width:17px;height:17px;border-radius:50%;background:#e9eef2;box-shadow:0 2px 0 #9fb2c1}
+.abxy i:nth-child(1){top:0;left:17px}.abxy i:nth-child(2){bottom:0;left:17px}.abxy i:nth-child(3){top:17px;left:0}.abxy i:nth-child(4){top:17px;right:0}
+.map{position:absolute;inset:0;background:#7cc86d;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(4,1fr);gap:3px;padding:5px}
+.map .tile{border-radius:5px;display:grid;place-items:center;font-size:clamp(11px,2.4vw,18px);position:relative;transition:transform .25s,box-shadow .25s;background:rgba(255,255,255,.18)}
+.map .tile.lake{background:#5db7ee}.map .tile.mine{background:#a68d72}.map .tile.wood{background:#3f9a4c}.map .tile.lab{background:#d9b88c}.map .tile.svc{background:#c8b6e2}.map .tile.cave{background:#5b4f6e}.map .tile.ice{background:#d9f2fb}.map .tile.sand{background:#ead39a}.map .tile.lava{background:#d0704a}.map .tile.locked{background:repeating-linear-gradient(45deg,#b8a27c 0 6px,#a89068 6px 12px);opacity:.75}
+.map .tile.sel{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--berry);transform:scale(1.07);z-index:2}
+.map .tile .bang{position:absolute;top:-6px;right:-2px;background:#fff;color:var(--berry);font-weight:900;font-size:10px;border-radius:8px;padding:0 5px;animation:pop 1s ease-in-out infinite}
+@keyframes pop{50%{transform:scale(1.3)}}
+.panel{position:absolute;inset:0;z-index:3;padding:10px 12px;font-size:11.5px;background:linear-gradient(#fdf3df,#f5e3c2);opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s;pointer-events:none;display:flex;flex-direction:column;gap:6px}
+.panel.show{opacity:1;transform:none}
+.panel h4{margin:0;font-size:13px;color:var(--wood-dark);display:flex;justify-content:space-between}
+.panel .row{display:flex;justify-content:space-between;background:#fffaf0;border-radius:6px;padding:3px 7px}
+.bar{height:7px;border-radius:9px;background:#e8d6b8;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--leaf);border-radius:9px;animation:fill 2.5s ease-out both}
+@keyframes fill{from{width:0}}
+.toast{position:absolute;z-index:4;left:8px;right:8px;bottom:8px;background:var(--ink);color:#fff;font-size:11px;border-radius:8px;padding:5px 8px;transform:translateY(140%);transition:transform .4s}
+.toast.show{transform:none}
+.status{display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;padding:5px 8px;background:var(--wood);color:#fff}
+.menu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px}
+.menu-grid button{font:inherit;font-size:10.5px;font-weight:700;border:0;border-radius:8px;padding:7px 2px;background:linear-gradient(#e6c592,#c99665);color:#3b2412;box-shadow:0 3px 0 var(--wood-dark);cursor:pointer;position:relative;transition:transform .12s}
+.menu-grid button span{display:block;font-size:17px}
+.menu-grid button:active,.menu-grid button.on{transform:translateY(2px);box-shadow:0 1px 0 var(--wood-dark);background:linear-gradient(#fff1d0,#e6c592)}
+.menu-grid button.wide{grid-column:span 3;display:flex;justify-content:center;gap:6px;align-items:center}
+.menu-grid button.wide span{display:inline;font-size:14px}
+.badge{position:absolute;top:-5px;right:-4px;background:var(--berry);color:#fff;border-radius:99px;font-size:9px;padding:1px 5px}
+.ds-features li{margin-bottom:14px;list-style:none;display:flex;gap:12px}
+.ds-features{padding:0;margin:24px 0 0}
+.ds-features .k{flex:none;width:40px;height:40px;border-radius:12px;background:var(--leaf-light);display:grid;place-items:center;font-size:20px}
+
+/* ---------- places ---------- */
+.tabs{display:inline-flex;background:#efe0c4;border-radius:99px;padding:5px;margin:28px 0}
+.tabs button{font:inherit;font-weight:700;border:0;background:transparent;padding:.6em 1.3em;border-radius:99px;cursor:pointer;color:var(--ink-soft);transition:background .25s,color .25s}
+.tabs button.on{background:var(--paper);color:var(--ink);box-shadow:0 4px 12px -6px rgba(0,0,0,.4)}
+.place{transition:transform .35s,box-shadow .35s;overflow:hidden}
+.place:hover{transform:translateY(-10px) rotate(-.6deg)}
+.place .big{font-size:56px;display:inline-block;transition:transform .5s}
+.place:hover .big{transform:scale(1.2) rotate(-8deg)}
+.place .price{position:absolute;top:18px;right:18px;background:var(--gold);color:#3b2a00;font-weight:800;border-radius:99px;padding:.25em .8em;font-size:.85rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:.78rem;font-weight:700;padding:.25em .7em;border-radius:99px;background:#f2ead9}
+.t-Erba{background:#c8efb4}.t-Fuoco{background:#ffd0b0}.t-Acqua{background:#bfe0ff}.t-Coleottero{background:#e2efa6}.t-Terra{background:#f0dca8}.t-Normale{background:#e6e1d3}.t-Lotta{background:#f3c0b5}.t-Volante{background:#dcd6ff}.t-Roccia{background:#e2d4a6}.t-Acciaio{background:#d8e0e8}.t-Ghiaccio{background:#cdf3f5}.t-Psico{background:#ffc9dc}.t-Folletto{background:#fbd3f0}.t-Veleno{background:#e3c3f0}.t-Elettro{background:#fff0a0}.t-Buio{background:#cfc4ba}.t-Spettro{background:#d3c8ec}
+.res-line{margin-top:12px;font-size:.92rem;color:var(--ink-soft)}
+.upgrade{margin-top:46px;display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.upgrade .lv{background:var(--paper);border-radius:18px;padding:18px 14px;text-align:center;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.upgrade .lv::before{content:"";position:absolute;inset:auto 0 0 0;height:var(--h);background:linear-gradient(transparent,rgba(63,174,90,.22));transition:height 1.2s}
+.upgrade .lv b{font-size:1.7rem;display:block}
+.upgrade .lv small{display:block;color:var(--ink-soft);font-size:.8rem}
+@media(max-width:760px){.upgrade{grid-template-columns:repeat(2,1fr)}}
+
+/* ---------- chains ---------- */
+.chain-wrap{display:grid;grid-template-columns:1fr 1.25fr;gap:30px;align-items:start;margin-top:40px}
+@media(max-width:900px){.chain-wrap{grid-template-columns:1fr}}
+.products{display:flex;flex-wrap:wrap;gap:10px}
+.products .pgroup{width:100%;font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--wood-dark);margin-top:6px}
+.products{max-height:520px;overflow:auto;padding:4px 6px 10px 2px}
+.products button{font:inherit;font-size:.88rem;font-weight:700;border:0;border-radius:12px;padding:.5em .8em;background:var(--paper);box-shadow:0 6px 16px -10px rgba(0,0,0,.5);cursor:pointer;transition:transform .2s,background .2s}
+.products button:hover{transform:translateY(-3px)}
+.products button.on{background:var(--leaf);color:#fff}
+.tree{min-height:330px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px}
+.tree .lvl{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.node{background:#fff;border-radius:14px;padding:.55em .9em;font-weight:700;box-shadow:0 6px 14px -10px rgba(0,0,0,.6);animation:popin .45s cubic-bezier(.2,1.6,.4,1) both}
+.node.final{background:var(--gold);font-size:1.15rem}
+.node .q{color:var(--leaf-dark);margin-right:4px}
+.node small{display:block;font-weight:600;color:var(--ink-soft);font-size:.72rem}
+.tree .arrow{color:var(--wood);font-size:20px;animation:popin .4s both}
+@keyframes popin{from{opacity:0;transform:scale(.4)}}
+
+/* ---------- calculator ---------- */
+.calc{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;margin-top:40px}
+@media(max-width:900px){.calc{grid-template-columns:1fr}}
+.ctl{margin-bottom:16px}
+.ctl label{display:flex;justify-content:space-between;font-weight:700;font-size:.92rem;margin-bottom:6px}
+.ctl label output{color:var(--leaf-dark);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--leaf)}
+.toggles{display:flex;flex-wrap:wrap;gap:8px}
+.tg{font:inherit;font-size:.86rem;font-weight:700;border:2px solid #e5d4b5;background:#fff;border-radius:99px;padding:.4em .9em;cursor:pointer;transition:all .2s}
+.tg.on{border-color:var(--leaf);background:var(--leaf-light)}
+.result{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:linear-gradient(160deg,#2f8f4a,#1f6b37);color:#fff}
+.result .big{font-size:clamp(3.2rem,7vw,5rem);font-weight:950;font-variant-numeric:tabular-nums;line-height:1}
+.result .unit{opacity:.85;font-weight:600}
+.result .factors{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:18px}
+.result .factors span{background:rgba(255,255,255,.16);border-radius:99px;padding:.2em .7em;font-size:.8rem;font-variant-numeric:tabular-nums}
+.berries{height:46px;margin-top:16px;display:flex;gap:2px;justify-content:center;flex-wrap:wrap;max-width:100%}
+.berries i{font-style:normal;animation:popin .3s both}
+.fillinfo{margin-top:12px;font-size:.92rem;opacity:.9}
+
+/* ---------- pokemon features ---------- */
+.feat .ico{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:30px;margin-bottom:14px;background:var(--leaf-light);transition:transform .4s}
+.feat:hover .ico{transform:rotate(-10deg) scale(1.12)}
+.meter{height:10px;border-radius:9px;background:#efe3cc;overflow:hidden;margin:12px 0 4px}
+.meter i{display:block;height:100%;width:100%;border-radius:9px;background:linear-gradient(90deg,var(--berry),var(--gold),var(--leaf));transform-origin:left;animation:energy 6s ease-in-out infinite}
+@keyframes energy{0%,100%{transform:scaleX(1)}60%{transform:scaleX(.18)}75%{transform:scaleX(.18)}}
+.egg{font-size:46px;display:inline-block;animation:shake 2.4s ease-in-out infinite}
+@keyframes shake{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-14deg)}80%{transform:rotate(12deg)}85%{transform:rotate(-8deg)}90%{transform:rotate(5deg)}}
+
+/* ---------- agency ---------- */
+.agency{background:linear-gradient(180deg,#2a1d3f,#3d2a5c);color:#fff}
+.agency .lead{color:#d9cdf0}
+.agency .eyebrow{background:#5a4386;color:#ffe48a}
+.tiers{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:40px 0}
+@media(max-width:900px){.tiers{grid-template-columns:repeat(2,1fr)}}
+.tier{border-radius:18px;padding:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);transition:opacity .3s,transform .3s}
+.tier.locked{opacity:.38}
+.tier b{display:block;font-size:1.05rem}.tier small{color:#cfc0ea;display:block}
+.tier .p{font-size:1.6rem;font-weight:900;margin:.2em 0}
+.tier.leg{background:linear-gradient(135deg,rgba(255,214,90,.22),rgba(255,120,200,.18));border-color:rgba(255,214,90,.5)}
+.roll-area{display:grid;grid-template-columns:1fr 1.4fr;gap:30px;align-items:center}
+@media(max-width:900px){.roll-area{grid-template-columns:1fr}}
+.offers{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;perspective:900px}
+@media(max-width:620px){.offers{grid-template-columns:repeat(2,1fr)}}
+.offer{height:190px;position:relative;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,1.3,.5,1)}
+.offer.flip{transform:rotateY(180deg)}
+.offer .face{position:absolute;inset:0;border-radius:18px;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px}
+.offer .back{background:repeating-linear-gradient(45deg,#5a4386 0 10px,#4e3a76 10px 20px);border:2px solid #7c62b0;font-size:44px}
+.offer .front{transform:rotateY(180deg);background:#fff;color:var(--ink)}
+.offer .front .em{font-size:40px}
+.offer .front .nm{font-weight:900}
+.offer .front .tr{font-size:.75rem;font-weight:700;border-radius:99px;padding:.1em .6em;margin:4px 0}
+.offer .front .pr{font-weight:800;color:var(--leaf-dark)}
+.offer.shiny .front{background:linear-gradient(135deg,#fff7c2,#ffd9f3,#c9f0ff);animation:shimmer 2s linear infinite;background-size:200% 200%}
+@keyframes shimmer{0%{background-position:0 0}100%{background-position:200% 200%}}
+.rep-ctl{background:rgba(255,255,255,.08);border-radius:18px;padding:22px}
+.rep-ctl label{font-weight:700;display:flex;justify-content:space-between}
+.btn-gold{background:var(--gold);color:#3b2a00;box-shadow:0 10px 24px -10px #a57a00}
+
+/* ---------- market ---------- */
+.market{display:grid;grid-template-columns:1.25fr 1fr;gap:26px;margin-top:40px}
+@media(max-width:900px){.market{grid-template-columns:1fr}}
+.res-select{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chart svg{width:100%;height:auto;overflow:visible}
+.chart .line{fill:none;stroke:var(--leaf);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1200;stroke-dashoffset:1200;animation:draw 1.4s ease-out forwards}
+.chart .area{fill:url(#ga);opacity:0;animation:fade .8s .7s forwards}
+.chart .base{stroke:#c9b08a;stroke-dasharray:6 6}
+.chart circle{fill:#fff;stroke:var(--leaf);stroke-width:3;opacity:0;animation:fade .3s forwards}
+.chart text{font-size:12px;fill:var(--ink-soft);font-family:var(--font)}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes fade{to{opacity:1}}
+.kpis{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
+.kpi{background:#f6ecd9;border-radius:14px;padding:10px 14px;flex:1;min-width:120px}
+.kpi b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.kpi small{color:var(--ink-soft)}
+.order{display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;background:#fff;box-shadow:0 8px 20px -14px rgba(0,0,0,.6);margin-bottom:12px;animation:slidein .6s both}
+.order:nth-child(2){animation-delay:.15s}.order:nth-child(3){animation-delay:.3s}
+@keyframes slidein{from{opacity:0;transform:translateX(40px)}}
+.order .who{font-size:34px}
+.order .what{flex:1;font-size:.92rem}
+.order .what b{display:block}
+.order .pay{text-align:right;font-weight:900;color:var(--leaf-dark)}
+.order .pay small{display:block;font-weight:600;color:var(--berry);font-variant-numeric:tabular-nums}
+.order.special{background:linear-gradient(135deg,#fff3c4,#ffe0f2);border:2px solid var(--gold)}
+
+/* ---------- events ---------- */
+.events{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:stretch;margin-top:40px}
+@media(max-width:900px){.events{grid-template-columns:1fr}}
+.scene{border-radius:var(--radius);min-height:340px;position:relative;overflow:hidden;box-shadow:var(--shadow);transition:background 1s}
+.scene .ground{position:absolute;inset:auto 0 0 0;height:38%;transition:background 1s}
+.scene .label{position:absolute;top:16px;left:16px;background:rgba(255,255,255,.88);border-radius:99px;padding:.35em .9em;font-weight:800;z-index:3}
+.scene .crops{position:absolute;inset:auto 0 14% 0;display:flex;justify-content:space-around;font-size:34px;z-index:2}
+.scene .sunball{position:absolute;top:30px;right:40px;width:70px;height:70px;border-radius:50%;background:var(--sun);box-shadow:0 0 50px 16px rgba(255,210,70,.6);transition:opacity 1s,transform 1s}
+.precip{position:absolute;inset:0;pointer-events:none;z-index:2}
+.precip i{position:absolute;top:-20px;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(380px)}}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
+.flash.on{animation:flash 5s infinite}
+@keyframes flash{0%,90%,94%,100%{opacity:0}91%,93%{opacity:.75}}
+.sel-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.effects{list-style:none;padding:0;margin:14px 0 0}
+.effects li{display:flex;justify-content:space-between;padding:.6em .9em;border-radius:12px;background:#f6ecd9;margin-bottom:8px;font-weight:600;animation:popin .35s both}
+.effects li .up{color:var(--leaf-dark)}.effects li .down{color:var(--berry)}
+.surprises{margin-top:30px}
+.surprise{display:flex;gap:16px;align-items:flex-start}
+.surprise .ico{font-size:36px;flex:none}
+
+/* ---------- exchange ---------- */
+.exchange{background:linear-gradient(180deg,#f3e6cf,var(--cream))}
+.xbox{display:grid;grid-template-columns:1fr auto 1fr;gap:20px;align-items:center;margin-top:40px}
+@media(max-width:800px){.xbox{grid-template-columns:1fr}}
+.xside{text-align:center}
+.xside input{font:inherit;font-size:2rem;font-weight:900;width:100%;text-align:center;border:3px solid #e5d4b5;border-radius:18px;padding:.35em;background:#fff;color:var(--ink)}
+.xside input:focus{outline:none;border-color:var(--leaf)}
+.xside .out{font-size:2.6rem;font-weight:950;font-variant-numeric:tabular-nums;color:var(--leaf-dark)}
+.swap{width:64px;height:64px;border-radius:50%;border:0;background:var(--wood);color:#fff;font-size:26px;cursor:pointer;box-shadow:0 6px 0 var(--wood-dark);transition:transform .5s;justify-self:center}
+.swap:hover{transform:rotate(180deg)}
+.coinrain{position:relative;height:0}
+.coinrain i{position:absolute;font-style:normal;font-size:24px;animation:coindrop 1.2s ease-in forwards}
+@keyframes coindrop{from{transform:translateY(-60px) rotate(0);opacity:1}to{transform:translateY(80px) rotate(360deg);opacity:0}}
+.note{font-size:.9rem;color:var(--ink-soft);background:#fff;border-left:5px solid var(--gold);padding:12px 16px;border-radius:0 14px 14px 0;margin-top:26px}
+
+/* ---------- bank ---------- */
+.flow{display:grid;grid-template-columns:1fr 1.3fr 1fr;align-items:center;gap:16px;margin-top:44px}
+@media(max-width:860px){.flow{grid-template-columns:1fr}}
+.flow .end{text-align:center;padding:34px 20px}
+.flow .end .big{font-size:60px}
+.pipe{height:120px;position:relative;border-radius:99px;background:repeating-linear-gradient(90deg,#efe1c6 0 18px,#e7d6b6 18px 36px);overflow:hidden;box-shadow:inset 0 4px 10px rgba(0,0,0,.12)}
+.pipe .runner{position:absolute;top:50%;font-size:34px;transform:translateY(-50%);animation:run 5s linear infinite}
+.pipe .runner.back{animation-name:runback;animation-delay:2.5s}
+@keyframes run{from{left:-12%}to{left:105%}}
+@keyframes runback{from{left:105%;transform:translateY(-50%) scaleX(-1)}to{left:-12%;transform:translateY(-50%) scaleX(-1)}}
+.pipe .lab{position:absolute;inset:auto 0 8px 0;text-align:center;font-size:.8rem;font-weight:800;color:var(--wood-dark)}
+.safety{margin-top:40px}
+.safety .card{display:flex;gap:16px}
+.safety .card .ico{font-size:30px}
+
+/* ---------- goals ---------- */
+.goals .card{overflow:hidden}
+.legends{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+.legends i{aspect-ratio:1;border-radius:12px;background:#2a1d3f;display:grid;place-items:center;font-style:normal;font-size:22px;filter:grayscale(1) brightness(.4);transition:filter .6s}
+.legends i.got{filter:none;background:linear-gradient(135deg,#ffe48a,#ffb3dd)}
+.check{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed #e6d6b8;font-weight:600}
+.check .bx{width:22px;height:22px;border-radius:7px;border:2px solid var(--leaf);display:grid;place-items:center;color:#fff;flex:none;transition:background .4s}
+.check.done .bx{background:var(--leaf)}
+.check.done .bx::after{content:"✓";font-weight:900;font-size:14px}
+.tutor{display:flex;gap:16px;align-items:flex-start;margin-top:26px}
+.tutor .face{font-size:54px;flex:none;animation:bob 3s ease-in-out infinite}
+.bubble{background:#fff;border-radius:18px;padding:16px 20px;position:relative;box-shadow:var(--shadow);font-weight:600;min-height:58px}
+.bubble::before{content:"";position:absolute;left:-10px;top:22px;border:10px solid transparent;border-right-color:#fff;border-left:0}
+.caret{display:inline-block;width:2px;height:1em;background:var(--ink);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* ---------- roadmap ---------- */
+.timeline{position:relative;margin-top:50px;padding-left:40px}
+.timeline::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:4px;border-radius:4px;background:#e6d6b8}
+.timeline .prog{position:absolute;left:14px;top:0;width:4px;border-radius:4px;background:var(--leaf);height:0;transition:height .2s linear}
+.phase{position:relative;margin-bottom:22px;padding:18px 22px;background:var(--paper);border-radius:18px;box-shadow:0 10px 24px -18px rgba(0,0,0,.6)}
+.phase::before{content:attr(data-n);position:absolute;left:-44px;top:16px;width:34px;height:34px;border-radius:50%;background:#fff;border:4px solid #e6d6b8;display:grid;place-items:center;font-weight:900;font-size:.85rem;transition:all .4s}
+.phase.lit::before{background:var(--leaf);border-color:var(--leaf);color:#fff;transform:scale(1.1)}
+.phase b{display:block;font-size:1.05rem}
+.phase span{color:var(--ink-soft);font-size:.93rem}
+
+/* ---------- final ---------- */
+.final{background:linear-gradient(160deg,#3fae5a,#23803d);color:#fff;text-align:center;overflow:hidden}
+.final h2{font-size:clamp(2.2rem,5vw,3.8rem)}
+.final .lead{color:#e4f8e8;margin-inline:auto}
+.final .btn-primary{background:#fff;color:var(--leaf-dark)}
+.final .floater{font-size:30px}
+footer{padding:40px 0;text-align:center;color:var(--ink-soft);font-size:.88rem}
+
+
+/* ---------- oggetti ---------- */
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:10px}
+.item{background:var(--paper);border-radius:18px;padding:18px;box-shadow:0 10px 24px -16px rgba(0,0,0,.55);display:flex;gap:12px;align-items:flex-start;animation:popin .45s cubic-bezier(.2,1.4,.4,1) both;transition:transform .25s}
+.item:hover{transform:translateY(-5px) rotate(-1deg)}
+.item .ic{font-size:34px;flex:none;line-height:1}
+.item b{display:block}
+.item span{font-size:.86rem;color:var(--ink-soft)}
+.item em{display:inline-block;font-style:normal;font-size:.72rem;font-weight:800;background:var(--leaf-light);color:var(--leaf-dark);border-radius:99px;padding:.1em .6em;margin-top:6px}
+.ballshow{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center;margin-top:44px;background:linear-gradient(135deg,#fff,#fdf1dc);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
+@media(max-width:700px){.ballshow{grid-template-columns:1fr}}
+.ballspin{display:flex;gap:10px;font-size:44px}
+.ballspin span{display:inline-block;animation:roll 3s ease-in-out infinite}
+.ballspin span:nth-child(2){animation-delay:.3s}.ballspin span:nth-child(3){animation-delay:.6s}.ballspin span:nth-child(4){animation-delay:.9s}
+@keyframes roll{0%,60%,100%{transform:translateX(0) rotate(0)}30%{transform:translateX(10px) rotate(360deg)}}
+
+
+/* ---------- di più ---------- */
+.more-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:40px}
+@media(max-width:1000px){.more-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.more-grid{grid-template-columns:1fr}}
+.mf{background:var(--paper);border-radius:20px;padding:22px;box-shadow:0 12px 28px -18px rgba(0,0,0,.55);transition:transform .3s;position:relative;overflow:hidden}
+.mf:hover{transform:translateY(-6px)}
+.mf .ic{font-size:34px;display:inline-block;margin-bottom:8px}
+.mf:hover .ic{animation:wobble 1s}
+.mf h3{font-size:1.08rem;margin-bottom:.35em}
+.mf p{font-size:.9rem;color:var(--ink-soft);margin:0}
+.mf .tag{position:absolute;top:14px;right:14px;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;background:#f2ead9;border-radius:99px;padding:.2em .6em;color:var(--wood-dark)}
+.stars{display:flex;gap:4px;font-size:24px;margin:8px 0}
+.stars i{font-style:normal;filter:grayscale(1) opacity(.35);transition:filter .4s,transform .4s}
+.stars i.on{filter:none;transform:scale(1.15)}
+.quality{display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.quality b{color:var(--leaf-dark);font-variant-numeric:tabular-nums}
+.flav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px;text-align:center;font-size:.72rem;font-weight:700}
+.flav span{background:#f6ecd9;border-radius:10px;padding:6px 2px}
+.flav span.like{background:var(--leaf-light)}.flav span.dis{background:#ffd5dc}
+.shift{display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:700;font-size:.85rem}
+.shift .clock{width:46px;height:46px;border-radius:50%;background:conic-gradient(#ffcf3f 0 58%,#2b3d6b 58% 100%);position:relative;animation:spin 8s linear infinite}
+.shift .clock::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--paper)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fests{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:40px}
+@media(max-width:900px){.fests{grid-template-columns:repeat(2,1fr)}}
+.fest{border-radius:20px;padding:20px;color:#fff;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.fest .big{font-size:40px;display:inline-block;animation:bob 3s ease-in-out infinite}
+.fest small{opacity:.9;font-weight:700}
+.fest .now{position:absolute;top:12px;right:12px;background:#fff;color:var(--ink);font-size:.7rem;font-weight:900;border-radius:99px;padding:.2em .7em;animation:pop 1.4s ease-in-out infinite}
+.games{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;margin-top:50px;align-items:center}
+@media(max-width:900px){.games{grid-template-columns:1fr}}
+.treebox{height:300px;border-radius:var(--radius);background:linear-gradient(#bfe8ff,#eaf8ff 60%,#7cc86d 60%);position:relative;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;user-select:none}
+.treebox .shaker{position:absolute;left:50%;bottom:22%;font-size:150px;line-height:1;transform-origin:50% 100%;transform:translateX(-50%)}
+.treebox .shaker.shake{animation:treeShake .5s ease-in-out}
+@keyframes treeShake{0%,100%{transform:translateX(-50%) rotate(0)}20%{transform:translateX(-50%) rotate(-9deg)}45%{transform:translateX(-50%) rotate(8deg)}70%{transform:translateX(-50%) rotate(-5deg)}}
+.treebox .fruit{position:absolute;font-size:26px;animation:drop 1s cubic-bezier(.5,0,.8,.6) forwards}
+@keyframes drop{from{transform:translateY(0)}to{transform:translateY(var(--dy)) rotate(200deg)}}
+.treebox .hint{position:absolute;top:14px;left:14px;background:rgba(255,255,255,.9);border-radius:99px;padding:.35em .9em;font-weight:800;font-size:.9rem}
+.treebox .count{position:absolute;top:14px;right:14px;background:var(--gold);border-radius:99px;padding:.35em .9em;font-weight:900}
+.mini{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
+.mini .ic{font-size:32px;flex:none}
+
+
+/* ---------- ancora di più ---------- */
+.more2{background:linear-gradient(180deg,#f3e6cf,var(--cream))}
+.tabs4{display:flex;justify-content:center}
+.fcards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:8px}
+@media(max-width:1000px){.fcards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.fcards{grid-template-columns:1fr}}
+.fcards .mf{animation:popin .45s cubic-bezier(.2,1.4,.4,1) both}
+.widgets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin-top:44px}
+@media(max-width:1000px){.widgets{grid-template-columns:1fr}}
+.paper{background:#fbf6ea;border-radius:8px;padding:20px 22px;box-shadow:var(--shadow);font-family:Georgia,"Times New Roman",serif;position:relative;transform:rotate(-1deg)}
+.paper .mast{text-align:center;font-weight:900;font-size:1.5rem;letter-spacing:.02em;border-bottom:3px double var(--ink);padding-bottom:6px;margin-bottom:10px}
+.paper .date{text-align:center;font-size:.78rem;color:var(--ink-soft);margin:-6px 0 10px}
+.paper .head{font-weight:800;font-size:1.05rem;min-height:2.6em;transition:opacity .4s}
+.paper .body{font-size:.88rem;color:var(--ink-soft);min-height:3.2em;transition:opacity .4s}
+.paper .fade{opacity:0}
+.traitgen{text-align:center}
+.traitgen .pid{font-family:ui-monospace,Consolas,monospace;font-weight:800;font-size:1.05rem;background:#f6ecd9;border-radius:10px;padding:.3em .7em;display:inline-block;margin:10px 0}
+.traitgen .tr{display:inline-flex;gap:6px;align-items:center;background:var(--leaf-light);border-radius:99px;padding:.4em .9em;font-weight:800;margin:4px;animation:popin .4s both}
+.traitgen .who{font-size:52px;display:block;animation:bob 3s ease-in-out infinite}
+.auras{position:relative;min-height:230px;border-radius:var(--radius);background:linear-gradient(135deg,#2a1d3f,#4a3270);color:#fff;padding:22px;overflow:hidden;box-shadow:var(--shadow)}
+.auras .leg{font-size:56px;display:inline-block;animation:bob 3s ease-in-out infinite;filter:drop-shadow(0 0 18px rgba(255,220,120,.7))}
+.auras .ring{position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;border:2px dashed rgba(255,228,138,.4);animation:spin 18s linear infinite}
+.auras b{display:block;font-size:1.2rem;margin-top:6px}
+.auras p{color:#d9cdf0;margin:.3em 0 0;min-height:2.6em}
+.auras .dots{display:flex;gap:6px;margin-top:12px}
+.auras .dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.3)}
+.auras .dots i.on{background:#ffe48a}
+
+
+/* ---------- la tua storia ---------- */
+.story-sec{background:linear-gradient(180deg,var(--cream),#efe3cc)}
+.chap{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
+.chap li{display:flex;gap:10px;align-items:center;padding:.55em .8em;border-radius:12px;background:#f2ead9;color:var(--ink-soft);font-weight:700;font-size:.9rem;transition:background .4s,color .4s,transform .4s}
+.chap li .n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3d3b4;font-size:.85rem}
+.chap li.open{background:var(--leaf-light);color:var(--ink)}
+.chap li.open .n{background:var(--leaf);color:#fff}
+.chap li.now{transform:scale(1.03);box-shadow:0 6px 16px -10px rgba(0,0,0,.6);animation:popin .4s both}
+.chap-txt{min-height:3.4em;font-size:.88rem;color:var(--ink-soft);margin:10px 0 0}
+.mood{text-align:center}
+.mood .face{font-size:64px;display:block;transition:transform .3s}
+.mood .face.bump{animation:pop .4s}
+.mood .res{font-size:2rem;font-weight:900;font-variant-numeric:tabular-nums}
+.mood .res.bad{color:var(--berry)}
+.mood .days{display:flex;justify-content:center;gap:5px;margin:10px 0}
+.mood .days i{width:22px;height:22px;border-radius:6px;background:#eadcc0;font-style:normal;font-size:12px;display:grid;place-items:center;transition:background .3s}
+.mood .days i.on{background:var(--wood-light)}
+.mood .days i.on.warn{background:var(--berry);color:#fff}
+.eod ul{list-style:none;padding:0;margin:12px 0}
+.eod li{display:flex;justify-content:space-between;gap:8px;padding:.45em 0;border-bottom:1px dashed #e0cfae;font-size:.9rem;opacity:.35;transition:opacity .4s}
+.eod li.done{opacity:1}
+.eod li.done b::before{content:"✔ ";color:var(--leaf-dark)}
+.eod .tot{font-size:1.5rem;font-weight:900;text-align:right;color:var(--leaf-dark);min-height:1.5em;font-variant-numeric:tabular-nums}
+.challenges{margin-top:20px;display:flex;flex-wrap:wrap;gap:22px;align-items:center;justify-content:space-between}
+.challenges .chips{display:flex;flex-wrap:wrap;gap:8px}
+.challenges .tg{cursor:pointer}
+.seeds{font-size:1.15rem;font-weight:800}
+.seeds span{display:inline-block;transition:transform .3s}
+.seeds .bump{animation:pop .4s}
+.mailbox{position:relative;display:inline-block;font-size:34px}
+.mailbox b{position:absolute;top:-4px;right:-10px;background:var(--berry);color:#fff;font-size:.75rem;border-radius:99px;padding:.1em .45em;animation:pop 1.2s infinite}
+
+
+/* ---------- il paese ---------- */
+.town-sec{background:linear-gradient(180deg,#efe3cc,var(--cream))}
+.town{position:relative;height:120px;border-radius:14px;background:linear-gradient(180deg,#bfe6ff,#e9f6ff 70%,#9bd28b 70%);overflow:hidden;margin:10px 0 12px;display:flex;align-items:flex-end;justify-content:center;gap:2px;padding-bottom:22px;font-size:30px}
+.town span{animation:popin .45s cubic-bezier(.2,1.4,.4,1) both}
+.town .lvl{position:absolute;top:8px;left:10px;font-size:.8rem;font-weight:800;background:rgba(255,255,255,.8);border-radius:99px;padding:.2em .7em}
+.work{margin-top:10px}
+.work .lbl{display:flex;justify-content:space-between;font-weight:700;font-size:.88rem}
+.work .pb{height:14px;border-radius:9px;background:#eadcc0;overflow:hidden;margin:6px 0 10px}
+.work .pb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--leaf),var(--gold));transition:width .5s}
+.mill{text-align:center;user-select:none}
+.mill .blades{font-size:84px;display:inline-block;line-height:1}
+.mill .meter{height:14px;border-radius:9px;background:#eadcc0;overflow:hidden;margin:12px 0}
+.mill .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sky),var(--water))}
+.mill .btn{touch-action:none}
+.deco-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:10px 0;background:#9bd28b;padding:6px;border-radius:12px}
+.deco-grid button{aspect-ratio:1;border:0;border-radius:6px;background:rgba(255,255,255,.35);font-size:20px;cursor:pointer;transition:transform .2s,background .2s;padding:0}
+.deco-grid button:hover{background:rgba(255,255,255,.6);transform:scale(1.08)}
+.deco-grid button.place{background:#e8c99a;cursor:default;transform:none;opacity:1;color:#000}
+.deco-pal{display:flex;gap:4px;flex-wrap:wrap}
+.deco-pal .tg{font-size:1.05rem;padding:.2em .45em}
+.attr{font-weight:800;margin-top:8px}
+.bday{margin-top:20px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;overflow:hidden;position:relative}
+.confetti{position:absolute;top:-10px;font-size:18px;animation:fall 1.8s linear forwards;pointer-events:none}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<nav class="top" id="nav">
+  <div class="wrap">
+    <a class="logo" href="#"><span class="ball"></span>Pokéfattoria</a>
+    <ul>
+      <li><a href="#come">Come funziona</a></li>
+      <li><a href="#console">Sul 3DS</a></li>
+      <li><a href="#luoghi">Luoghi</a></li>
+      <li><a href="#oggetti">Oggetti</a></li>
+      <li><a href="#resa">Resa</a></li>
+      <li><a href="#agenzia">Agenzia</a></li>
+      <li><a href="#mercato">Mercato</a></li>
+      <li><a href="#dipiu">Di più</a></li>
+      <li><a href="#storia">Storia</a></li>
+      <li><a href="#paese">Paese</a></li>
+      <li><a href="#roadmap">Roadmap</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero" id="top">
+  <div class="sky"></div>
+  <div class="sun"></div>
+  <div class="cloud" style="top:14%;width:150px;height:44px;animation-duration:70s"></div>
+  <div class="cloud" style="top:26%;width:110px;height:34px;animation-duration:52s;animation-delay:-20s"></div>
+  <div class="cloud" style="top:8%;width:190px;height:52px;animation-duration:90s;animation-delay:-45s"></div>
+  <div class="hills"><div class="h1"></div><div class="h2"></div></div>
+  <div class="field"></div>
+  <div class="rows" id="rows"></div>
+  <div class="bee" style="bottom:30vh;left:16vw">🐝</div>
+  <div class="bee" style="bottom:24vh;left:58vw;animation-delay:-4s;animation-duration:12s">🐝</div>
+  <div class="critter" style="animation-delay:0s"><span>🦫</span></div>
+  <div class="critter" style="animation-delay:-8s;animation-duration:28s;bottom:4vh"><span>🪨</span></div>
+  <div class="critter" style="animation-delay:-15s;animation-duration:34s;bottom:11vh"><span>🐄</span></div>
+  <div class="floaters" id="heroFloaters"></div>
+
+  <div class="coin-ticker">
+    <div style="font-size:34px">🪙</div>
+    <div><small>La tua fattoria ha guadagnato</small><b id="ticker">0 ₽</b><small>mentre leggi questa pagina</small></div>
+  </div>
+
+  <div class="wrap hero-content">
+    <span class="eyebrow" style="background:#fff">🎮 Nintendo 3DS · compagna della Pokébanca</span>
+    <h1>Poké<span class="accent">fattoria</span></h1>
+    <p class="tag">Metti i tuoi Pokémon al lavoro. Coltiva, alleva, trasforma e vendi: la fattoria produce anche a console spenta, e tu incassi <b>Monete di gioco</b>.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#come">🌱 Scopri come funziona</a>
+      <a class="btn btn-ghost" href="#console">🎮 Guarda l'interfaccia</a>
+    </div>
+  </div>
+  <div class="scroll-hint">scorri ↓</div>
+</header>
+
+<!-- ================= LOOP ================= -->
+<section id="come">
+  <div class="wrap center">
+    <span class="eyebrow reveal">🔁 Il giro di gioco</span>
+    <h2 class="reveal d1">Pochi minuti al giorno.<br>Una fattoria che non dorme mai.</h2>
+    <p class="lead reveal d2">Assegna i Pokémon, torna quando vuoi e raccogli. Tutto procede in tempo reale, anche quando il 3DS è chiuso.</p>
+    <div class="loop">
+      <div class="step reveal d1"><span class="num">1</span><div class="ico">🐾</div><h3>Assegna</h3><p>Porta i Pokémon dalla Pokébanca o usa i tuoi lavoratori, e mettili nei campi.</p></div>
+      <div class="step reveal d2"><span class="num">2</span><div class="ico">🌾</div><h3>Produci</h3><p>Bacche, latte, miele, legna, minerali e perle si accumulano nei depositi, ora dopo ora.</p></div>
+      <div class="step reveal d3"><span class="num">3</span><div class="ico">🔨</div><h3>Trasforma</h3><p>Nei laboratori altri Pokémon creano succhi, lingotti, stoffe, pozioni e Poké Ball.</p></div>
+      <div class="step reveal d4"><span class="num">4</span><div class="ico">💰</div><h3>Guadagna</h3><p>Vendi al mercato, soddisfa i clienti, potenzia la fattoria e cambia i ₽ in Monete di gioco.</p></div>
+    </div>
+    <div class="pill-row reveal">
+      <span class="pill">🧑‍🌾 3 lavoratori per iniziare: Bidoof, Roggenrola, Combee</span>
+      <span class="pill">📜 Guida a missioni del vecchio fattore</span>
+      <span class="pill">⏰ Fino a 7 giorni di assenza recuperati</span>
+      <span class="pill">🇮🇹 Italiano · 🇬🇧 English</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 3DS ================= -->
+<section id="console" class="ds-section">
+  <div class="wrap ds-layout">
+    <div class="reveal">
+      <div class="ds">
+        <div class="lid">
+          <div class="screen top-screen"><div class="inner" id="topInner">
+            <div class="map" id="map"></div>
+            <div class="panel" data-p="magazzino"><h4>🍯 Miele <span>×42</span></h4><div class="row"><span>Prezzo oggi</span><b>22 ₽ ▲</b></div><div class="row"><span>Serve per</span><b>PokéBlocco, Torta</b></div><div class="row"><span>Prodotto in</span><b>Bosco Lv3</b></div><div class="bar"><i style="width:70%"></i></div></div>
+            <div class="panel" data-p="mercato"><h4>📈 Perle · ultimi 7 giorni <span>oggi ×1,6</span></h4><svg viewBox="0 0 200 70" style="width:100%;height:auto"><polyline fill="none" stroke="#3fae5a" stroke-width="3" stroke-linecap="round" points="5,50 35,42 65,55 95,30 125,36 155,22 195,8"/></svg><div class="row"><span>Domanda rimasta</span><b>3 / 5</b></div></div>
+            <div class="panel" data-p="ordini"><h4>👒 Signora Rosa <span>⏳ 31 h</span></h4><div class="row"><span>4 × Frullato Mumu</span><b>✔ 4/4</b></div><div class="row"><span>2 × Torta di miele</span><b>1/2</b></div><div class="row"><span>Ricompensa</span><b>640 ₽ + ★1</b></div></div>
+            <div class="panel" data-p="agenzia"><h4>⭐ Machamp · Lv 28 <span>Lotta</span></h4><div class="row"><span>Natura</span><b>Decisa (+Att)</b></div><div class="row"><span>Talento</span><b>×1,8 in Miniera</b></div><div class="row"><span>Mosse da lavoro</span><b>Spaccaroccia, Forza</b></div><div class="row"><span>Resa in Miniera</span><b>6,9 /h</b></div></div>
+            <div class="panel" data-p="banca"><h4>🏦 Banca · Box 3 <span>12/30</span></h4><div class="row"><span>Torna con</span><b>+4.210 EXP · Lv 31→33</b></div><div class="row"><span>Amicizia</span><b>+38</b></div><div class="row"><span>Mestiere Bosco</span><b>Lv 6</b></div></div>
+            <div class="panel" data-p="diario"><h4>📖 Diario <span>23/60</span></h4><div class="row"><span>Produci 1.000 Bacche</span><b>812</b></div><div class="bar"><i style="width:81%"></i></div><div class="row"><span>Leggendari</span><b>2 / 30</b></div></div>
+            <div class="panel" data-p="fattoria"><h4>⛏️ Miniera · Lv 3 <span>Posti 3/3</span></h4><div class="row"><span>Roggenrola</span><b>2,1 /h</b></div><div class="bar"><i style="width:64%"></i></div><div class="row"><span>Machamp ★ capo</span><b>6,9 /h</b></div><div class="bar"><i style="width:88%"></i></div><div class="row"><span>Deposito</span><b>61/96 · pieno tra 4 h</b></div></div>
+            <div class="toast" id="toast">✨ Nuovo cliente speciale in arrivo!</div>
+          </div></div>
+        </div>
+        <div class="base">
+          <div class="dpad"></div>
+          <div class="screen bottom-screen"><div class="inner">
+            <div class="status"><span>₽ <span id="dsMoney">12.480</span></span><span>☀️ Estate</span><span id="dsClock">14:05</span></div>
+            <div class="menu-grid" id="menuGrid">
+              <button data-p="fattoria"><span>🏡</span>Fattoria</button>
+              <button data-p="magazzino"><span>📦</span>Magazzino</button>
+              <button data-p="mercato"><span>📈</span>Mercato</button>
+              <button data-p="ordini"><span>📜</span>Ordini<i class="badge">2</i></button>
+              <button data-p="agenzia"><span>🤝</span>Agenzia</button>
+              <button data-p="banca"><span>🏦</span>Banca</button>
+              <button class="wide" data-p="diario"><span>📖</span>Diario</button>
+            </div>
+          </div></div>
+          <div class="abxy"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <p class="center" style="margin-top:18px;color:var(--ink-soft);font-size:.9rem">👆 Tocca i pulsanti dello schermo inferiore: è un'anteprima interattiva.</p>
+    </div>
+    <div>
+      <span class="eyebrow reveal">🎮 Due schermi, zero confusione</span>
+      <h2 class="reveal d1">Sopra la tua fattoria.<br>Sotto, tutto a portata di pennino.</h2>
+      <p class="lead reveal d2">Nella home vedi la mappa viva della fattoria, in stile GBA. Quando apri una sezione, lo schermo superiore ti mostra quello che ti serve, nel momento in cui ti serve.</p>
+      <ul class="ds-features">
+        <li class="reveal d1"><span class="k">🗺️</span><div><b>Mappa con cursore</b><br>Croce per muoverti fra i luoghi, A per entrare. Fumetti "!" dove c'è qualcosa da fare.</div></li>
+        <li class="reveal d2"><span class="k">🧩</span><div><b>Menu a griglia</b><br>Sette pulsanti grandi, B per tornare alla home. Numerini sui pulsanti per le novità.</div></li>
+        <li class="reveal d3"><span class="k">✋</span><div><b>Trascina e lavora</b><br>Prendi un Pokémon col pennino e posalo in un posto: vedi subito quanto renderà. Oppure scegli dalla lista ordinata per resa.</div></li>
+        <li class="reveal d4"><span class="k">🪵</span><div><b>Legno, carta e un pizzico di 3D</b><br>Pannelli di legno e cartellini in pixel art, e una mappa che esce leggermente dallo schermo.</div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LUOGHI ================= -->
+<section id="luoghi">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🏡 Costruisci la tua fattoria</span>
+      <h2 class="reveal d1">Campi che producono. Laboratori che trasformano.</h2>
+      <p class="lead reveal d2">Parti dall'Orto e compra un luogo dopo l'altro. Ognuno premia tipi diversi: scegli il Pokémon giusto per il lavoro giusto.</p>
+      <div class="tabs reveal" id="placeTabs"><button class="on" data-t="campi">🌾 13 campi</button><button data-t="lab">🔨 10 laboratori</button><button data-t="altri">🏛️ 11 servizi</button></div>
+    </div>
+    <div class="grid g3" id="places"></div>
+
+    <div class="center" style="margin-top:80px">
+      <h3 class="reveal" style="font-size:1.7rem">Ogni luogo cresce fino al livello 5</h3>
+      <p class="reveal d1" style="color:var(--ink-soft)">Più posti, depositi più grandi, più velocità, nuove risorse e risorse rare.</p>
+    </div>
+    <div class="upgrade" id="upgrade"></div>
+  </div>
+</section>
+
+<!-- ================= CATENE ================= -->
+<section id="catene" style="background:#f3e6cf">
+  <div class="wrap">
+    <span class="eyebrow reveal">⚙️ Catene di produzione</span>
+    <h2 class="reveal d1">Dalla bacca alla Chic Ball.</h2>
+    <p class="lead reveal d2">41 ricette in 10 laboratori. Tocca un prodotto e guarda da cosa nasce: più lunga la catena, più vale il risultato.</p>
+    <div class="chain-wrap">
+      <div class="reveal"><div class="products" id="products"></div>
+        <p class="note">🍽️ Non si produce solo per vendere: il <b>cibo</b> ridà energia ai Pokémon, e <b>Attrezzi, Lingotti e Stoffa</b> servono per i potenziamenti più alti.</p>
+      </div>
+      <div class="card tree reveal d2" id="tree"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= OGGETTI ================= -->
+<section id="oggetti">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🎒 Oggetti</span>
+      <h2 class="reveal d1">Ogni prodotto ha un lavoro da fare.</h2>
+      <p class="lead reveal d2">Non si produce solo per vendere. Il cibo rimette in forza i Pokémon, gli strumenti li rendono più bravi, i consumabili potenziano un luogo intero. E alcuni oggetti cambiano i Pokémon per sempre.</p>
+      <div class="tabs reveal" id="itemTabs"><button class="on" data-t="cibo">🍲 Cibo</button><button data-t="strumenti">🧰 Strumenti</button><button data-t="consumabili">🧴 Consumabili</button><button data-t="pokemon">🍬 Per i Pokémon</button></div>
+    </div>
+    <div class="items" id="items"></div>
+    <div class="ballshow reveal">
+      <div class="ballspin"><span>🔴</span><span>🔵</span><span>🟡</span><span>⚫</span></div>
+      <div><h3>La Ball la scegli tu.</h3><p style="margin:0;color:var(--ink-soft)">Nell'Officina, con le Ghicocche del Frutteto, si fanno Mega, Ultra, Chic Ball e Ball speciali. Quando spedisci un Pokémon della fattoria nella Pokébanca, scegli in quale Ball arriva: nel gioco lo vedrai proprio in quella.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RESA ================= -->
+<section id="resa">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🧮 Ogni Pokémon è diverso</span>
+      <h2 class="reveal d1">Calcola quanto rende il tuo Pokémon.</h2>
+      <p class="lead reveal d2">Tipo, livello, natura, talento, mosse, strumenti, squadra, energia, meteo e ora del giorno: tutto conta. Prova tu.</p>
+    </div>
+    <div class="calc">
+      <div class="card reveal">
+        <div class="ctl"><label>Risorsa<output id="o-res"></output></label>
+          <div class="toggles" id="resToggles"></div></div>
+        <div class="ctl"><label>Livello del Pokémon <output id="o-lv">50</output></label><input type="range" id="lv" min="1" max="100" value="50"></div>
+        <div class="ctl"><label>Livello del luogo <output id="o-pl">1</output></label><input type="range" id="pl" min="1" max="5" value="1"></div>
+        <div class="ctl"><label>Livello di mestiere <output id="o-ms">1</output></label><input type="range" id="ms" min="1" max="10" value="1"></div>
+        <div class="ctl"><label>Energia <output id="o-en">100</output></label><input type="range" id="en" min="0" max="100" value="100"></div>
+        <div class="ctl"><label>Mosse da lavoro <output id="o-mv">0</output></label><input type="range" id="mv" min="0" max="2" value="0"></div>
+        <div class="ctl"><label>Bonus</label>
+          <div class="toggles">
+            <button class="tg" data-f="tipo">🎯 Tipo favorito ×1,5</button>
+            <button class="tg" data-f="natura">🧠 Natura giusta ×1,1</button>
+            <button class="tg" data-f="talento">⭐ Talento di specie ×2</button>
+            <button class="tg" data-f="strumento">🧰 Strumento +25%</button>
+            <button class="tg" data-f="squadra">🤝 Squadra +30%</button>
+            <button class="tg" data-f="meteo">☀️ Meteo +20%</button>
+            <button class="tg" data-f="notte">🌙 È notte</button>
+          </div></div>
+      </div>
+      <div class="card result reveal d2">
+        <div class="unit">unità all'ora</div>
+        <div class="big" id="rate">0,00</div>
+        <div class="unit" id="perday"></div>
+        <div class="berries" id="berries"></div>
+        <div class="fillinfo" id="fill"></div>
+        <div class="factors" id="factors"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= POKEMON ================= -->
+<section id="pokemon" style="background:#f3e6cf">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🐾 Lavorando si cresce</span>
+      <h2 class="reveal d1">I tuoi Pokémon tornano più forti di come sono partiti.</h2>
+      <p class="lead reveal d2">L'esperienza è vera: quando un Pokémon rientra nella Pokébanca, sale di livello e impara le mosse nuove. Pronto per tornare in gioco.</p>
+    </div>
+    <div class="grid g3" style="margin-top:44px">
+      <div class="card feat reveal d1"><div class="ico">📈</div><h3>EXP vera + mestiere</h3><p>Ogni ora di lavoro dà EXP scritta nel Pokémon. In più c'è un livello di mestiere da 1 a 10 per ogni luogo, che si ricorda per sempre.</p></div>
+      <div class="card feat reveal d2"><div class="ico">⚡</div><h3>Energia</h3><p>Lavorare stanca. Si recupera riposando o con il cibo della Cucina: un PokéBlocco ridà 50 punti, una Torta tutto.</p><div class="meter"><i></i></div><small style="color:var(--ink-soft)">Lavora… si stanca… mangia una Torta!</small></div>
+      <div class="card feat reveal d3"><div class="ico">💛</div><h3>Amicizia</h3><p>Lavoro e cibo fanno salire l'amicizia, che resta nel Pokémon. Utile per le evoluzioni che ne hanno bisogno.</p></div>
+      <div class="card feat reveal d1"><div class="ico"><span class="egg">🥚</span></div><h3>Pensione e uova</h3><p>Due Pokémon compatibili fanno uova, come in Unbound. Con la Pietrastante passa la natura, con il Filo Rosso 5 IV.</p></div>
+      <div class="card feat reveal d2"><div class="ico">🤝</div><h3>Lavoro di squadra</h3><p>Tipi diversi nello stesso luogo, coppie affiatate e un capo squadra esperto: fino a +30% per ciascuno.</p></div>
+      <div class="card feat reveal d3"><div class="ico">🥋</div><h3>Mosse e strumenti</h3><p>Taglio nel Bosco, Spaccaroccia in Miniera, Surf al Lago. E gli Attrezzi fatti in Fucina danno +25%.</p></div>
+      <div class="card feat reveal d1"><div class="ico">🦴</div><h3>Fossili</h3><p>Scava Fossili nelle Dune e rianimali nel Laboratorio fossili: un Pokémon antico che lavora per te.</p></div>
+      <div class="card feat reveal d2"><div class="ico">🌙</div><h3>Evoluzioni in fattoria</h3><p>Caramelle Rare e pietre evolutive prodotte nel Laboratorio di ricerca fanno crescere ed evolvere i Pokémon della fattoria.</p></div>
+      <div class="card feat reveal d3"><div class="ico">🏋️</div><h3>Palestra, Scuola, Terme</h3><p>Allena con EXP ×3, fai insegnare il mestiere da un maestro, e rimetti in forza tutti alle Terme.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= AGENZIA ================= -->
+<section id="agenzia" class="agency">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🤝 Agenzia di lavoro</span>
+      <h2 class="reveal d1">Ogni giorno, nuovi candidati.<br>Anche quelli che non ti aspetti.</h2>
+      <p class="lead reveal d2">Ogni giorno 4 Pokémon cercano lavoro. Tutte le specie possono bussare alla porta, ma i più rari si fanno vedere solo a chi ha una fattoria rispettata.</p>
+    </div>
+    <div class="tiers" id="tiers"></div>
+    <div class="roll-area">
+      <div class="rep-ctl reveal">
+        <label>⭐ Reputazione della fattoria <output id="o-rep">3</output></label>
+        <input type="range" id="rep" min="0" max="10" value="3" style="margin:12px 0 18px">
+        <p style="color:#d9cdf0;font-size:.95rem">Sale completando ordini e potenziando i luoghi. Dalla reputazione 7 arrivano i <b style="color:#ffe48a">clienti speciali</b>, gli unici che offrono leggendari.</p>
+        <button class="btn btn-gold" id="rollBtn">🎲 Guarda le offerte di oggi</button>
+        <p style="color:#bfaee0;font-size:.82rem;margin-top:12px">Ogni offerta ha l'1% di possibilità di essere ✨ cromatica.</p>
+      </div>
+      <div class="offers" id="offers"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MERCATO ================= -->
+<section id="mercato">
+  <div class="wrap">
+    <span class="eyebrow reveal">📈 Mercato e clienti</span>
+    <h2 class="reveal d1">Vendi al momento giusto.<br>A chi paga di più.</h2>
+    <p class="lead reveal d2">I prezzi cambiano ogni giorno, e una risorsa è sempre in offerta. Ma i clienti pagano il doppio o il triplo: tienili d'occhio.</p>
+    <div class="market">
+      <div class="card chart reveal">
+        <div class="res-select" id="mkSel"></div>
+        <div id="chart"></div>
+        <div class="kpis">
+          <div class="kpi"><small>Prezzo di oggi</small><b id="k-today">–</b></div>
+          <div class="kpi"><small>Rispetto al base</small><b id="k-delta">–</b></div>
+          <div class="kpi"><small>Domanda rimasta</small><b id="k-dem">–</b></div>
+        </div>
+      </div>
+      <div class="reveal d2">
+        <div class="order"><div class="who">👒</div><div class="what"><b>Signora Rosa</b>4 Frullati Mumu · 2 Torte di miele</div><div class="pay">640 ₽<small data-cd="111600">⏳</small></div></div>
+        <div class="order"><div class="who">🧔</div><div class="what"><b>Fabbro Gino</b>6 Lingotti · 2 Attrezzi</div><div class="pay">910 ₽<small data-cd="52200">⏳</small></div></div>
+        <div class="order special"><div class="who">🔮</div><div class="what"><b>Viaggiatrice misteriosa</b>10 Chic Ball · 4 Pietralunari · 6 Superpozioni</div><div class="pay">🌟 Leggendario<small data-cd="410400">⏳</small></div></div>
+        <p class="note">Ogni giorno il mercato compra a prezzo pieno solo fino a una certa quantità. Conviene variare la produzione. Si può anche comprare, a un prezzo pensato per completare un ordine, non per speculare.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= EVENTI ================= -->
+<section id="eventi" style="background:#f3e6cf">
+  <div class="wrap">
+    <span class="eyebrow reveal">🌦️ Un mondo che cambia</span>
+    <h2 class="reveal d1">Stagioni, meteo e notte cambiano le regole.</h2>
+    <p class="lead reveal d2">La fattoria segue il calendario del tuo 3DS: d'estate abbondano le bacche, d'inverno la lana. La pioggia premia i tipi Acqua, il temporale gli Elettro. E ogni domenica c'è la fiera.</p>
+    <div class="events">
+      <div class="scene reveal" id="scene">
+        <div class="label" id="sceneLabel"></div>
+        <div class="sunball" id="sunball"></div>
+        <div class="precip" id="precip"></div>
+        <div class="flash" id="flash"></div>
+        <div class="crops" id="sceneCrops"></div>
+        <div class="ground" id="ground"></div>
+      </div>
+      <div class="card reveal d2">
+        <b>Stagione</b>
+        <div class="sel-row" id="seasonSel"></div>
+        <b>Meteo</b>
+        <div class="sel-row" id="weatherSel"></div>
+        <ul class="effects" id="effects"></ul>
+      </div>
+    </div>
+    <div class="grid g3 surprises">
+      <div class="card surprise reveal d1"><div class="ico">🐀</div><div><h3>Selvatici</h3><p>Un selvatico ruba dal deposito? Metti un Pokémon di guardia. Se lo sconfigge, il selvatico può restare a lavorare per te.</p></div></div>
+      <div class="card surprise reveal d2"><div class="ico">🔧</div><div><h3>Guasti</h3><p>Un laboratorio si ferma? Bastano un paio di Attrezzi. Al livello 5 non si guasta più.</p></div></div>
+      <div class="card surprise reveal d3"><div class="ico">🎁</div><div><h3>Sorprese</h3><p>Una risorsa rara, un visitatore generoso, e qualche volta un uovo misterioso. Te lo racconta il riepilogo "Mentre eri via…".</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DI PIÙ ================= -->
+<section id="dipiu">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">✨ E non è finita</span>
+      <h2 class="reveal d1">Ogni giorno qualcosa di nuovo da fare.</h2>
+      <p class="lead reveal d2">Prodotti di qualità, Pokémon con i loro gusti, viaggi lontani, feste, gare e contratti. La fattoria cresce con te, anche dopo averla completata.</p>
+    </div>
+    <div class="more-grid">
+      <div class="mf reveal d1"><span class="tag">profondità</span><div class="ic">⭐</div><h3>Qualità a stelle</h3><p>Più il Pokémon è esperto, più spesso escono prodotti da 2 e 3 stelle, che valgono di più.</p>
+        <div class="stars" id="qStars"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="quality"><span>🧀 Formaggio</span><b id="qPrice">24 ₽</b></div></div>
+      <div class="mf reveal d2"><span class="tag">profondità</span><div class="ic">😋</div><h3>Gusti dei Pokémon</h3><p>La natura decide il cibo preferito: +50% di energia se gli piace, metà se no.</p>
+        <div class="flav"><span>🌶️<br>Piccante</span><span class="like">🍋<br>Aspro</span><span>🍬<br>Dolce</span><span class="dis">🧂<br>Secco</span><span>☕<br>Amaro</span></div></div>
+      <div class="mf reveal d3"><span class="tag">comodità</span><div class="ic">🌗</div><h3>Piani di turno</h3><p>Salva le assegnazioni e programma il cambio: alle 20 i notturni vanno in Grotta da soli.</p>
+        <div class="shift"><div class="clock"></div><span>☀️ Giorno 6–20<br>🌙 Notte 20–6</span></div></div>
+      <div class="mf reveal d4"><span class="tag">avventura</span><div class="ic">🧭</div><h3>Esplorazioni</h3><p>Manda una squadra nelle Rovine o sulle Vette innevate: torna con rarità, uova e a volte un nuovo amico.</p></div>
+      <div class="mf reveal d1"><span class="tag">progressione</span><div class="ic">🌳</div><h3>Albero delle migliorie</h3><p>Tre rami, Campi, Laboratori e Commercio, con abilità permanenti per la tua fattoria.</p></div>
+      <div class="mf reveal d2"><span class="tag">progressione</span><div class="ic">🌱</div><h3>Rifondazione</h3><p>Fattoria completata? Ricomincia con un Seme d'oro: +10% di produzione per sempre. Collezioni e migliorie restano.</p></div>
+      <div class="mf reveal d3"><span class="tag">obiettivi</span><div class="ic">🏅</div><h3>Concorsi settimanali</h3><p>Il miglior Formaggio, la Sciarpa più bella: sfida i rivali per oro, argento e bronzo.</p></div>
+      <div class="mf reveal d4"><span class="tag">obiettivi</span><div class="ic">📜</div><h3>Contratti</h3><p>Quattro settimane di consegne per un cliente fisso, con un grande premio finale.</p></div>
+      <div class="mf reveal d1"><span class="tag">obiettivi</span><div class="ic">📋</div><h3>Incarichi del giorno</h3><p>Tre piccoli compiti ogni giorno. Quelli persi non tornano: passa a trovarli!</p></div>
+      <div class="mf reveal d2"><span class="tag">obiettivi</span><div class="ic">🏆</div><h3>Pokémon del mese</h3><p>Il miglior lavoratore del mese riceve una targa e un livello di mestiere.</p></div>
+      <div class="mf reveal d3"><span class="tag">comodità</span><div class="ic">📊</div><h3>Statistiche</h3><p>Produzione, guadagni e Monete degli ultimi 30 giorni, in grafici chiari.</p></div>
+      <div class="mf reveal d4"><span class="tag">eventi</span><div class="ic">🎉</div><h3>Feste stagionali</h3><p>Quattro feste all'anno a date reali, con ordini speciali e decorazioni ricordo.</p></div>
+    </div>
+
+    <div class="fests" id="fests"></div>
+
+    <div class="games">
+      <div class="treebox reveal" id="treebox" title="Clicca per scuotere">
+        <span class="hint">📳 Clicca (sul 3DS: scuoti!)</span><span class="count" id="fruitCount">🌰 0</span>
+        <div class="shaker" id="tree3ds">🌳</div>
+      </div>
+      <div class="reveal d2">
+        <span class="eyebrow">🎮 Minigiochi del 3DS</span>
+        <h3 style="font-size:1.6rem">Il tuo 3DS diventa un attrezzo da fattoria.</h3>
+        <div class="mini"><div class="ic">🍎</div><div><b>Scuoti l'albero</b><br><span style="color:var(--ink-soft)">Inclina e scuoti il 3DS: l'accelerometro fa cadere le Ghicocche del Frutteto.</span></div></div>
+        <div class="mini"><div class="ic">🥛</div><div><b>Mungitura e tosatura</b><br><span style="color:var(--ink-soft)">Col pennino, a ritmo, al Pascolo: latte e lana in più.</span></div></div>
+        <div class="mini"><div class="ic">🎣</div><div><b>Pesca</b><br><span style="color:var(--ink-soft)">Lancia e tira al momento giusto per una rarità del Lago.</span></div></div>
+        <p class="note">Sempre facoltativi, una volta al giorno per luogo: chi non li fa non perde nulla.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ANCORA DI PIÙ ================= -->
+<section id="ancora" class="more2">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🎁 Ancora di più</span>
+      <h2 class="reveal d1">Una fattoria piena di storie.</h2>
+      <p class="lead reveal d2">Ogni Pokémon ha il suo carattere, ogni cliente la sua storia, ogni mattina un giornale nuovo. E i leggendari, al lavoro, cambiano le regole.</p>
+      <div class="tabs reveal tabs4" id="fTabs"><button class="on" data-t="pk">🐾 Pokémon</button><button data-t="mondo">🌍 Mondo</button><button data-t="scoperta">🔍 Scoperta</button><button data-t="comodo">⚙️ Comodità</button></div>
+    </div>
+    <div class="fcards" id="fcards"></div>
+
+    <div class="widgets">
+      <div class="card traitgen reveal d1">
+        <h3>🧬 Che tratti ha?</h3>
+        <span class="who" id="tgWho">🦫</span>
+        <span class="pid" id="tgPid">PID 0x00000000</span>
+        <div id="tgTraits"></div>
+        <button class="btn btn-primary" id="tgBtn" style="margin-top:12px">🎲 Un altro Pokémon</button>
+        <p style="font-size:.8rem;color:var(--ink-soft);margin:10px 0 0">I tratti si calcolano dal PID: lo stesso Pokémon ha sempre gli stessi.</p>
+      </div>
+      <div class="paper reveal d2">
+        <div class="mast">La Gazzetta della Fattoria</div>
+        <div class="date" id="gzDate"></div>
+        <div class="head" id="gzHead"></div>
+        <div class="body" id="gzBody"></div>
+      </div>
+      <div class="auras reveal d3">
+        <div class="ring"></div>
+        <span class="eyebrow" style="background:#5a4386;color:#ffe48a">🌟 Aure dei leggendari</span><br>
+        <span class="leg" id="auLeg">🌋</span>
+        <b id="auName"></b>
+        <p id="auDesc"></p>
+        <div class="dots" id="auDots"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LA TUA STORIA ================= -->
+<section id="storia" class="story-sec">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">📜 La tua storia</span>
+      <h2 class="reveal d1">Non solo numeri: una fattoria da far rinascere.</h2>
+      <p class="lead reveal d2">Una trama a capitoli, Pokémon che si annoiano e si affezionano, un venditore che passa quando vuole lui. E quando hai poco tempo, un tasto chiude la giornata per te.</p>
+      <div class="tabs reveal tabs4" id="sTabs"><button class="on" data-t="pk">🐾 Pokémon</button><button data-t="mondo">🌍 Mondo</button><button data-t="prog">📖 Progressione</button><button data-t="comodo">⚙️ Comodità</button></div>
+    </div>
+    <div class="fcards" id="scards"></div>
+
+    <div class="widgets">
+      <div class="card reveal d1">
+        <h3>📜 Storia della fattoria</h3>
+        <ol class="chap" id="chap"></ol>
+        <p class="chap-txt" id="chapTxt"></p>
+        <button class="btn btn-primary" id="chapBtn" style="margin-top:8px">📖 Prossimo capitolo</button>
+      </div>
+      <div class="card mood reveal d2">
+        <h3>😄 Umore e varietà</h3>
+        <span class="face" id="mdFace">😄</span>
+        <div class="days" id="mdDays"></div>
+        <div class="res" id="mdRes">100%</div>
+        <p style="font-size:.85rem;color:var(--ink-soft);margin:4px 0 12px" id="mdTxt">Giorno 1 nell'Orto</p>
+        <button class="btn btn-ghost" id="mdNext">➕ Un altro giorno</button>
+        <button class="btn btn-primary" id="mdSwap">🔄 Cambia luogo</button>
+      </div>
+      <div class="card eod reveal d3">
+        <h3>🌇 Fine giornata</h3>
+        <ul id="eodList">
+          <li><b>Raccogli i depositi</b><span>34 luoghi</span></li>
+          <li><b>Vendi le eccedenze</b><span>+0 ₽</span></li>
+          <li><b>Riempi le code</b><span>0 ricette</span></li>
+          <li><b>Sfama i Pokémon stanchi</b><span>0 cibi</span></li>
+        </ul>
+        <div class="tot" id="eodTot"></div>
+        <button class="btn btn-primary" id="eodBtn">🌇 Chiudi la giornata</button>
+      </div>
+    </div>
+
+    <div class="card challenges reveal">
+      <div>
+        <h3>🎯 Rifondazione con sfide</h3>
+        <p style="margin:.3em 0 0;color:var(--ink-soft);font-size:.9rem">Scegli le regole difficili per la prossima partita: più sfide, più Semi d'oro.</p>
+      </div>
+      <div class="chips" id="chChips"></div>
+      <div class="seeds" id="chSeeds"></div>
+      <div class="mailbox" title="Cassetta della posta">📬<b id="mailN">3</b></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= IL PAESE ================= -->
+<section id="paese" class="town-sec">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🏘️ Il paese</span>
+      <h2 class="reveal d1">La fattoria cresce, e il paese con lei.</h2>
+      <p class="lead reveal d2">Costruisci il ponte, il faro e la piazza insieme al paese, decora la fattoria come vuoi, e lascia che i Pokémon facciano amicizia. Il tuo 3DS sa anche quando è il tuo compleanno.</p>
+      <div class="tabs reveal tabs4" id="tTabs"><button class="on" data-t="pk">🐾 Pokémon</button><button data-t="paese">🏘️ Paese</button><button data-t="ds">🎮 3DS e comodità</button></div>
+    </div>
+    <div class="fcards" id="tcards"></div>
+
+    <div class="widgets">
+      <div class="card reveal d1">
+        <h3>🏘️ Il paese che cresce</h3>
+        <div class="town" id="town"><span class="lvl" id="townLvl"></span></div>
+        <div class="work">
+          <div class="lbl"><span id="wkName"></span><span id="wkPct"></span></div>
+          <div class="pb"><i id="wkBar"></i></div>
+          <button class="btn btn-primary" id="wkBtn">🪵 Dona risorse</button>
+        </div>
+      </div>
+      <div class="card mill reveal d2">
+        <h3>🌬️ Soffia sul mulino</h3>
+        <span class="blades" id="blades">🌀</span>
+        <div class="meter"><i id="millBar"></i></div>
+        <p style="font-size:.85rem;color:var(--ink-soft);margin:0 0 12px" id="millTxt">Sul 3DS si soffia nel microfono. Qui tieni premuto!</p>
+        <button class="btn btn-primary" id="millBtn">💨 Tieni premuto</button>
+      </div>
+      <div class="card reveal d3">
+        <h3>🪴 Decorazioni</h3>
+        <div class="deco-pal" id="decoPal"></div>
+        <div class="deco-grid" id="decoGrid"></div>
+        <div class="attr" id="decoAttr"></div>
+      </div>
+    </div>
+
+    <div class="card bday reveal" id="bday">
+      <div>
+        <h3>🎂 Buon compleanno, fattore!</h3>
+        <p style="margin:.3em 0 0;color:var(--ink-soft);font-size:.9rem">Nome e compleanno arrivano dal profilo del tuo 3DS. Quel giorno: festa, regalo nella posta e un cliente speciale garantito.</p>
+      </div>
+      <button class="btn btn-primary" id="bdayBtn">🎉 Festeggia</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CAMBIO ================= -->
+<section id="cambio" class="exchange">
+  <div class="wrap center">
+    <span class="eyebrow reveal">🪙 Sportello di cambio</span>
+    <h2 class="reveal d1">Dai Pokédollari alle Monete di gioco.</h2>
+    <p class="lead reveal d2">La fattoria usa una sua valuta senza limiti. Quando vuoi, la cambi in Monete di gioco del 3DS, quelle che spendi nel negozio della Pokébanca. Una fattoria avanzata ne può dare <b>più di 100 al giorno</b>.</p>
+    <div class="xbox reveal">
+      <div class="xside"><div id="xFromLbl" style="font-weight:800;margin-bottom:8px">Pokédollari ₽</div><input type="number" id="xIn" value="2500" min="0" step="100"></div>
+      <button class="swap" id="swap" title="Inverti">⇄</button>
+      <div class="xside"><div id="xToLbl" style="font-weight:800;margin-bottom:8px">Monete di gioco 🪙</div><div class="out" id="xOut">25</div><div class="coinrain" id="coinrain"></div></div>
+    </div>
+    <p class="note reveal" style="text-align:left;max-width:720px;margin-inline:auto">💡 100 ₽ diventano 1 Moneta, 1 Moneta diventa 50 ₽. Fare il giro completo costa sempre più di quanto rende, quindi le Monete non si possono moltiplicare. Il 3DS ne tiene al massimo 300.</p>
+  </div>
+</section>
+
+<!-- ================= BANCA ================= -->
+<section id="banca">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🏦 Collegata alla Pokébanca</span>
+      <h2 class="reveal d1">I tuoi Pokémon veri, al sicuro.</h2>
+      <p class="lead reveal d2">La fattoria non tocca mai i salvataggi del GBA. I Pokémon arrivano dalla Pokébanca e ci tornano, e anche quelli nati in fattoria possono trasferirsi lì, gratis, con te come allenatore.</p>
+    </div>
+    <div class="flow">
+      <div class="card end reveal d1"><div class="big">🏦</div><h3>Pokébanca</h3><p style="color:var(--ink-soft)">Box senza limiti, collegati al tuo gioco GBA.</p></div>
+      <div class="pipe reveal d2"><div class="runner">🦫</div><div class="runner back">🐝</div><div class="lab">journal → scrittura verificata → conferma</div></div>
+      <div class="card end reveal d3"><div class="big">🏡</div><h3>Pokéfattoria</h3><p style="color:var(--ink-soft)">Lavorano, crescono, tornano con l'EXP.</p></div>
+    </div>
+    <div class="grid g3 safety">
+      <div class="card reveal d1"><div class="ico">🧾</div><div><b>Mai doppi, mai persi</b><br><span style="color:var(--ink-soft)">Ogni spostamento ha un journal: se il 3DS si spegne a metà, al riavvio si completa o si annulla.</span></div></div>
+      <div class="card reveal d2"><div class="ico">💾</div><div><b>Backup automatici</b><br><span style="color:var(--ink-soft)">Banca, partita e Monete vengono copiate prima della prima modifica di ogni sessione.</span></div></div>
+      <div class="card reveal d3"><div class="ico">🕰️</div><div><b>Orologio onesto</b><br><span style="color:var(--ink-soft)">Se l'orologio torna indietro, la fattoria aspetta. Nessun trucco, nessun danno.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= OBIETTIVI ================= -->
+<section id="obiettivi" class="goals" style="background:#f3e6cf">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow reveal">🏆 Sempre un traguardo</span>
+      <h2 class="reveal d1">Qualcosa da inseguire, sempre.</h2>
+    </div>
+    <div class="grid g3" style="margin-top:40px">
+      <div class="card reveal d1"><h3>🌟 Collezione dei leggendari</h3><p style="color:var(--ink-soft)">Mai in vendita: si guadagnano solo con gli ordini dei clienti speciali.</p><div class="legends" id="legends"></div></div>
+      <div class="card reveal d2"><h3>📖 Diario degli obiettivi</h3><div id="checks"></div></div>
+      <div class="card reveal d3"><h3>📚 Registro dei mestieri</h3><p style="color:var(--ink-soft)">Un Pokédex della fattoria: ogni specie che lavora entra nel registro, con il suo mestiere migliore e le ore di lavoro.</p><div class="meter" style="height:14px"><i style="animation:none;width:38%;background:var(--leaf)"></i></div><small style="color:var(--ink-soft)">147 specie registrate</small></div>
+    </div>
+    <div class="tutor reveal">
+      <div class="face">👴</div>
+      <div class="bubble"><span id="tutorText"></span><span class="caret"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROADMAP ================= -->
+<section id="roadmap">
+  <div class="wrap">
+    <span class="eyebrow reveal">🛠️ Roadmap</span>
+    <h2 class="reveal d1">Come nasce la Pokéfattoria.</h2>
+    <p class="lead reveal d2">Dieci fasi. Prima il motore, testato su PC, poi l'interfaccia, poi il bilanciamento.</p>
+    <div class="timeline" id="timeline">
+      <div class="prog" id="prog"></div>
+      <div class="phase" data-n="1"><b>Ramo e base</b><span>Nuovo ramo, nucleo della Pokébanca, ID dell'app, prototipo di notifiche, accelerometro, microfono e profilo del 3DS.</span></div>
+      <div class="phase" data-n="2"><b>Nucleo su PC</b><span>Formato della partita, risorse e ricette, simulazione del tempo ed eventi, test.</span></div>
+      <div class="phase" data-n="3"><b>Pokémon</b><span>Energia, gusti, umore, soprannomi, amicizia, coppie di amici, veterani, salute, mestieri ed eredità, mosse, strumenti, squadre, piani di turno, esplorazioni, Agenzia, pensione, fossili ed evoluzioni.</span></div>
+      <div class="phase" data-n="4"><b>Banca</b><span>Scambi sicuri con la Pokébanca, spedizione dei Pokémon interni.</span></div>
+      <div class="phase" data-n="5"><b>Economia</b><span>Mercato, qualità a stelle, ordini, contratti, venditore ambulante, baratto, posta, paese che cresce e opere, concorsi, reputazione, clienti speciali, sportello di cambio.</span></div>
+      <div class="phase" data-n="6"><b>Luoghi e imprevisti</b><span>34 luoghi con livelli, Serra, ricette segrete, code, selvatici e Bestiario, guasti, sorprese.</span></div>
+      <div class="phase" data-n="7"><b>Obiettivi e progressione</b><span>Storia a capitoli, diario, leggendari, Museo, incarichi, feste, titoli, Almanacco, migliorie, Rifondazione con sfide.</span></div>
+      <div class="phase" data-n="8"><b>Interfaccia e minigiochi</b><span>Mappa in stile GBA, menu a griglia, pannelli, 3D, avvisi, filtri, preferiti, Fine giornata, schede rapide, decorazioni, compleanno dal profilo, due lingue, notifiche, Scuoti l'albero, mungitura, pesca, soffia sul mulino.</span></div>
+      <div class="phase" data-n="9"><b>Bilanciamento</b><span>Settimane simulate su PC e visualizzatore della partita, fino a 100 e più Monete al giorno.</span></div>
+      <div class="phase" data-n="10"><b>Rifinitura</b><span>Grafica, musica chiptune, banner, release .cia.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FINAL ================= -->
+<section class="final">
+  <div class="floaters" id="finalFloaters"></div>
+  <div class="wrap" style="position:relative;z-index:2">
+    <h2 class="reveal">La tua fattoria ti aspetta.</h2>
+    <p class="lead reveal d1">Bidoof ha già la zappa in mano. Roggenrola scalpita davanti alla miniera. Combee ronza impaziente.</p>
+    <a class="btn btn-primary reveal d2" href="#top">🌱 Torna all'inizio</a>
+  </div>
+</section>
+
+<footer>Pokéfattoria · progetto del 18/12/2026 · app homebrew per Nintendo 3DS, compagna della Pokébanca.<br>I numeri di questa pagina sono esempi del progetto e verranno bilanciati in fase 9.</footer>
+
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const fmt = n => n.toLocaleString('it-IT');
+const fmt2 = n => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* nav */
+const nav = $('#nav');
+addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 40), { passive: true });
+
+/* reveal */
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+const watch = () => $$('.reveal:not(.in)').forEach(el => io.observe(el));
+watch();
+
+/* hero */
+const rows = $('#rows');
+const crops = ['🌱', '🌿', '🍓', '🌾', '🌻', '🫐', '🌱', '🌾', '🍓', '🌿', '🌻', '🌾'];
+crops.forEach((c, i) => { const s = document.createElement('span'); s.className = 'crop'; s.textContent = c; s.style.animationDelay = (-i * .37) + 's'; rows.appendChild(s); });
+function floaters(el, items, n) {
+  for (let i = 0; i < n; i++) {
+    const f = document.createElement('span'); f.className = 'floater';
+    f.textContent = items[i % items.length];
+    f.style.left = Math.random() * 100 + '%';
+    f.style.animationDuration = 9 + Math.random() * 10 + 's';
+    f.style.animationDelay = -Math.random() * 18 + 's';
+    el.appendChild(f);
+  }
+}
+floaters($('#heroFloaters'), ['🍓', '🍯', '🪵', '🥛', '🪙', '💎', '🧶', '🍄', '🌰', '🧊', '🌼'], 16);
+floaters($('#finalFloaters'), ['🪙', '🍓', '🍯', '🥚', '⭐', '🧶'], 18);
+let earned = 0;
+setInterval(() => { earned += Math.floor(3 + Math.random() * 9); $('#ticker').textContent = fmt(earned) + ' ₽'; }, 900);
+
+/* 3DS mockup */
+const mapTiles = [
+  ['🌱', 'Orto', '', 1], ['🐄', 'Pascolo', '', 0], ['🌲', 'Bosco', 'wood', 0], ['⛏️', 'Miniera', 'mine', 1], ['🎣', 'Lago', 'lake', 0], ['🌸', 'Prato', '', 0], ['🍎', 'Frutteto', 'wood', 0], ['🌋', 'Cratere', 'lava', 0],
+  ['🏜️', 'Dune', 'sand', 0], ['🌙', 'Grotta', 'cave', 1], ['🧊', 'Ghiacciaio', 'ice', 0], ['⚡', 'Parco eolico', '', 0], ['🍳', 'Cucina', 'lab', 0], ['🧵', 'Telaio', 'lab', 0], ['🔨', 'Fucina', 'lab', 0], ['⚗️', 'Erboristeria', 'lab', 0],
+  ['🔴', 'Officina', 'lab', 0], ['🧀', 'Caseificio', 'lab', 0], ['🎨', 'Tintoria', 'lab', 0], ['🪟', 'Vetreria', 'lab', 0], ['🔬', 'Ricerca', 'lab', 0], ['🦴', 'Fossili', 'lab', 1], ['🏠', 'Casa', '', 0], ['🚪', 'Cancello', '', 0],
+  ['🛏️', 'Dormitorio', 'svc', 0], ['🥚', 'Pensione', 'svc', 0], ['🏚️', 'Silo', 'svc', 0], ['🛒', 'Bancarella', 'svc', 0], ['🗼', 'Torre meteo', 'svc', 0], ['♨️', 'Terme', 'svc', 0], ['🏛️', 'Museo', 'svc', 0], ['🚢', 'Molo', 'lake', 0],
+  ['🌿', 'Serra', '', 0], ['🎟️', 'Biglietteria', 'svc', 1], ['🏋️', 'Palestra', 'svc', 0], ['🏫', 'Scuola', 'svc', 0]
+];
+const map = $('#map');
+mapTiles.forEach(([e, n, cls, bang], i) => {
+  const t = document.createElement('div'); t.className = 'tile ' + cls; t.title = n;
+  t.innerHTML = e + (bang ? '<span class="bang">!</span>' : '');
+  map.appendChild(t);
+});
+const tiles = $$('.tile', map);
+let cur = 0;
+const cursorTimer = setInterval(() => { tiles[cur].classList.remove('sel'); cur = (cur + 1) % tiles.length; tiles[cur].classList.add('sel'); }, 1100);
+tiles[0].classList.add('sel');
+const panels = $$('.panel');
+let panelTimer;
+$$('#menuGrid button').forEach(b => b.addEventListener('click', () => {
+  $$('#menuGrid button').forEach(x => x.classList.toggle('on', x === b));
+  panels.forEach(p => p.classList.toggle('show', p.dataset.p === b.dataset.p));
+  clearTimeout(panelTimer);
+  panelTimer = setTimeout(() => { panels.forEach(p => p.classList.remove('show')); $$('#menuGrid button').forEach(x => x.classList.remove('on')); }, 6500);
+}));
+const toast = $('#toast');
+const toasts = ['✨ Nuovo cliente speciale in arrivo!', '🥚 Un uovo si è schiuso in Pensione!', '🏆 Obiettivo completato: 500 Bacche', '⭐ Un cromatico all\'Agenzia oggi!'];
+let ti = 0;
+setInterval(() => { toast.textContent = toasts[ti++ % toasts.length]; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3000); }, 7000);
+let dsMoney = 12480;
+setInterval(() => { dsMoney += Math.floor(Math.random() * 30); $('#dsMoney').textContent = fmt(dsMoney); const d = new Date(); $('#dsClock').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, 2000);
+
+/* luoghi */
+const PLACES = {
+  campi: [
+    ['🌱', 'Orto', 'iniziale', ['Erba', 'Coleottero', 'Terra'], 'Bacche · Erbe medicinali (Lv3)', 'Dif. Sp.'],
+    ['🐄', 'Pascolo', '500 ₽', ['Normale', 'Erba', 'Lotta'], 'Latte Mumu · Lana (Lv3)', 'Difesa'],
+    ['🌲', 'Bosco', '1.000 ₽', ['Coleottero', 'Volante', 'Erba', 'Lotta'], 'Legna · Miele (Lv3)', 'Attacco'],
+    ['🌸', 'Prato fiorito', '1.500 ₽', ['Folletto', 'Erba', 'Coleottero'], 'Fiori · Nettare (Lv3) · ×1,25 in primavera', 'Att. Sp.'],
+    ['⛏️', 'Miniera', '2.500 ₽', ['Roccia', 'Acciaio', 'Terra', 'Lotta'], 'Minerale di ferro · Frammenti (Lv3)', 'Attacco'],
+    ['🍎', 'Frutteto', '3.500 ₽', ['Erba', 'Volante', 'Coleottero'], 'Ghicocche · Frutta dolce (Lv3) · ×1,25 in autunno', 'Velocità'],
+    ['🎣', 'Lago', '5.000 ₽', ['Acqua', 'Ghiaccio', 'Volante'], 'Alghe · Perle (Lv3)', 'Velocità'],
+    ['🌋', 'Cratere', '8.000 ₽', ['Fuoco', 'Roccia', 'Terra'], 'Carbone · Ossidiana (Lv3) · al chiuso', 'Att. Sp.'],
+    ['🏜️', 'Dune', '10.000 ₽', ['Terra', 'Roccia', 'Acciaio'], 'Sabbia · Fossili (Lv3)', 'Difesa'],
+    ['🌙', 'Grotta', '12.000 ₽', ['Buio', 'Spettro', 'Psico', 'Veleno'], 'Minifunghi · Polvere di stella (Lv3) · ×1,5 di notte, ×0,7 di giorno', 'Dif. Sp.'],
+    ['🧊', 'Ghiacciaio', '15.000 ₽', ['Ghiaccio', 'Acqua'], 'Ghiaccio puro · Cristalli (Lv3) · ×1,25 d\'inverno', 'Dif. Sp.'],
+    ['⚡', 'Parco eolico', '20.000 ₽', ['Elettro', 'Volante', 'Acciaio'], 'Energia · Calamite (Lv3) · +30% col temporale', 'Velocità'],
+    ['🌿', 'Serra', '25.000 ₽', [], 'Copia un campo già comprato: metà velocità, ma niente stagioni né meteo', '']
+  ],
+  lab: [
+    ['🍳', 'Cucina', '800 ₽', ['Fuoco', 'Normale', 'Erba'], 'Succhi, Frullati, PokéBlocchi, Torte, Zuppe, Lavottini', 'Att. Sp.'],
+    ['🧵', 'Telaio', '2.000 ₽', ['Coleottero', 'Psico', 'Folletto'], 'Stoffa, Sciarpa, Filo Rosso, Canna da pesca', 'Velocità'],
+    ['🧀', 'Caseificio', '2.500 ₽', ['Normale', 'Ghiaccio'], 'Formaggio, Gelato', 'Difesa'],
+    ['🔨', 'Fucina', '3.000 ₽', ['Fuoco', 'Acciaio', 'Lotta'], 'Lingotti, Attrezzi, Cesoie, Campanaccio, Pietrastante, Kit di riparazione', 'Attacco'],
+    ['⚗️', 'Erboristeria', '4.000 ₽', ['Erba', 'Veleno', 'Psico'], 'Pozioni, Concime, Esca, Repellente', 'Att. Sp.'],
+    ['🎨', 'Tintoria', '5.000 ₽', ['Folletto', 'Acqua', 'Psico'], 'Tinture, Sciarpe colorate', 'Velocità'],
+    ['🔴', 'Officina Ball', '6.000 ₽', ['Acciaio', 'Elettro', 'Normale'], 'Poké, Mega, Ultra, Chic Ball e Ball speciali da Ghicocca', 'Dif. Sp.'],
+    ['🪟', 'Vetreria', '7.000 ₽', ['Fuoco', 'Roccia'], 'Vetro, Fiale, Lanterne, Batterie', 'Att. Sp.'],
+    ['🔬', 'Laboratorio di ricerca', '25.000 ₽', ['Psico', 'Acciaio'], 'Caramelle Rare e pietre evolutive', 'Att. Sp.'],
+    ['🦴', 'Laboratorio fossili', '30.000 ₽', ['Psico', 'Elettro', 'Roccia'], 'Fossile + 5 Energia + 24 h → un Pokémon fossile tutto tuo', 'Att. Sp.']
+  ],
+  altri: [
+    ['🛏️', 'Dormitorio', 'iniziale', [], 'Da 6 a 30 letti per i Pokémon interni', ''],
+    ['🛒', 'Bancarella', '4.000 ₽', [], 'Vende da sola mentre sei via, entro la domanda del giorno', ''],
+    ['🏚️', 'Silo', '5.000 ₽', [], 'Depositi di tutti i campi +25% per livello', ''],
+    ['🗼', 'Torre meteo', '6.000 ₽', [], 'Il meteo dei prossimi 1–3 giorni, per pianificare i turni', ''],
+    ['🥚', 'Pensione', '8.000 ₽', [], 'Uova con eredità di natura, IV e abilità nascosta', ''],
+    ['♨️', 'Terme', '9.000 ₽', [], 'Riposo ×3, scaldato dal Carbone del Cratere', ''],
+    ['🏛️', 'Museo', '10.000 ₽', [], 'Dona fossili, pietre e rarità: reputazione e vetrine da riempire', ''],
+    ['🏋️', 'Palestra', '12.000 ₽', [], 'EXP ×3 al posto della produzione, a base di cibo', ''],
+    ['🎟️', 'Biglietteria', '14.000 ₽', [], 'Fattoria didattica: i visitatori pagano per vedere rari, cromatici e leggendari', ''],
+    ['🏫', 'Scuola di mestiere', '15.000 ₽', [], 'Un maestro esperto fa crescere un allievo 3 volte più in fretta', ''],
+    ['🚢', 'Molo delle spedizioni', '18.000 ₽', [], 'Spedizioni di 1–3 giorni a ×2,5 il prezzo base', '']
+  ]
+};
+function renderPlaces(k) {
+  const box = $('#places'); box.innerHTML = '';
+  PLACES[k].forEach(([e, n, p, types, res, stat], i) => {
+    const c = document.createElement('div'); c.className = 'card place reveal d' + (i % 3 + 1);
+    c.innerHTML = `<span class="price">${p}</span><span class="big">${e}</span><h3 style="margin-top:10px">${n}</h3>
+      ${types.length ? `<div class="chips">${types.map(t => `<span class="chip t-${t}">${t}</span>`).join('')}</div>` : ''}
+      <div class="res-line">${res}</div>${stat ? `<div class="res-line">📊 Statistica: <b>${stat}</b></div>` : ''}`;
+    box.appendChild(c);
+  });
+  watch();
+}
+renderPlaces('campi');
+$$('#placeTabs button').forEach(b => b.addEventListener('click', () => { $$('#placeTabs button').forEach(x => x.classList.toggle('on', x === b)); renderPlaces(b.dataset.t); }));
+const UP = [[2, 24, '×1', 'Ricette Lv1'], [3, 48, '×1,15', 'Ricette Lv2'], [3, 96, '×1,3', 'Seconda risorsa'], [4, 144, '×1,45', 'Risorse rare'], [5, 240, '×1,6', 'Rare frequenti']];
+UP.forEach(([p, d, v, n], i) => {
+  const el = document.createElement('div'); el.className = 'lv reveal d' + Math.min(i + 1, 4); el.style.setProperty('--h', (20 + i * 20) + '%');
+  el.innerHTML = `<small>Livello</small><b>${'★'.repeat(i + 1)}</b><small>${p} posti · deposito ${d}</small><small>velocità ${v}</small><small style="color:var(--leaf-dark);font-weight:700">${n}</small>`;
+  $('#upgrade').appendChild(el);
+});
+
+/* catene */
+const R = [
+  // [prodotto, ingredienti, dove, icona]
+  ['Succo di bacche', [['Bacche', 3]], 'Cucina', '🧃'], ['Frullato Mumu', [['Latte Mumu', 2], ['Bacche', 2]], 'Cucina', '🥤'],
+  ['PokéBlocco', [['Miele', 2], ['Bacche', 3]], 'Cucina', '🟪'], ['Torta di miele', [['Frullato Mumu', 1], ['Miele', 2]], 'Cucina', '🎂'],
+  ['Zuppa di funghi', [['Minifunghi', 3], ['Erbe', 1]], 'Cucina', '🍲'], ['Lavottino', [['Frutta dolce', 2], ['Carbone', 1]], 'Cucina', '🍪'],
+  ['Formaggio', [['Latte Mumu', 3]], 'Caseificio', '🧀'], ['Gelato', [['Latte Mumu', 2], ['Ghiaccio puro', 1]], 'Caseificio', '🍦'],
+  ['Stoffa', [['Lana', 3]], 'Telaio', '🧵'], ['Sciarpa', [['Stoffa', 2], ['Bacche', 2]], 'Telaio', '🧣'],
+  ['Filo Rosso', [['Stoffa', 3], ['Perle', 1]], 'Telaio', '🪢'], ['Canna da pesca', [['Legna', 2], ['Stoffa', 1]], 'Telaio', '🎣'],
+  ['Tintura', [['Fiori', 3]], 'Tintoria', '🎨'], ['Sciarpa colorata', [['Sciarpa', 1], ['Tintura', 1]], 'Tintoria', '🎀'],
+  ['Lingotto', [['Minerale', 3], ['Legna', 1]], 'Fucina', '🧱'], ['Attrezzi', [['Lingotto', 2], ['Legna', 2]], 'Fucina', '🧰'],
+  ['Cesoie', [['Lingotto', 1], ['Legna', 1]], 'Fucina', '✂️'], ['Campanaccio', [['Lingotto', 1], ['Lana', 1]], 'Fucina', '🔔'],
+  ['Pietrastante', [['Frammenti', 3], ['Lingotto', 2]], 'Fucina', '🗿'], ['Kit di riparazione', [['Attrezzi', 2], ['Fiala', 1]], 'Fucina', '🛠️'],
+  ['Vetro', [['Sabbia', 2], ['Carbone', 1]], 'Vetreria', '🪟'], ['Fiala', [['Vetro', 1]], 'Vetreria', '⚱️'],
+  ['Lanterna', [['Vetro', 1], ['Carbone', 1]], 'Vetreria', '🏮'], ['Batteria', [['Energia', 3], ['Calamite', 1]], 'Vetreria', '🔋'],
+  ['Pozione', [['Erbe', 2], ['Succo di bacche', 1]], 'Erboristeria', '🧪'], ['Superpozione', [['Pozione', 2], ['Miele', 1]], 'Erboristeria', '⚗️'],
+  ['Concime', [['Alghe', 2], ['Erbe', 1]], 'Erboristeria', '🌱'], ['Esca', [['Bacche', 2], ['Minifunghi', 1]], 'Erboristeria', '🪱'],
+  ['Repellente', [['Fiala', 1], ['Erbe', 2]], 'Erboristeria', '🧴'],
+  ['Caramella Rara', [['Polvere di stella', 3], ['Cristalli', 1]], 'Ricerca', '🍬'], ['Pietrafocaia', [['Frammenti', 4], ['Carbone', 3]], 'Ricerca', '🔥'],
+  ['Pietraidrica', [['Frammenti', 4], ['Perle', 2]], 'Ricerca', '💧'], ['Pietrafolgore', [['Frammenti', 4], ['Energia', 4]], 'Ricerca', '⚡'],
+  ['Pietrafoglia', [['Frammenti', 4], ['Fiori', 3]], 'Ricerca', '🍃'], ['Pietralunare', [['Frammenti', 4], ['Polvere di stella', 3]], 'Ricerca', '🌙'],
+  ['Poké Ball', [['Lingotto', 1], ['Legna', 1]], 'Officina', '🔴'], ['Mega Ball', [['Poké Ball', 1], ['Ghicocche', 2]], 'Officina', '🔵'],
+  ['Ultra Ball', [['Mega Ball', 1], ['Ghicocche', 2], ['Lingotto', 1]], 'Officina', '🟡'], ['Chic Ball', [['Poké Ball', 2], ['Perle', 1], ['Stoffa', 1]], 'Officina', '⚫'],
+  ['Sub Ball', [['Poké Ball', 1], ['Ghicocche', 3], ['Alghe', 1]], 'Officina', '🌊']
+];
+const RECIPES = {}, WHERE = {}, ICON = {};
+R.forEach(([n, ing, w, ic]) => { RECIPES[n] = ing; WHERE[n] = w; ICON[n] = ic; });
+const RAW = { 'Bacche': 'Orto', 'Erbe': 'Orto', 'Latte Mumu': 'Pascolo', 'Lana': 'Pascolo', 'Legna': 'Bosco', 'Miele': 'Bosco', 'Minerale': 'Miniera', 'Frammenti': 'Miniera', 'Alghe': 'Lago', 'Perle': 'Lago',
+  'Fiori': 'Prato fiorito', 'Ghicocche': 'Frutteto', 'Frutta dolce': 'Frutteto', 'Carbone': 'Cratere', 'Sabbia': 'Dune', 'Minifunghi': 'Grotta', 'Polvere di stella': 'Grotta', 'Ghiaccio puro': 'Ghiacciaio', 'Cristalli': 'Ghiacciaio', 'Energia': 'Parco eolico', 'Calamite': 'Parco eolico' };
+Object.assign(ICON, { 'Bacche': '🍓', 'Erbe': '🌿', 'Latte Mumu': '🥛', 'Lana': '🧶', 'Legna': '🪵', 'Miele': '🍯', 'Minerale': '🪨', 'Frammenti': '💠', 'Perle': '🦪', 'Alghe': '🌊',
+  'Fiori': '🌼', 'Ghicocche': '🌰', 'Frutta dolce': '🍑', 'Carbone': '⚫', 'Sabbia': '⏳', 'Minifunghi': '🍄', 'Polvere di stella': '✨', 'Ghiaccio puro': '🧊', 'Cristalli': '💎', 'Energia': '⚡', 'Calamite': '🧲' });
+function levels(item) {
+  const out = []; let layer = [[item, 1]];
+  while (layer.length) {
+    out.push(layer);
+    const next = new Map();
+    layer.forEach(([n, q]) => (RECIPES[n] || []).forEach(([m, k]) => next.set(m, (next.get(m) || 0) + q * k)));
+    layer = [...next];
+  }
+  return out;
+}
+function renderTree(item) {
+  const t = $('#tree'); t.innerHTML = '';
+  levels(item).forEach((layer, i) => {
+    if (i) { const a = document.createElement('div'); a.className = 'arrow'; a.textContent = '▼'; a.style.animationDelay = i * .25 + 's'; t.appendChild(a); }
+    const row = document.createElement('div'); row.className = 'lvl';
+    layer.forEach(([n, q], j) => {
+      const d = document.createElement('div'); d.className = 'node' + (i ? '' : ' final');
+      d.style.animationDelay = (i * .25 + j * .07) + 's';
+      d.innerHTML = `${i ? `<span class="q">${q}×</span>` : ''}${ICON[n] || ''} ${n}<small>${WHERE[n] || RAW[n] || ''}</small>`;
+      row.appendChild(d);
+    });
+    t.appendChild(row);
+  });
+  t.style.flexDirection = 'column-reverse';
+}
+const prodBox = $('#products');
+const groups = {};
+R.forEach(([n, , w]) => (groups[w] = groups[w] || []).push(n));
+Object.entries(groups).forEach(([w, list]) => {
+  const h = document.createElement('div'); h.className = 'pgroup'; h.textContent = w; prodBox.appendChild(h);
+  list.forEach(n => {
+    const b = document.createElement('button'); b.textContent = (ICON[n] || '') + ' ' + n;
+    b.onclick = () => { $$('button', prodBox).forEach(x => x.classList.toggle('on', x === b)); renderTree(n); };
+    prodBox.appendChild(b);
+    if (n === 'Chic Ball') setTimeout(() => b.click(), 0);
+  });
+});
+
+
+/* oggetti */
+const ITEMS = {
+  cibo: [['🧃', 'Succo di bacche', 'Energia +20'], ['🧀', 'Formaggio', 'Energia +30'], ['🥤', 'Frullato Mumu', 'Energia +40'], ['🍲', 'Zuppa di funghi', 'Energia +40, notturni +10% per 12 h'], ['🍦', 'Gelato', "Energia +40, d'estate niente fatica per 6 h"], ['🟪', 'PokéBlocco', 'Energia +50 e bonus mestiere'], ['🍪', 'Lavottino', 'Energia +60'], ['🎂', 'Torta di miele', 'Energia piena']],
+  strumenti: [['🧰', 'Attrezzi', '+25% in Miniera e Bosco', '48 h'], ['✂️', 'Cesoie', '+25% in Orto, Frutteto e Prato', '48 h'], ['🔔', 'Campanaccio', '+25% al Pascolo', '72 h'], ['🎣', 'Canna da pesca', '+25% al Lago, rari ×2', '48 h'], ['🏮', 'Lanterna', 'Niente malus di notte, né di giorno in Grotta', '48 h'], ['🧣', 'Sciarpa', "+25% all'aperto d'inverno", '72 h'], ['🎀', 'Sciarpa colorata', '+25% di amicizia', '72 h'], ['⚫', 'Chic Ball', '+10% amicizia, +5% produzione', '72 h'], ['🧪', 'Pozione', 'Fatica dimezzata', '12 h']],
+  consumabili: [['🌱', 'Concime', "Un campo all'aperto ×1,5", '24 h'], ['🪱', 'Esca', 'Lago: risorse rare ×3', '12 h'], ['🧴', 'Repellente', 'Nessun selvatico', '48 h'], ['🛠️', 'Kit di riparazione', 'Ripara e previene i guasti', '72 h'], ['🔋', 'Batteria', 'Un laboratorio ×2', '6 h']],
+  pokemon: [['🍬', 'Caramella Rara', '+1 livello a un Pokémon interno'], ['🔥', 'Pietrafocaia', 'Evoluzione con la pietra'], ['💧', 'Pietraidrica', 'Evoluzione con la pietra'], ['⚡', 'Pietrafolgore', 'Evoluzione con la pietra'], ['🍃', 'Pietrafoglia', 'Evoluzione con la pietra'], ['🌙', 'Pietralunare', 'Evoluzione con la pietra'], ['🗿', 'Pietrastante', "In pensione: l'uovo eredita la natura"], ['🪢', 'Filo Rosso', 'In pensione: 5 IV ereditati'], ['🦴', 'Fossile', 'Rianimato nel Laboratorio fossili']]
+};
+function renderItems(k) {
+  $('#items').innerHTML = ITEMS[k].map(([ic, n, d, t], i) => `<div class="item" style="animation-delay:${i * .05}s"><div class="ic">${ic}</div><div><b>${n}</b><span>${d}</span>${t ? `<br><em>⏱ ${t}</em>` : ''}</div></div>`).join('');
+}
+renderItems('cibo');
+$$('#itemTabs button').forEach(b => b.addEventListener('click', () => { $$('#itemTabs button').forEach(x => x.classList.toggle('on', x === b)); renderItems(b.dataset.t); }));
+
+/* calcolatore */
+const RES = [['🍓', 'Bacche', 2, 'Orto'], ['🥛', 'Latte Mumu', 1.2, 'Pascolo'], ['🍯', 'Miele', .6, 'Bosco'], ['🪨', 'Minerale', 1, 'Miniera'], ['🦪', 'Perle', .2, 'Lago'], ['🍄', 'Minifunghi', 1, 'Grotta'], ['⚡', 'Energia', 1.4, 'Parco eolico']];
+let resI = 0; const flags = {};
+const resT = $('#resToggles');
+RES.forEach(([e, n], i) => { const b = document.createElement('button'); b.className = 'tg' + (i ? '' : ' on'); b.textContent = e + ' ' + n; b.onclick = () => { resI = i; $$('.tg', resT).forEach(x => x.classList.toggle('on', x === b)); calc(); }; resT.appendChild(b); });
+$$('.tg[data-f]').forEach(b => b.onclick = () => { flags[b.dataset.f] = !flags[b.dataset.f]; b.classList.toggle('on', flags[b.dataset.f]); calc(); });
+['lv', 'pl', 'ms', 'en', 'mv'].forEach(id => $('#' + id).addEventListener('input', calc));
+const SPEED = [1, 1.15, 1.3, 1.45, 1.6], CAP = [24, 48, 96, 144, 240];
+let shown = 0, animFrame;
+function calc() {
+  const v = id => +$('#' + id).value;
+  ['lv', 'pl', 'ms', 'en', 'mv'].forEach(id => $('#o-' + id).textContent = v(id));
+  const [e, n, base, place] = RES[resI]; $('#o-res').textContent = place;
+  const f = [];
+  const push = (lbl, x) => { f.push([lbl, x]); return x; };
+  let r = base;
+  r *= push('luogo', SPEED[v('pl') - 1]);
+  r *= push('tipo', flags.tipo ? 1.5 : 1);
+  r *= push('livello', .5 + v('lv') / 100);
+  r *= push('natura', flags.natura ? 1.1 : 1);
+  r *= push('talento', flags.talento ? 2 : 1);
+  r *= push('mosse', 1 + .2 * v('mv'));
+  r *= push('strumento', flags.strumento ? 1.25 : 1);
+  r *= push('squadra', flags.squadra ? 1.3 : 1);
+  r *= push('mestiere', 1 + .05 * v('ms'));
+  const en = v('en'); r *= push('energia', en >= 50 ? 1 : .25 + .75 * en / 50);
+  r *= push('meteo', flags.meteo ? 1.2 : 1);
+  r *= push('ora', place === 'Grotta' ? (flags.notte ? 1.5 * (flags.tipo ? 1.25 : .9) : .7) : (flags.notte ? .9 : 1));
+  $('#factors').innerHTML = f.filter(([, x]) => x !== 1).map(([l, x]) => `<span>${l} ×${x.toFixed(2).replace('.', ',')}</span>`).join('') || '<span>nessun bonus attivo</span>';
+  $('#perday').textContent = `≈ ${fmt(Math.round(r * 24))} ${n} al giorno`;
+  const cap = CAP[v('pl') - 1];
+  $('#fill').textContent = `Deposito da ${cap}: pieno in ${(cap / r).toFixed(1).replace('.', ',')} ore`;
+  const berries = $('#berries'); const k = Math.min(30, Math.max(1, Math.round(r * 3)));
+  berries.innerHTML = Array.from({ length: k }, (_, i) => `<i style="animation-delay:${i * .02}s">${e}</i>`).join('');
+  cancelAnimationFrame(animFrame);
+  const from = shown, t0 = performance.now();
+  const step = t => { const p = Math.min(1, (t - t0) / 400); shown = from + (r - from) * p; $('#rate').textContent = fmt2(shown); if (p < 1) animFrame = requestAnimationFrame(step); };
+  animFrame = requestAnimationFrame(step);
+}
+calc();
+
+/* agenzia */
+const TIERS = [
+  ['Comuni', 'BST < 400', 0, 70, [300, 1500], '#c8efb4', [['🦫', 'Bidoof'], ['🐦', 'Pidgey'], ['💪', 'Machop'], ['🌿', 'Oddish'], ['🪨', 'Geodude']]],
+  ['Non comuni', 'BST 400–499', 1, 22, [2000, 8000], '#bfe0ff', [['🐄', 'Miltank'], ['🔥', 'Ponyta'], ['🥄', 'Kadabra'], ['🌸', 'Ivysaur'], ['🐝', 'Vespiquen']]],
+  ['Rari', 'BST 500–579', 3, 7, [15000, 40000], '#e3c3f0', [['🥋', 'Machamp'], ['🌊', 'Lapras'], ['🐕', 'Arcanine'], ['👻', 'Gengar'], ['🌙', 'Umbreon']]],
+  ['Rarissimi', 'BST ≥ 580', 5, 1, [80000, 150000], '#ffe48a', [['🐉', 'Dragonite'], ['🦖', 'Tyranitar'], ['🦈', 'Garchomp'], ['🤖', 'Metagross'], ['🐲', 'Salamence']]]
+];
+function renderTiers() {
+  const rep = +$('#rep').value; $('#o-rep').textContent = rep;
+  $('#tiers').innerHTML = TIERS.map(([n, b, need, p]) => `<div class="tier ${rep < need ? 'locked' : ''}"><b>${n}</b><small>${b}</small><div class="p">${p}%</div><small>${rep < need ? '🔒 reputazione ' + need : '✅ sbloccata'}</small></div>`).join('') +
+    `<div class="tier leg"><b>Leggendari</b><small>mai in vendita</small><div class="p">🌟</div><small>${rep < 7 ? '🔒 clienti speciali da rep. 7' : '✅ clienti speciali attivi'}</small></div>`;
+}
+$('#rep').addEventListener('input', renderTiers); renderTiers();
+const offers = $('#offers');
+for (let i = 0; i < 4; i++) offers.insertAdjacentHTML('beforeend', '<div class="offer"><div class="face back">❔</div><div class="face front"></div></div>');
+$('#rollBtn').onclick = () => {
+  const rep = +$('#rep').value; const open = TIERS.filter(t => rep >= t[2]); const tot = open.reduce((s, t) => s + t[3], 0);
+  $$('.offer', offers).forEach((o, i) => {
+    o.classList.remove('flip', 'shiny');
+    setTimeout(() => {
+      let x = Math.random() * tot, t = open[0];
+      for (const tt of open) { if ((x -= tt[3]) < 0) { t = tt; break; } }
+      const [em, nm] = t[6][Math.floor(Math.random() * t[6].length)];
+      const shiny = Math.random() < .01;
+      let price = Math.round((t[4][0] + Math.random() * (t[4][1] - t[4][0])) / 50) * 50; if (shiny) price *= 5;
+      o.querySelector('.front').innerHTML = `<div class="em">${em}</div><div class="nm">${shiny ? '✨ ' : ''}${nm}</div><div class="tr" style="background:${t[5]}">${t[0]}</div><div>Lv ${5 + Math.floor(Math.random() * 26)}</div><div class="pr">${fmt(price)} ₽</div>`;
+      o.classList.toggle('shiny', shiny);
+      o.classList.add('flip');
+    }, 350 + i * 220);
+  });
+};
+
+/* mercato */
+const MK = [['🍓', 'Bacche', 5, 60], ['🥛', 'Latte Mumu', 8, 40], ['🍯', 'Miele', 18, 25], ['🧶', 'Lana', 15, 30], ['🦪', 'Perle', 60, 5], ['🧰', 'Attrezzi', 95, 8]];
+function seeded(s) { return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
+const today = new Date(); const dayKey = d => d.getFullYear() * 1000 + Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+function priceFor(item, d, idx) { const r = seeded(dayKey(d) * 31 + idx * 7919); r(); r(); return item[2] * (.7 + r() * .7); }
+let mkI = 4;
+function renderMarket() {
+  const it = MK[mkI];
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - 6 + i); return d; });
+  let vals = days.map(d => priceFor(it, d, mkI));
+  if (mkI === 4) vals[6] = it[2] * 1.6;
+  const W = 560, H = 230, P = 34, max = Math.max(...vals, it[2]) * 1.12, min = Math.min(...vals, it[2]) * .8;
+  const x = i => P + i * (W - 2 * P) / 6, y = v => H - P - (v - min) / (max - min) * (H - 2 * P);
+  const pts = vals.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const wd = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
+  $('#chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fae5a" stop-opacity=".35"/><stop offset="1" stop-color="#3fae5a" stop-opacity="0"/></linearGradient></defs>
+    <line class="base" x1="${P}" x2="${W - P}" y1="${y(it[2])}" y2="${y(it[2])}"/><text x="${W - P}" y="${y(it[2]) - 6}" text-anchor="end">prezzo base ${it[2]} ₽</text>
+    <polygon class="area" points="${x(0)},${H - P} ${pts} ${x(6)},${H - P}"/><polyline class="line" points="${pts}"/>
+    ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="5" style="animation-delay:${.15 * i + .3}s"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${i === 6 ? 'oggi' : wd[days[i].getDay()]}</text>`).join('')}</svg>`;
+  const t = vals[6]; $('#k-today').textContent = fmt(Math.round(t)) + ' ₽';
+  const dlt = (t / it[2] - 1) * 100; $('#k-delta').textContent = (dlt >= 0 ? '▲ +' : '▼ ') + Math.round(dlt) + '%'; $('#k-delta').style.color = dlt >= 0 ? 'var(--leaf-dark)' : 'var(--berry)';
+  $('#k-dem').textContent = Math.round(it[3] * .6) + ' / ' + it[3];
+}
+MK.forEach(([e, n], i) => { const b = document.createElement('button'); b.className = 'tg' + (i === mkI ? ' on' : ''); b.textContent = e + ' ' + n + (i === 4 ? ' 🔥' : ''); b.onclick = () => { mkI = i; $$('.tg', $('#mkSel')).forEach(x => x.classList.toggle('on', x === b)); renderMarket(); }; $('#mkSel').appendChild(b); });
+const chartObs = new IntersectionObserver(es => { if (es[0].isIntersecting) { renderMarket(); chartObs.disconnect(); } }, { threshold: .3 });
+chartObs.observe($('#chart'));
+const cds = $$('[data-cd]').map(el => [el, +el.dataset.cd]);
+const tick = () => cds.forEach(c => { c[1] = Math.max(0, c[1] - 1); const s = c[1]; c[0].textContent = `⏳ ${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min ${String(s % 60).padStart(2, '0')} s`; });
+tick(); setInterval(tick, 1000);
+
+/* eventi */
+const SEASONS = {
+  'Primavera': ['🌸', 'linear-gradient(#a8e0ff,#e8f8ff)', '#78cf6a', ['🌷', '🌿', '🌷', '🍯', '🌸'], [['🌿 Erbe medicinali', '×1,25', 1], ['🍯 Miele', '×1,25', 1]]],
+  'Estate': ['☀️', 'linear-gradient(#69c4ff,#d6f1ff)', '#5cbf55', ['🍓', '🌻', '🍓', '🌻', '🫐'], [['🍓 Bacche', '×1,25', 1], ['🌊 Alghe', '×1,25', 1]]],
+  'Autunno': ['🍂', 'linear-gradient(#f9c88a,#ffeccc)', '#b9a04c', ['🍂', '🪵', '🍁', '🪵', '🍂'], [['🪵 Legna', '×1,25', 1], ['💠 Frammenti', '×1,25', 1]]],
+  'Inverno': ['❄️', 'linear-gradient(#b9cfe6,#eef4fb)', '#eef3f8', ['🧶', '🥛', '🧶', '❄️', '🥛'], [['🧶 Lana', '×1,25', 1], ['🥛 Latte Mumu', '×1,25', 1], ['🍓 Bacche', '×0,8', 0]]]
+};
+const WEATHER = {
+  'Sole': ['☀️', [['🔥 tipo Fuoco', '×1,2', 1], ['🌿 tipo Erba', '×1,2', 1]]],
+  'Pioggia': ['🌧️', [['💧 tipo Acqua', '×1,3', 1], ['🔥 tipo Fuoco', '×0,8', 0]]],
+  'Neve': ['🌨️', [['🧊 tipo Ghiaccio', '×1,3', 1]]],
+  'Temporale': ['⛈️', [['⚡ tipo Elettro', '×1,3', 1], ['🌾 campi all\'aperto', '×0,9', 0]]],
+  'Nuvoloso': ['☁️', [['Nessun effetto', '–', 1]]],
+  'Notte': ['🌙', [['🌑 Buio, Spettro, Psico', '×1,25', 1], ['gli altri tipi', '×0,9', 0]]]
+};
+let season = 'Estate', weather = 'Sole';
+function selRow(el, obj, getCur, setCur) {
+  Object.keys(obj).forEach(k => { const b = document.createElement('button'); b.className = 'tg'; b.textContent = obj[k][0] + ' ' + k; b.onclick = () => { setCur(k); renderScene(); }; b.dataset.k = k; el.appendChild(b); });
+}
+selRow($('#seasonSel'), SEASONS, () => season, k => season = k);
+selRow($('#weatherSel'), WEATHER, () => weather, k => weather = k);
+function renderScene() {
+  $$('#seasonSel .tg').forEach(b => b.classList.toggle('on', b.dataset.k === season));
+  $$('#weatherSel .tg').forEach(b => b.classList.toggle('on', b.dataset.k === weather));
+  const s = SEASONS[season], w = WEATHER[weather];
+  const scene = $('#scene');
+  const night = weather === 'Notte';
+  scene.style.background = night ? 'linear-gradient(#0d1b3d,#2b3d6b)' : (weather === 'Temporale' || weather === 'Pioggia') ? 'linear-gradient(#5d6d80,#a2b0bf)' : weather === 'Nuvoloso' ? 'linear-gradient(#9fb0c2,#dde5ee)' : s[1];
+  $('#ground').style.background = s[2];
+  $('#sceneCrops').textContent = ''; s[3].forEach(c => { const sp = document.createElement('span'); sp.className = 'crop'; sp.textContent = c; $('#sceneCrops').appendChild(sp); });
+  const sb = $('#sunball');
+  sb.style.opacity = (weather === 'Sole') ? 1 : night ? 1 : 0;
+  sb.style.background = night ? '#f4f1d0' : 'var(--sun)'; sb.style.boxShadow = night ? '0 0 40px 8px rgba(255,255,220,.35)' : '';
+  const pr = $('#precip'); pr.innerHTML = '';
+  const drop = weather === 'Pioggia' || weather === 'Temporale' ? '💧' : weather === 'Neve' ? '❄️' : night ? '✦' : weather === 'Nuvoloso' ? '' : '';
+  if (drop) for (let i = 0; i < (night ? 22 : 34); i++) {
+    const d = document.createElement('i'); d.textContent = drop; d.style.left = Math.random() * 100 + '%';
+    d.style.fontSize = (night ? 8 + Math.random() * 8 : drop === '❄️' ? 12 + Math.random() * 8 : 10) + 'px';
+    if (night) { d.style.top = Math.random() * 55 + '%'; d.style.animation = 'blink ' + (1 + Math.random() * 2) + 's steps(1) infinite'; d.style.color = '#fff'; }
+    else { d.style.animationDuration = (drop === '❄️' ? 4 + Math.random() * 3 : .7 + Math.random() * .5) + 's'; d.style.animationDelay = -Math.random() * 4 + 's'; }
+    pr.appendChild(d);
+  }
+  if (weather === 'Nuvoloso') pr.innerHTML = '<div class="cloud" style="top:30px;width:140px;height:40px;animation-duration:30s"></div><div class="cloud" style="top:80px;width:100px;height:30px;animation-duration:22s;animation-delay:-10s"></div>';
+  $('#flash').classList.toggle('on', weather === 'Temporale');
+  $('#sceneLabel').textContent = `${s[0]} ${season} · ${w[0]} ${weather}`;
+  const all = [...s[4], ...w[1]];
+  if (new Date().getDay() === 0) all.push(['🎪 Fiera della domenica: prezzi', '×1,2', 1]);
+  $('#effects').innerHTML = all.map(([a, b, up], i) => `<li style="animation-delay:${i * .07}s"><span>${a}</span><span class="${up ? 'up' : 'down'}">${b}</span></li>`).join('');
+}
+renderScene();
+
+
+/* di più */
+const qs = $$('#qStars i'); let qn = 0; const qp = [24, 30, 38];
+setInterval(() => { qn = (qn + 1) % 3; qs.forEach((x, i) => x.classList.toggle('on', i <= qn)); $('#qPrice').textContent = qp[qn] + ' ₽'; }, 1500);
+qs[0].classList.add('on');
+const FESTS = [['🌸', 'Festa dei fiori', [2, 20], [3, 3], '20 mar – 3 apr', 'linear-gradient(135deg,#ff8fb8,#ffc3d8)'],
+  ['🍎', 'Sagra del raccolto', [8, 22], [9, 6], '22 set – 6 ott', 'linear-gradient(135deg,#e8833a,#f6c05c)'],
+  ['🏮', 'Notte delle lanterne', [9, 24], [9, 31], '24 – 31 ott', 'linear-gradient(135deg,#3b2a5c,#e0663a)'],
+  ['❄️', 'Mercatino della neve', [11, 10], [11, 26], '10 – 26 dic', 'linear-gradient(135deg,#4f8fd6,#b9dcff)']];
+const now = new Date(), y = now.getFullYear();
+$('#fests').innerHTML = FESTS.map(([e, n, a, b, d, bg]) => {
+  const on = now >= new Date(y, a[0], a[1]) && now <= new Date(y, b[0], b[1], 23, 59);
+  return `<div class="fest reveal" style="background:${bg}">${on ? '<span class="now">IN CORSO</span>' : ''}<div class="big">${e}</div><h3 style="margin:.3em 0 .1em">${n}</h3><small>${d}</small></div>`;
+}).join('');
+watch();
+let fruits = 0; const tb = $('#treebox'), tr = $('#tree3ds');
+tb.addEventListener('click', () => {
+  tr.classList.remove('shake'); void tr.offsetWidth; tr.classList.add('shake');
+  const n = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) {
+    const f = document.createElement('span'); f.className = 'fruit'; f.textContent = Math.random() < .7 ? '🌰' : '🍑';
+    f.style.left = (35 + Math.random() * 30) + '%'; f.style.top = (18 + Math.random() * 25) + '%';
+    f.style.setProperty('--dy', (130 + Math.random() * 40) + 'px'); f.style.animationDelay = i * .08 + 's';
+    tb.appendChild(f); setTimeout(() => f.remove(), 2200);
+  }
+  fruits += n; $('#fruitCount').textContent = '🌰 ' + fruits;
+});
+
+
+/* ancora di più */
+const FEAT = {
+  pk: [['🧬', 'Tratti individuali', 'Mattiniero, Nottambulo, Instancabile, Goloso, Fortunato… ogni Pokémon ha il suo carattere.'],
+    ['🌟', 'Aure dei leggendari', 'Un leggendario al lavoro cambia le regole per tutta la fattoria. Fino a 3 aure insieme.'],
+    ['🤝', 'Pokémon in prestito', 'Un Machamp esperto per 48 ore? Gli NPC prestano lavoratori forti in cambio di prodotti.'],
+    ['✨', 'Catena delle schiuse', 'Più uova dalla stessa coppia, più probabilità di cromatico. E poi c\'è l\'Amuleto cromatico.']],
+  mondo: [['💌', 'Clienti con una storia', 'Otto clienti fissi, cinque cuori ciascuno: dialoghi, sconti, ricette segrete e premi unici.'],
+    ['📰', 'Gazzetta della fattoria', 'Ogni mattina: consigli, voci sui clienti speciali e i prezzi di domani.'],
+    ['🔨', 'Asta della domenica', 'Tre lotti rari, offerte segrete contro gli NPC. Si paga solo se si vince.'],
+    ['🎟️', 'Fattoria didattica', 'I visitatori pagano per vedere i tuoi rari, cromatici e leggendari al lavoro.']],
+  scoperta: [['📖', 'Ricette segrete', 'Dieci ricette nascoste: sperimenta nei laboratori, esplora, conquista i cuori dei clienti.'],
+    ['🌿', 'Serra', 'Bacche d\'inverno e Ghiaccio d\'estate: coltiva fuori stagione, senza meteo.'],
+    ['🐀', 'Bestiario dei selvatici', 'Ogni selvatico incontrato entra nel Bestiario, con premi per ogni specie nuova.'],
+    ['🆘', 'Missioni di soccorso', 'Una fattoria vicina ha bisogno dei tuoi Pokémon: aiutala e guadagna reputazione.']],
+  comodo: [['🧠', 'Assegnazione automatica', 'Un tocco e ogni Pokémon libero va dove rende di più. Con anteprima e lucchetti.'],
+    ['🏖️', 'Modalità vacanza', 'Vai via fino a 30 giorni: la fattoria si ferma e ti aspetta, senza perdere nulla.'],
+    ['📒', 'Registro degli eventi', 'Tutto quello che è successo negli ultimi 7 giorni, anche mentre eri via.'],
+    ['⏭️', 'Coda dei laboratori', 'Tre ricette in coda: Minerale, Lingotto, Attrezzi, e la catena va da sola.']]
+};
+function renderFeat(k) {
+  $('#fcards').innerHTML = FEAT[k].map(([ic, n, d], i) => `<div class="mf" style="animation-delay:${i * .07}s"><div class="ic">${ic}</div><h3>${n}</h3><p>${d}</p></div>`).join('');
+}
+renderFeat('pk');
+$$('#fTabs button').forEach(b => b.addEventListener('click', () => { $$('#fTabs button').forEach(x => x.classList.toggle('on', x === b)); renderFeat(b.dataset.t); }));
+
+const TRAITS = [['☀️', 'Mattiniero'], ['🌙', 'Nottambulo'], ['💪', 'Instancabile'], ['🍰', 'Goloso'], ['🔍', 'Pignolo'], ['⚡', 'Sbrigativo'], ['🤝', 'Socievole'], ['🐺', 'Solitario'], ['🍀', 'Fortunato'], ['📚', 'Studioso'], ['🌧️', 'Amante della pioggia'], ['🛡️', 'Coraggioso']];
+const WHO = ['🦫', '🐝', '🪨', '🐄', '💪', '🌿', '🔥', '🐦', '👻', '🌊'];
+function hash32(x) { x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16; return x >>> 0; }
+function genTraits() {
+  const pid = (Math.random() * 0xffffffff) >>> 0, h = hash32(pid);
+  const t1 = h % 12, two = ((h >>> 8) & 3) === 0; let t2 = (h >>> 12) % 12; if (t2 === t1) t2 = (t2 + 1) % 12;
+  $('#tgWho').textContent = WHO[(h >>> 20) % WHO.length];
+  $('#tgPid').textContent = 'PID 0x' + pid.toString(16).toUpperCase().padStart(8, '0');
+  $('#tgTraits').innerHTML = [t1].concat(two ? [t2] : []).map((t, i) => `<span class="tr" style="animation-delay:${i * .15}s">${TRAITS[t][0]} ${TRAITS[t][1]}</span>`).join('');
+}
+genTraits(); $('#tgBtn').onclick = genTraits;
+
+const GZ = [['Le Perle saliranno domani!', 'Gli esperti del molo prevedono un rialzo: chi ha Perle in magazzino farebbe bene ad aspettare.'],
+  ['Avvistata una viaggiatrice misteriosa', 'Si dice che giovedì passerà dalla fattoria con un ordine fuori dal comune.'],
+  ['Asta di domenica: c\'è un Fossile raro', 'Il Professor Ammonite è già pronto a fare la sua offerta. Riuscirai a batterlo?'],
+  ['Bidoof si addormenta sul lavoro', 'Il nostro inviato lo ha trovato nell\'Orto, abbracciato a una zucca. Produzione invariata.'],
+  ['Il consiglio del vecchio fattore', '"Un Pokémon a cui piace il cibo che gli dai lavora il doppio. Guarda la sua natura!"']];
+let gi = 0;
+const d0 = new Date(); $('#gzDate').textContent = d0.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · Anno I, n. ' + (d0.getDate() + 30);
+function gz() {
+  const h = $('#gzHead'), b = $('#gzBody'); h.classList.add('fade'); b.classList.add('fade');
+  setTimeout(() => { h.textContent = GZ[gi][0]; b.textContent = GZ[gi][1]; h.classList.remove('fade'); b.classList.remove('fade'); gi = (gi + 1) % GZ.length; }, 400);
+}
+gz(); setInterval(gz, 4500);
+
+const AU = [['🌋', 'Groudon', 'Sole perenne su tutti i campi all\'aperto.'], ['🌊', 'Kyogre', 'Pioggia perenne: i tipi Acqua non si fermano più.'], ['🐉', 'Rayquaza', 'Niente temporali né meteo sfavorevole.'],
+  ['🧚', 'Celebi', 'Orto, Frutteto e Prato ignorano le stagioni.'], ['⭐', 'Jirachi', 'Una sorpresa positiva garantita ogni giorno.'], ['🌑', 'Darkrai', 'In Grotta è sempre notte.'], ['🔥', 'Ho-Oh', 'Amicizia doppia per tutti.']];
+let ai = 0;
+$('#auDots').innerHTML = AU.map(() => '<i></i>').join('');
+function au() {
+  const [e, n, d] = AU[ai]; $('#auLeg').textContent = e; $('#auName').textContent = n; $('#auDesc').textContent = d;
+  $$('#auDots i').forEach((x, i) => x.classList.toggle('on', i === ai)); ai = (ai + 1) % AU.length;
+}
+au(); setInterval(au, 3200);
+
+
+/* la tua storia */
+const SFEAT = {
+  pk: [['😄', 'Umore e varietà', 'Sempre lo stesso lavoro annoia: cambia luogo, dagli il cibo preferito o mandalo alle Terme.'],
+    ['🏷️', 'Soprannomi', 'Dai un nome ai tuoi lavoratori: resta anche quando li spedisci nella banca.'],
+    ['🧬', 'Eredità del mestiere', 'I piccoli della pensione nascono già un po\' esperti nel lavoro dei genitori.'],
+    ['⭐', 'Preferiti e protezione', 'I preferiti non si congedano per sbaglio e l\'assegnazione automatica non li tocca.']],
+  mondo: [['🛒', 'Venditore ambulante', 'Una o due volte a settimana, per poche ore: semi rari, Cristalli, appunti di ricette.'],
+    ['🔄', 'Baratto', '"10 Lana per 3 Perle?" Gli NPC scambiano risorse: ti manca qualcosa, lo hai subito.'],
+    ['📬', 'Cassetta della posta', 'Lettere, regali, premi di aste e concorsi: tutto in un posto, da ritirare quando vuoi.']],
+  prog: [['📜', 'Storia della fattoria', 'Sei capitoli, dalla lettera del vecchio fattore fino a un leggendario che arriva solo per te.'],
+    ['🎯', 'Rifondazione con sfide', 'Senza Agenzia, solo banca, mercato a metà: regole difficili, Semi d\'oro in più.'],
+    ['🎖️', 'Titoli del fattore', '"Re del formaggio", "Amico dei leggendari": i clienti ti chiameranno così.'],
+    ['📚', 'Almanacco', 'Un\'enciclopedia che si riempie man mano che scopri risorse, ricette, tratti e selvatici.']],
+  comodo: [['🔎', 'Filtri e ricerca', 'Solo i liberi, solo i tipi Acqua, ordinati per resa: trovi il Pokémon giusto in un attimo.'],
+    ['🌇', 'Fine giornata', 'Raccogli, vendi le eccedenze, riempi le code e sfama gli stanchi. Un tasto, con riepilogo.'],
+    ['💻', 'Visualizzatore su PC', 'Copia la partita dalla SD e guarda statistiche e collezioni nel browser.']]
+};
+function renderSFeat(k) {
+  $('#scards').innerHTML = SFEAT[k].map(([ic, n, d], i) => `<div class="mf" style="animation-delay:${i * .07}s"><div class="ic">${ic}</div><h3>${n}</h3><p>${d}</p></div>`).join('');
+}
+renderSFeat('pk');
+$$('#sTabs button').forEach(b => b.addEventListener('click', () => { $$('#sTabs button').forEach(x => x.classList.toggle('on', x === b)); renderSFeat(b.dataset.t); }));
+
+const CHAP = [['La fattoria abbandonata', 'Sul tavolo della vecchia casa c\'è una lettera: "Se stai leggendo, la fattoria ora è tua."'],
+  ['I primi raccolti', 'Tre luoghi di nuovo in funzione: il paese torna a bussare alla porta per comprare.'],
+  ['Il diario ritrovato', 'Sotto il fienile, il diario del vecchio fattore parla di luoghi che nessuno ricorda.'],
+  ['La Viaggiatrice', 'Una figura col mantello chiede qualcosa di molto particolare. Chi è davvero?'],
+  ['Il segreto del vecchio fattore', 'Tre leggendari in fattoria, e finalmente le ultime pagine del diario hanno senso.'],
+  ['La promessa', 'Reputazione 10. All\'alba, qualcuno di molto speciale aspetta davanti al cancello…']];
+let ch = 0;
+function renderChap() {
+  $('#chap').innerHTML = CHAP.map(([t], i) => `<li class="${i <= ch ? 'open' : ''}${i === ch ? ' now' : ''}"><span class="n">${i <= ch ? i + 1 : '🔒'}</span>${i <= ch ? t : '???'}</li>`).join('');
+  $('#chapTxt').textContent = CHAP[ch][1];
+  $('#chapBtn').textContent = ch === CHAP.length - 1 ? '🔁 Rileggi dall\'inizio' : '📖 Prossimo capitolo';
+}
+renderChap(); $('#chapBtn').onclick = () => { ch = (ch + 1) % CHAP.length; renderChap(); };
+
+const PLACES_M = ['Orto', 'Pascolo', 'Miniera', 'Lago', 'Apiario'];
+let mdDay = 1, mdPlace = 0;
+function renderMood() {
+  const pen = mdDay <= 3 ? 0 : Math.min(15, (mdDay - 3) * 5);
+  const face = pen === 0 ? '😄' : pen <= 5 ? '🙂' : pen <= 10 ? '😐' : '😒';
+  const f = $('#mdFace'); f.textContent = face; f.classList.remove('bump'); void f.offsetWidth; f.classList.add('bump');
+  $('#mdDays').innerHTML = Array.from({ length: 7 }, (_, i) => `<i class="${i < mdDay ? 'on' : ''}${i < mdDay && i >= 3 ? ' warn' : ''}">${i + 1}</i>`).join('');
+  const r = $('#mdRes'); r.textContent = (100 - pen) + '%'; r.classList.toggle('bad', pen > 0);
+  $('#mdTxt').textContent = `Giorno ${mdDay} di fila: ${PLACES_M[mdPlace]}` + (pen ? ` · resa −${pen}%` : '');
+}
+renderMood();
+$('#mdNext').onclick = () => { mdDay = Math.min(7, mdDay + 1); renderMood(); };
+$('#mdSwap').onclick = () => { mdDay = 1; mdPlace = (mdPlace + 1) % PLACES_M.length; renderMood(); };
+
+let eodBusy = false;
+$('#eodBtn').onclick = () => {
+  if (eodBusy) return; eodBusy = true;
+  const li = $$('#eodList li'); li.forEach(x => x.classList.remove('done')); $('#eodTot').textContent = '';
+  const sold = 1200 + Math.floor(Math.random() * 2400), q = 2 + Math.floor(Math.random() * 6), food = 1 + Math.floor(Math.random() * 5);
+  li[1].lastElementChild.textContent = '+' + String(sold).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₽';
+  li[2].lastElementChild.textContent = q + ' ricette';
+  li[3].lastElementChild.textContent = food + ' cibi';
+  li.forEach((x, i) => setTimeout(() => x.classList.add('done'), 350 * (i + 1)));
+  setTimeout(() => {
+    let v = 0; const step = Math.ceil(sold / 25);
+    const t = setInterval(() => { v = Math.min(sold, v + step); $('#eodTot').textContent = '+' + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₽'; if (v === sold) { clearInterval(t); eodBusy = false; } }, 30);
+  }, 350 * 5);
+};
+
+const CHAL = [['🚫', 'Senza Agenzia', 1], ['🏦', 'Solo banca', 2], ['📉', 'Mercato a metà', 1], ['🌧️', 'Anno difficile', 1], ['⏳', 'Senza recupero', 1]];
+const chOn = new Set();
+$('#chChips').innerHTML = CHAL.map(([e, n, v], i) => `<button class="tg" data-i="${i}">${e} ${n} <small>+${v}</small></button>`).join('');
+function renderSeeds() {
+  const extra = [...chOn].reduce((a, i) => a + CHAL[i][2], 0);
+  $('#chSeeds').innerHTML = `🌰 Semi d'oro: <span class="bump">${Math.min(10, 1 + extra)}</span> <small style="color:var(--ink-soft);font-weight:600">a rifondazione</small>`;
+}
+renderSeeds();
+$$('#chChips .tg').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.i; chOn.has(i) ? chOn.delete(i) : chOn.add(i); b.classList.toggle('on', chOn.has(i)); renderSeeds(); }));
+
+
+/* il paese */
+const TFEAT = {
+  pk: [['💞', 'Coppie di amici', 'Una settimana nello stesso luogo e diventano amici: +10% quando lavorano insieme.'],
+    ['🎖️', 'Veterani', 'Mille ore di lavoro valgono una medaglia: maestri alla Scuola senza smettere di produrre.'],
+    ['🤧', 'Salute', 'Ogni tanto un raffreddore: una Pozione, le Terme o l\'Erboristeria e torna come nuovo.']],
+  paese: [['🏘️', 'Paese che cresce', 'Dal borgo alla città in 5 livelli: nuovi negozi, più clienti, una stazione, una grande fiera.'],
+    ['🌉', 'Opere del paese', 'Ponte, Faro, Mulino, Acquedotto, Piazza, Ambulatorio: dona risorse e ottieni bonus per sempre.'],
+    ['🪴', 'Decorazioni', 'Staccionate, lampioni, statue e fontane: più attrattiva e Pokémon di buon umore.']],
+  ds: [['🎂', 'Profilo del 3DS', 'Il tuo nome e il tuo compleanno dal sistema: festa, regalo e cliente speciale.'],
+    ['🎤', 'Microfono', 'Soffia sul mulino per più Energia, o spegni un piccolo incendio prima che sia tardi.'],
+    ['🗂️', 'Schede rapide', 'Tieni premuti L + R: le tue 4 azioni preferite, da qualsiasi schermata.'],
+    ['📦', 'Ordina magazzino', 'Per valore, quantità o uso. E le risorse ferme si vedono subito.']]
+};
+function renderTFeat(k) {
+  $('#tcards').innerHTML = TFEAT[k].map(([ic, n, d], i) => `<div class="mf" style="animation-delay:${i * .07}s"><div class="ic">${ic}</div><h3>${n}</h3><p>${d}</p></div>`).join('');
+}
+renderTFeat('pk');
+$$('#tTabs button').forEach(b => b.addEventListener('click', () => { $$('#tTabs button').forEach(x => x.classList.toggle('on', x === b)); renderTFeat(b.dataset.t); }));
+
+const TOWN = [['Borgo', '🏠🌳🏠'], ['Villaggio', '🏠🏡🌳🏪🏠'], ['Paese', '🏡🏠🏬🌳🏪🏠🏡'], ['Cittadina', '🏡🏢🏠🚉🏬🌳🏪🏠'], ['Città', '🏢🏡🏬🏢🚉⛲🏪🏢🏟️🏠']];
+const WORKS = [['🌉 Ponte sul fiume', '🌉'], ['🗼 Faro', '🗼'], ['🌾 Mulino comune', '🌾'], ['💧 Acquedotto', '💧'], ['⛲ Piazza', '⛲'], ['🏥 Ambulatorio', '🏥']];
+let wk = 0, wkP = 0;
+function renderTown() {
+  const lvl = Math.min(4, wk);
+  const t = $('#town'); t.innerHTML = `<span class="lvl">Livello ${lvl + 1} · ${TOWN[lvl][0]}</span>` + [...TOWN[lvl][1]].filter(c => c.trim()).map((c, i) => `<span style="animation-delay:${i * .05}s">${c}</span>`).join('');
+  if (wk >= WORKS.length) { $('#wkName').textContent = '🎉 Tutte le opere finite!'; $('#wkPct').textContent = ''; $('#wkBar').style.width = '100%'; $('#wkBtn').textContent = '🔁 Ricomincia'; return; }
+  $('#wkName').textContent = WORKS[wk][0]; $('#wkPct').textContent = wkP + '%'; $('#wkBar').style.width = wkP + '%'; $('#wkBtn').textContent = '🪵 Dona risorse';
+}
+renderTown();
+$('#wkBtn').onclick = () => {
+  if (wk >= WORKS.length) { wk = 0; wkP = 0; renderTown(); return; }
+  wkP = Math.min(100, wkP + 25);
+  if (wkP === 100) { renderTown(); setTimeout(() => { wk++; wkP = 0; renderTown(); }, 600); } else renderTown();
+};
+
+let millV = 0, millHold = false, millRot = 0, millTotal = 0;
+function millLoop() {
+  millV = millHold ? Math.min(100, millV + 2.2) : Math.max(0, millV - 1.2);
+  millRot += millV * .25; $('#blades').style.transform = `rotate(${millRot}deg)`;
+  $('#millBar').style.width = millV + '%';
+  if (millHold) millTotal += millV / 600;
+  if (millTotal > 0) $('#millTxt').textContent = `Energia prodotta: +${Math.min(15, millTotal).toFixed(1).replace('.', ',')}% (massimo +15%)`;
+  requestAnimationFrame(millLoop);
+}
+millLoop();
+const mb = $('#millBtn');
+['pointerdown'].forEach(e => mb.addEventListener(e, ev => { ev.preventDefault(); millHold = true; }));
+['pointerup', 'pointerleave', 'pointercancel'].forEach(e => mb.addEventListener(e, () => { millHold = false; }));
+
+const DECO = [['🌷', 'Aiuola', 2], ['🪵', 'Staccionata', 1], ['🏮', 'Lampione', 3], ['🗿', 'Statua', 8], ['⛲', 'Fontana', 10], ['🎃', 'Spaventapasseri', 2]];
+let decoSel = 0; const decoMap = {};
+$('#decoPal').innerHTML = DECO.map(([e, n], i) => `<button class="tg${i ? '' : ' on'}" data-i="${i}" title="${n}">${e}</button>`).join('');
+const PLACE_CELLS = { 7: '🌱', 10: '🐄', 19: '⛏️', 22: '🎣' };
+$('#decoGrid').innerHTML = Array.from({ length: 24 }, (_, i) => PLACE_CELLS[i] ? `<button class="place" disabled>${PLACE_CELLS[i]}</button>` : `<button data-c="${i}"></button>`).join('');
+function renderAttr() {
+  const v = Object.values(decoMap).reduce((a, i) => a + DECO[i][2], 0), n = Object.keys(decoMap).length;
+  $('#decoAttr').textContent = `✨ Attrattiva +${v}` + (n ? ` · ${n} decorazioni` : ' · tocca una casella vuota');
+}
+renderAttr();
+$$('#decoPal .tg').forEach(b => b.addEventListener('click', () => { decoSel = +b.dataset.i; $$('#decoPal .tg').forEach(x => x.classList.toggle('on', x === b)); }));
+$$('#decoGrid button[data-c]').forEach(b => b.addEventListener('click', () => {
+  const c = b.dataset.c;
+  if (decoMap[c] === decoSel) { delete decoMap[c]; b.textContent = ''; } else { decoMap[c] = decoSel; b.textContent = DECO[decoSel][0]; b.animate([{ transform: 'scale(.3)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 350 }); }
+  renderAttr();
+}));
+
+$('#bdayBtn').onclick = () => {
+  const box = $('#bday');
+  for (let i = 0; i < 26; i++) {
+    const c = document.createElement('span'); c.className = 'confetti';
+    c.textContent = ['🎉', '🎈', '🎊', '🍰', '✨', '🎁'][i % 6];
+    c.style.left = (Math.random() * 96) + '%'; c.style.animationDelay = (Math.random() * .6) + 's';
+    box.appendChild(c); setTimeout(() => c.remove(), 2600);
+  }
+};
+
+/* cambio */
+let dir = 1; // 1 = ₽ -> monete
+const xIn = $('#xIn');
+function exch(fx) {
+  const v = Math.max(0, +xIn.value || 0);
+  let out = dir === 1 ? Math.floor(v / 100) : v * 50;
+  let extra = '';
+  if (dir === 1 && out > 300) { out = 300; extra = ' (max 300)'; }
+  $('#xOut').textContent = fmt(out) + extra;
+  if (fx && dir === 1 && out > 0 && !reduce) {
+    const cr = $('#coinrain');
+    for (let i = 0; i < Math.min(8, out); i++) { const c = document.createElement('i'); c.textContent = '🪙'; c.style.left = (Math.random() * 80 - 40) + 'px'; c.style.animationDelay = i * .06 + 's'; cr.appendChild(c); setTimeout(() => c.remove(), 1600); }
+  }
+}
+xIn.addEventListener('input', () => exch(true));
+$('#swap').onclick = () => {
+  dir *= -1;
+  $('#xFromLbl').textContent = dir === 1 ? 'Pokédollari ₽' : 'Monete di gioco 🪙';
+  $('#xToLbl').textContent = dir === 1 ? 'Monete di gioco 🪙' : 'Pokédollari ₽';
+  xIn.value = dir === 1 ? 2500 : 10; xIn.step = dir === 1 ? 100 : 1; exch(true);
+};
+exch(false);
+
+/* obiettivi */
+const LEG = ['⚡', '🔥', '❄️', '🌊', '🌋', '☁️', '🌀', '💫', '🌙', '☀️', '🍃', '💎'];
+$('#legends').innerHTML = LEG.map(l => `<i>${l}</i>`).join('');
+const legObs = new IntersectionObserver(es => { if (es[0].isIntersecting) { [2, 7].forEach((k, i) => setTimeout(() => $$('#legends i')[k].classList.add('got'), 600 + i * 700)); legObs.disconnect(); } });
+legObs.observe($('#legends'));
+const CHECKS = ['Assegna Bidoof all\'Orto', 'Raccogli 100 Bacche', 'Compra il Pascolo', 'Completa 10 ordini', 'Fai schiudere un uovo', 'Porta un luogo al livello 5', 'Ottieni un cromatico'];
+$('#checks').innerHTML = CHECKS.map(c => `<div class="check"><span class="bx"></span>${c}</div>`).join('');
+const chObs = new IntersectionObserver(es => { if (es[0].isIntersecting) { $$('.check').slice(0, 4).forEach((c, i) => setTimeout(() => c.classList.add('done'), 400 + i * 450)); chObs.disconnect(); } });
+chObs.observe($('#checks'));
+const LINES = ['Benvenuto, giovane fattore! Questi tre lavoratori sono tuoi: trattali bene.', 'Prima cosa: porta Bidoof nell\'Orto. Le bacche non si raccolgono da sole!', 'Quando il deposito è pieno, premi X e raccogli tutto in un colpo.', 'Vedi la Signora Rosa? Paga il triplo del mercato. Non farla aspettare!'];
+let li = 0, ci = 0; const tt = $('#tutorText');
+function type() {
+  const line = LINES[li];
+  if (ci <= line.length) { tt.textContent = line.slice(0, ci++); setTimeout(type, 32); }
+  else setTimeout(() => { li = (li + 1) % LINES.length; ci = 0; type(); }, 2600);
+}
+const tuObs = new IntersectionObserver(es => { if (es[0].isIntersecting) { type(); tuObs.disconnect(); } });
+tuObs.observe(tt);
+
+/* roadmap */
+const tl = $('#timeline'), prog = $('#prog'), phases = $$('.phase');
+function tlUpdate() {
+  const r = tl.getBoundingClientRect(); const mid = innerHeight * .6;
+  const h = Math.min(r.height, Math.max(0, mid - r.top)); prog.style.height = h + 'px';
+  phases.forEach(p => p.classList.toggle('lit', p.getBoundingClientRect().top < mid));
+}
+addEventListener('scroll', tlUpdate, { passive: true }); tlUpdate();
+})();
+</script>
+</body>
+</html>
