@@ -76,6 +76,12 @@ typedef struct {
     uint16_t hatched;           // uova schiuse
     uint16_t fossils;           // fossili rianimati
     uint16_t moves_learned;     // mosse imparate salendo di livello (Pokemon interni)
+    uint16_t trips;             // viaggi finiti (esplorazioni e soccorsi)
+    uint16_t rescues;           // missioni di soccorso finite
+    uint32_t loot;              // unita' portate dalle esplorazioni (gia' in magazzino)
+    uint16_t gifts;             // uova e selvatici trovati in viaggio
+    uint16_t gifts_lost;        // regali senza posto o scaduti
+    uint16_t loans_ended;       // prestiti tornati dal proprietario
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

@@ -93,6 +93,9 @@ typedef struct {
     uint16_t exp_min;       // minuti di lavoro verso la prossima ora di EXP
     uint16_t friend_acc;    // verso il prossimo punto di amicizia, in FARM_FRIEND_UNIT
     uint16_t egg_left;      // uova: minuti in un posto di lavoro che mancano alla schiusa
+    // Fase 3, blocco 4.
+    int8_t trip;            // viaggio in corso (indice in farm.trips), -1 = in fattoria
+    int64_t loan_until;     // prestiti: minuto in cui torna dal proprietario
 } farm_mon;
 
 #define FARM_MON_FAVORITE 0x01
@@ -109,6 +112,9 @@ typedef struct {
     int16_t place;
     uint32_t points;
 } farm_job;
+
+// Mestiere "Esploratore": non e' un luogo, si salva con la chiave "@esploratore".
+#define FARM_JOB_EXPLORER (-2)
 
 // Due Pokemon che hanno lavorato insieme (in ordine: il primo ha PID minore).
 typedef struct {
@@ -175,6 +181,70 @@ typedef struct {
     uint16_t chain;         // uova della stessa coppia (catena delle schiuse)
 } farm_daycare;
 
+// Viaggi: esplorazioni e missioni di soccorso. I Pokemon partono, non producono e
+// perdono energia; tornano da soli alla fine.
+#define FARM_TRIPS 4
+#define FARM_TRIP_TEAM 3
+typedef enum { TRIP_NONE = 0, TRIP_EXPLORE, TRIP_RESCUE } farm_trip_kind;
+typedef struct {
+    uint8_t kind;           // farm_trip_kind
+    int16_t region;         // esplorazione: regione di farmdata
+    int64_t start, end;     // minuti
+    uint8_t n;
+    uint32_t mon[FARM_TRIP_TEAM]; // id dei Pokemon
+    // Soccorso: premio e mestiere, fissati dall'offerta.
+    uint32_t money;
+    int16_t res;
+    uint16_t qty;
+    uint8_t rep;
+    int16_t job_place;      // mestiere che sale durante la missione (-1 = nessuno)
+} farm_trip;
+
+// Missione di soccorso del giorno (una per volta, dalla reputazione 2).
+typedef enum { RESCUE_TYPE = 0, RESCUE_JOB } farm_rescue_kind;
+typedef struct {
+    int64_t day;            // giorno dell'offerta (minuti / 1440), -1 = nessuna
+    uint8_t kind;           // farm_rescue_kind
+    uint8_t type, count;    // RESCUE_TYPE: quanti Pokemon di quel tipo
+    int16_t place;          // RESCUE_JOB: mestiere richiesto
+    uint8_t job_level;
+    uint8_t hours;
+    uint32_t money;
+    int16_t res;
+    uint16_t qty;
+    uint8_t rep;
+    bool taken;
+} farm_rescue;
+
+// Prestito offerto oggi da un NPC.
+typedef struct {
+    int64_t day;            // -1 = nessuna offerta
+    uint16_t species;
+    uint8_t level;
+    uint32_t pid;
+    uint8_t ivs[6];
+    int16_t place;          // mestiere del prestito
+    uint8_t job_level;
+    uint8_t hours;          // 24, 48 o 72
+    uint32_t money;         // prezzo in ₽ (0 se si paga in prodotti)
+    int16_t res;            // oppure in prodotti
+    uint16_t qty;
+    bool taken;
+} farm_loan;
+#define FARM_LOANS_MAX 2
+
+// Uova e selvatici trovati in viaggio: aspettano 24 ore che il fattore li accolga.
+#define FARM_GIFTS 4
+typedef enum { GIFT_NONE = 0, GIFT_EGG, GIFT_WILD } farm_gift_kind;
+typedef struct {
+    uint8_t kind;           // farm_gift_kind
+    uint16_t species;
+    uint8_t level;
+    uint32_t pid;
+    uint8_t ivs[6];
+    int64_t expires;
+} farm_gift;
+
 // Piano di turno: le assegnazioni di tutta la fattoria, con un orario facoltativo.
 #define FARM_PLANS 4
 #define FARM_PLAN_NAME 16
@@ -213,6 +283,11 @@ typedef struct {
     farm_offer offers[FARM_OFFERS_MAX];
     farm_plan plans[FARM_PLANS];
     farm_daycare daycare[FARM_DAYCARE_MAX];
+    farm_trip trips[FARM_TRIPS];
+    farm_rescue rescue;
+    farm_loan loan;
+    farm_gift gifts[FARM_GIFTS];
+    uint32_t rep_points;    // punti reputazione (le soglie per salire arrivano nella fase 5)
 } farm;
 
 typedef enum {
@@ -271,6 +346,7 @@ typedef enum {
     ASSIGN_NOT_WORK,    // luogo di servizio
     ASSIGN_NO_ROM,      // la pensione serve i dati della ROM
     ASSIGN_NOT_HERE,    // uova e prestiti non vanno in pensione
+    ASSIGN_AWAY,        // in viaggio
 } farm_assign_result;
 
 // La pensione e' l'unico luogo di servizio con dei posti (2 per livello).
@@ -316,6 +392,7 @@ fd_flavor farm_liked_flavor(const farm_mon *m);
 fd_flavor farm_disliked_flavor(const farm_mon *m);
 
 static inline bool farm_mon_is_egg(const farm_mon *m) { return (m->flags & FARM_MON_EGG) != 0; }
+static inline bool farm_mon_is_away(const farm_mon *m) { return m->trip >= 0; }
 bool farm_mon_has_hidden(const farm_mon *m); // abilita' nascosta (interni: flag; banca: record)
 char farm_mon_gender(const farm_mon *m, const gamedata *gd); // 'M', 'F', 'N'
 bool farm_mon_is_cold(const farm_mon *m, int64_t now);
@@ -334,6 +411,8 @@ typedef enum {
     ACT_NO_ROM,         // servono i dati della ROM
     ACT_MAX_LEVEL,      // gia' al livello 100
     ACT_NO_EFFECT,      // la pietra non fa evolvere questo Pokemon
+    ACT_AWAY,           // in viaggio
+    ACT_NO_BED,         // Dormitorio pieno
 } farm_action;
 
 // Dà un cibo dal magazzino (energia, amicizia, effetti e gusti), all'ora f->last_seen.

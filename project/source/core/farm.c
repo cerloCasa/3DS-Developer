@@ -127,6 +127,7 @@ static farm_mon *mon_append(farm *f) {
     m->tool = -1;
     m->mood_place = -1;
     m->mood_other = -1;
+    m->trip = -1;
     return m;
 }
 
@@ -216,8 +217,9 @@ farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int pl
     if (fd->places[place].kind == PLACE_SERVICE && !daycare) return ASSIGN_NOT_WORK;
     const farm_place *p = &f->places[place];
     if (!p->owned) return ASSIGN_NOT_OWNED;
-    if (daycare && !fd->rom) return ASSIGN_NO_ROM;
+    if (farm_mon_is_away(&f->mons[mon])) return ASSIGN_AWAY;
     if (daycare && (farm_mon_is_egg(&f->mons[mon]) || f->mons[mon].origin == MON_LOAN)) return ASSIGN_NOT_HERE;
+    if (daycare && !fd->rom) return ASSIGN_NO_ROM;
     if (slot >= farm_place_slots(f, fd, place)) return ASSIGN_NO_SLOT;
     int other = farm_slot_mon(f, place, slot);
     if (other >= 0 && (unsigned)other != mon) return ASSIGN_TAKEN;
@@ -420,6 +422,7 @@ farm_action farm_feed(farm *f, const farmdata *fd, unsigned mon, int res) {
     const fd_res *r = &fd->res[res];
     if (r->cat != RES_FOOD) return ACT_WRONG_ITEM;
     if (farm_mon_is_egg(&f->mons[mon])) return ACT_EGG;
+    if (farm_mon_is_away(&f->mons[mon])) return ACT_AWAY;
     if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
     farm_mon *m = &f->mons[mon];
     bool liked = r->flavor != FLAVOR_NONE && r->flavor == farm_liked_flavor(m);
@@ -444,6 +447,7 @@ farm_action farm_give_tool(farm *f, const farmdata *fd, unsigned mon, int res) {
     if (!t) return ACT_WRONG_ITEM;
     farm_mon *m = &f->mons[mon];
     if (farm_mon_is_egg(m)) return ACT_EGG;
+    if (farm_mon_is_away(m)) return ACT_AWAY;
     if (m->place < 0) return ACT_NOT_WORKING;
     if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
     m->tool = (int16_t)res;
@@ -508,6 +512,8 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     memset(f, 0, sizeof(*f));
     f->created = f->last_seen = now;
     f->agency_day = -1;
+    f->rescue.day = -1;
+    f->loan.day = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -719,6 +725,9 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w16(&b, m->friend_acc);
         // Fase 3, blocco 3.
         w16(&b, m->egg_left);
+        // Fase 3, blocco 4.
+        w8(&b, (uint8_t)m->trip);
+        w64(&b, m->loan_until);
         if (!b.err) wr16(b.p + rec, (uint16_t)(b.n - rec - 2));
     }
     sec_end(&b, s);
@@ -728,7 +737,7 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     for (unsigned i = 0; i < f->job_count; i++) {
         w32(&b, f->jobs[i].pid);
         w32(&b, f->jobs[i].otid);
-        wkey(&b, place_key(fd, f->jobs[i].place));
+        wkey(&b, f->jobs[i].place == FARM_JOB_EXPLORER ? "@esploratore" : place_key(fd, f->jobs[i].place));
         w32(&b, f->jobs[i].points);
     }
     sec_end(&b, s);
@@ -770,6 +779,74 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w32(&b, d->mon[1]);
         w64(&b, d->next_egg);
         w16(&b, d->chain);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "TRIP");
+    w32(&b, FARM_TRIPS);
+    for (unsigned k = 0; k < FARM_TRIPS; k++) {
+        const farm_trip *t = &f->trips[k];
+        w8(&b, t->kind);
+        wkey(&b, t->region >= 0 && (unsigned)t->region < fd->region_count ? fd->regions[t->region].key : "");
+        w64(&b, t->start);
+        w64(&b, t->end);
+        w8(&b, t->n);
+        for (unsigned j = 0; j < FARM_TRIP_TEAM; j++) w32(&b, t->mon[j]);
+        w32(&b, t->money);
+        wkey(&b, t->res >= 0 ? fd->res[t->res].key : "");
+        w16(&b, t->qty);
+        w8(&b, t->rep);
+        wkey(&b, place_key(fd, t->job_place));
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "RESC");
+    w32(&b, f->rep_points);
+    {
+        const farm_rescue *r = &f->rescue;
+        w64(&b, r->day);
+        w8(&b, r->kind);
+        w8(&b, r->type);
+        w8(&b, r->count);
+        wkey(&b, place_key(fd, r->place));
+        w8(&b, r->job_level);
+        w8(&b, r->hours);
+        w32(&b, r->money);
+        wkey(&b, r->res >= 0 ? fd->res[r->res].key : "");
+        w16(&b, r->qty);
+        w8(&b, r->rep);
+        w8(&b, r->taken);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "LOAN");
+    {
+        const farm_loan *l = &f->loan;
+        w64(&b, l->day);
+        w16(&b, l->species);
+        w8(&b, l->level);
+        w32(&b, l->pid);
+        wbytes(&b, l->ivs, 6);
+        wkey(&b, place_key(fd, l->place));
+        w8(&b, l->job_level);
+        w8(&b, l->hours);
+        w32(&b, l->money);
+        wkey(&b, l->res >= 0 ? fd->res[l->res].key : "");
+        w16(&b, l->qty);
+        w8(&b, l->taken);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "GIFT");
+    w32(&b, FARM_GIFTS);
+    for (unsigned k = 0; k < FARM_GIFTS; k++) {
+        const farm_gift *g = &f->gifts[k];
+        w8(&b, g->kind);
+        w16(&b, g->species);
+        w8(&b, g->level);
+        w32(&b, g->pid);
+        wbytes(&b, g->ivs, 6);
+        w64(&b, g->expires);
     }
     sec_end(&b, s);
 
@@ -986,6 +1063,12 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
             m->egg_left = r16(&r);
             if (r.err) return false;
         }
+        if (r.at < r.n) {
+            m->trip = (int8_t)r8(&r);
+            m->loan_until = r64(&r);
+            if (r.err) return false;
+            if (m->trip >= FARM_TRIPS) m->trip = -1;
+        }
         if (!(m->energy >= 0 && m->energy <= FARM_ENERGY_MAX)) m->energy = FARM_ENERGY_MAX;
     }
     return !b->err;
@@ -999,8 +1082,8 @@ static bool r_jobs(rbuf *b, farm *f, const farmdata *fd) {
         char key[FD_KEY];
         rkey(b, key);
         uint32_t points = r32(b);
-        int place = fd_place_find(fd, key);
-        if (place >= 0 && !b->err) farm_job_add(f, pid, otid, place, points);
+        int place = strcmp(key, "@esploratore") ? fd_place_find(fd, key) : FARM_JOB_EXPLORER;
+        if ((place >= 0 || place == FARM_JOB_EXPLORER) && !b->err) farm_job_add(f, pid, otid, place, points);
     }
     return !b->err;
 }
@@ -1071,6 +1154,97 @@ static bool r_plans(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+static int key_res(const farmdata *fd, const char *key) { return key[0] ? fd_res_find(fd, key) : -1; }
+static int key_place(const farmdata *fd, const char *key) { return key[0] ? fd_place_find(fd, key) : -1; }
+
+static bool r_trips(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 64) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_trip t;
+        char key[FD_KEY];
+        memset(&t, 0, sizeof(t));
+        t.kind = r8(b);
+        rkey(b, key);
+        t.region = -1;
+        for (unsigned i = 0; i < fd->region_count; i++)
+            if (!strcmp(fd->regions[i].key, key)) t.region = (int16_t)i;
+        t.start = r64(b);
+        t.end = r64(b);
+        t.n = r8(b);
+        for (unsigned j = 0; j < FARM_TRIP_TEAM; j++) t.mon[j] = r32(b);
+        t.money = r32(b);
+        rkey(b, key);
+        t.res = (int16_t)key_res(fd, key);
+        t.qty = r16(b);
+        t.rep = r8(b);
+        rkey(b, key);
+        t.job_place = (int16_t)key_place(fd, key);
+        if (t.n > FARM_TRIP_TEAM || t.kind > TRIP_RESCUE) return false;
+        if (t.kind == TRIP_EXPLORE && t.region < 0) t.kind = TRIP_NONE; // regione sparita: si torna subito
+        if (k < FARM_TRIPS && !b->err) f->trips[k] = t;
+    }
+    return !b->err;
+}
+
+static bool r_rescue(rbuf *b, farm *f, const farmdata *fd) {
+    char key[FD_KEY];
+    farm_rescue *r = &f->rescue;
+    f->rep_points = r32(b);
+    r->day = r64(b);
+    r->kind = r8(b);
+    r->type = r8(b);
+    r->count = r8(b);
+    rkey(b, key);
+    r->place = (int16_t)key_place(fd, key);
+    r->job_level = r8(b);
+    r->hours = r8(b);
+    r->money = r32(b);
+    rkey(b, key);
+    r->res = (int16_t)key_res(fd, key);
+    r->qty = r16(b);
+    r->rep = r8(b);
+    r->taken = r8(b) != 0;
+    return !b->err;
+}
+
+static bool r_loan(rbuf *b, farm *f, const farmdata *fd) {
+    char key[FD_KEY];
+    farm_loan *l = &f->loan;
+    l->day = r64(b);
+    l->species = r16(b);
+    l->level = r8(b);
+    l->pid = r32(b);
+    rbytes(b, l->ivs, 6);
+    rkey(b, key);
+    l->place = (int16_t)key_place(fd, key);
+    l->job_level = r8(b);
+    l->hours = r8(b);
+    l->money = r32(b);
+    rkey(b, key);
+    l->res = (int16_t)key_res(fd, key);
+    l->qty = r16(b);
+    l->taken = r8(b) != 0;
+    return !b->err;
+}
+
+static bool r_gifts(rbuf *b, farm *f) {
+    uint32_t n = r32(b);
+    if (n > 64) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_gift g;
+        g.kind = r8(b);
+        g.species = r16(b);
+        g.level = r8(b);
+        g.pid = r32(b);
+        rbytes(b, g.ivs, 6);
+        g.expires = r64(b);
+        if (g.kind > GIFT_WILD) return false;
+        if (k < FARM_GIFTS && !b->err) f->gifts[k] = g;
+    }
+    return !b->err;
+}
+
 static bool r_daycare(rbuf *b, farm *f) {
     uint32_t n = r32(b);
     if (n > 64) return false;
@@ -1098,6 +1272,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     // Luoghi di default (come una partita nuova, ma senza iniziali): quelli
     // aggiunti ai TSV dopo il salvataggio partono cosi'.
     f->agency_day = -1;
+    f->rescue.day = -1;
+    f->loan.day = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -1127,6 +1303,10 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "AGEN", 4)) ok = r_agency(&s, f);
         else if (!memcmp(tag, "PLAN", 4)) ok = r_plans(&s, f, fd);
         else if (!memcmp(tag, "DAYC", 4)) ok = r_daycare(&s, f);
+        else if (!memcmp(tag, "TRIP", 4)) ok = r_trips(&s, f, fd);
+        else if (!memcmp(tag, "RESC", 4)) ok = r_rescue(&s, f, fd);
+        else if (!memcmp(tag, "LOAN", 4)) ok = r_loan(&s, f, fd);
+        else if (!memcmp(tag, "GIFT", 4)) ok = r_gifts(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {
@@ -1136,6 +1316,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     // Un Pokemon in un luogo non piu' valido o in un posto doppio torna libero.
     for (unsigned i = 0; i < f->mon_count; i++) {
         farm_mon *m = &f->mons[i];
+        if (m->trip >= 0 && f->trips[m->trip].kind == TRIP_NONE) m->trip = -1; // viaggio perso
+        if (m->trip >= 0) m->place = -1;
         if (m->place < 0) continue;
         int other = farm_slot_mon(f, m->place, m->slot);
         bool bad_place = fd->places[m->place].kind == PLACE_SERVICE && !farm_is_daycare(fd, m->place);

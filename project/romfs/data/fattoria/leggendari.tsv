@@ -1,96 +1,99 @@
 # Leggendari, misteriosi e Ultracreature di Unbound: mai in vendita all'Agenzia,
-# arrivano solo come ricompensa dei clienti speciali. Una specie per riga (nome
-# inglese, come in species.tsv); il nome vale per tutte le forme. Nel blocco 4
-# della fase 3 si aggiunge la colonna dell'aura. Nomi come li scrive la ROM (Blacphalon, 10 lettere).
-Articuno
-Zapdos
-Moltres
-Mewtwo
-Mew
-Raikou
-Entei
-Suicune
-Lugia
-Ho-Oh
-Celebi
-Regirock
-Regice
-Registeel
-Latias
-Latios
-Kyogre
-Groudon
-Rayquaza
-Jirachi
-Deoxys
-Uxie
-Mesprit
-Azelf
-Dialga
-Palkia
-Heatran
-Regigigas
-Giratina
-Cresselia
-Phione
-Manaphy
-Darkrai
-Shaymin
-Arceus
-Victini
-Cobalion
-Terrakion
-Virizion
-Tornadus
-Thundurus
-Reshiram
-Zekrom
-Landorus
-Kyurem
-Keldeo
-Meloetta
-Genesect
-Xerneas
-Yveltal
-Zygarde
-Diancie
-Hoopa
-Volcanion
-Type: Null
-Silvally
-Tapu Koko
-Tapu Lele
-Tapu Bulu
-Tapu Fini
-Cosmog
-Cosmoem
-Solgaleo
-Lunala
-Nihilego
-Buzzwole
-Pheromosa
-Xurkitree
-Celesteela
-Kartana
-Guzzlord
-Necrozma
-Magearna
-Marshadow
-Poipole
-Naganadel
-Stakataka
-Blacphalon
-Zeraora
-Meltan
-Melmetal
-Zacian
-Zamazenta
-Eternatus
-Kubfu
-Urshifu
-Zarude
-Regieleki
-Regidrago
-Glastrier
-Spectrier
-Calyrex
+# arrivano solo come ricompensa dei clienti speciali. Nomi come li scrive la ROM
+# (Blacphalon, 10 lettere); il nome vale per tutte le forme. Colonne separate da tab:
+# nome	aura (quando lavora in un posto; al massimo 3 attive, - = nessuna: +10% al suo luogo)
+# Aure: sole, pioggia, meteo (niente temporali ne' malus del meteo), stagione (Orto,
+# Frutteto e Prato ignorano la stagione), sorpresa, terme, fatica (-30%), amicizia (x2),
+# agenzia (un'offerta in piu'), luogo:<chiave>:<x>, notte:<chiave>, rare:<chiave>.
+Articuno	luogo:ghiacciaio:1.5
+Zapdos	luogo:eolico:1.5
+Moltres	luogo:cratere:1.5
+Mewtwo	-
+Mew	agenzia
+Raikou	-
+Entei	-
+Suicune	-
+Lugia	rare:lago
+Ho-Oh	amicizia
+Celebi	stagione
+Regirock	luogo:miniera:1.5
+Regice	luogo:ghiacciaio:1.5
+Registeel	luogo:fucina:1.5
+Latias	-
+Latios	-
+Kyogre	pioggia
+Groudon	sole
+Rayquaza	meteo
+Jirachi	sorpresa
+Deoxys	-
+Uxie	-
+Mesprit	-
+Azelf	-
+Dialga	-
+Palkia	-
+Heatran	terme
+Regigigas	-
+Giratina	-
+Cresselia	fatica
+Phione	-
+Manaphy	-
+Darkrai	notte:grotta
+Shaymin	-
+Arceus	-
+Victini	-
+Cobalion	-
+Terrakion	-
+Virizion	-
+Tornadus	-
+Thundurus	-
+Reshiram	-
+Zekrom	-
+Landorus	-
+Kyurem	-
+Keldeo	-
+Meloetta	-
+Genesect	-
+Xerneas	-
+Yveltal	-
+Zygarde	-
+Diancie	-
+Hoopa	-
+Volcanion	-
+Type: Null	-
+Silvally	-
+Tapu Koko	-
+Tapu Lele	-
+Tapu Bulu	-
+Tapu Fini	-
+Cosmog	-
+Cosmoem	-
+Solgaleo	-
+Lunala	-
+Nihilego	-
+Buzzwole	-
+Pheromosa	-
+Xurkitree	-
+Celesteela	-
+Kartana	-
+Guzzlord	-
+Necrozma	-
+Magearna	-
+Marshadow	-
+Poipole	-
+Naganadel	-
+Stakataka	-
+Blacphalon	-
+Zeraora	-
+Meltan	-
+Melmetal	-
+Zacian	-
+Zamazenta	-
+Eternatus	-
+Kubfu	-
+Urshifu	-
+Zarude	-
+Regieleki	-
+Regidrago	-
+Glastrier	-
+Spectrier	-
+Calyrex	-

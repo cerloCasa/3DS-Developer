@@ -1,5 +1,7 @@
 #include "sim.h"
 
+#include "aura.h"
+#include "away.h"
 #include "nursery.h"
 
 #include <stdlib.h>
@@ -195,6 +197,8 @@ typedef struct {
     near_pair *near;
     unsigned near_count;
     unsigned mon_count; // Pokemon all'inizio dello stato (quelli nuovi entrano dal minuto dopo)
+    farm_aura_state au; // aure dei leggendari al lavoro
+    uint64_t season_free; // luoghi che ignorano la stagione (aura di Celebi)
     bool dirty;         // assegnazioni, uova o mosse cambiate: lo stato va rifatto
     unsigned *far;      // coppie di amici con il compagno in un altro luogo (o via)
     unsigned far_count;
@@ -264,9 +268,24 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
         c->types = mon_types(gd, m->species);
         c->traits = farm_traits(m->pid);
         c->job = -1;
+        if (farm_mon_is_away(m)) {
+            // In viaggio: esploratore, o il mestiere chiesto dalla missione di soccorso.
+            const farm_trip *t = &f->trips[m->trip];
+            int place = t->kind == TRIP_EXPLORE ? FARM_JOB_EXPLORER : t->job_place;
+            if (place != -1) c->job = farm_job_index(f, m->pid, m->otid, place, create);
+            continue;
+        }
         if (!is_worker(fd, m)) continue;
         c->fixed = sim_mon_static(f, fd, gd, i);
         c->job = farm_job_index(f, m->pid, m->otid, m->place, create);
+    }
+    farm_auras(f, fd, &S->au);
+    if (farm_aura_on(&S->au, AURA_SEASON)) {
+        static const char *const KEYS[] = {"orto", "frutteto", "prato"};
+        for (unsigned k = 0; k < 3; k++) {
+            int p = fd_place_find(fd, KEYS[k]);
+            if (p >= 0 && p < 64) S->season_free |= 1ull << p;
+        }
     }
     // Squadra di tipi: almeno 3 Pokemon, ognuno con un tipo favorito diverso.
     for (unsigned p = 0; p < f->place_count; p++) {
@@ -318,16 +337,23 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
     uint32_t types = S->mc[i].types, tr = S->mc[i].traits;
     const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
     bool lantern = tool && tool->fx == TOOL_FX_LANTERN;
+    // Aure: Groudon e Kyogre fissano il meteo all'aperto, Rayquaza toglie temporali e malus.
+    bool calm = farm_aura_on(&S->au, AURA_CALM);
+    sim_weather w = c->w;
+    if (p->outdoor && S->au.weather >= 0) w = (sim_weather)S->au.weather;
+    if (calm && w == WEATHER_STORM) w = WEATHER_CLOUDY;
+    bool night = c->night || (m->place < 64 && (S->au.night_places >> m->place & 1));
     float r = 1.0f;
-    if (p->kind == PLACE_FIELD) r *= fd_season_mult(S->fd, c->season, m->place, place_output(S->f, S->fd, m->place));
+    if (p->kind == PLACE_FIELD && !(m->place < 64 && (S->season_free >> m->place & 1)))
+        r *= fd_season_mult(S->fd, c->season, m->place, place_output(S->f, S->fd, m->place));
     if (p->outdoor) {
-        switch (c->w) {
+        switch (w) {
         case WEATHER_SUN:
             if (types & (BIT(T_FIRE) | BIT(T_GRASS))) r *= 1.2f;
             break;
         case WEATHER_RAIN:
             if (types & BIT(T_WATER)) r *= 1.3f;
-            else if (types & BIT(T_FIRE)) r *= 0.8f;
+            else if ((types & BIT(T_FIRE)) && !calm) r *= 0.8f;
             break;
         case WEATHER_SNOW:
             if (types & BIT(T_ICE)) r *= 1.3f;
@@ -338,11 +364,11 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
             break;
         default: break;
         }
-    } else if (c->w == WEATHER_STORM && !strcmp(p->key, "eolico")) {
+    } else if (w == WEATHER_STORM && !strcmp(p->key, "eolico")) {
         r *= 1.3f; // il Parco eolico e' al chiuso, ma il vento del temporale aiuta
     }
-    if (tr & TRAIT_RAIN) r *= c->w == WEATHER_RAIN ? 1.15f : c->w == WEATHER_SUN ? 0.95f : 1.0f;
-    if (c->night) {
+    if (tr & TRAIT_RAIN) r *= w == WEATHER_RAIN ? 1.15f : (w == WEATHER_SUN && !calm) ? 0.95f : 1.0f;
+    if (night) {
         if (types & NIGHT_TYPES) r *= 1.25f;
         else if (!lantern) r *= 0.9f;
         r *= p->night_mult;
@@ -414,6 +440,8 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
     r *= time_part(S, i, c) * tool_part(S, i, c) * company_part(S, i, c);
     r *= 1.0f - farm_mon_boredom(m, c->t) / 100.0f;
     if (farm_mon_is_cold(m, c->t)) r *= 0.5f;
+    if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place];
+    if (m->place < 64 && (S->au.local_boost >> m->place & 1)) r *= AURA_LOCAL_BONUS;
     return r;
 }
 
@@ -494,12 +522,13 @@ static void pairs_update(sim_state *S, const tctx *c) {
 }
 
 // true se ha imparato mosse nuove (la resa delle mosse da lavoro puo' cambiare).
-static bool gain_exp(farm *f, const farmdata *fd, const gamedata *gd, farm_mon *m, sim_report *rep) {
+// place_level: livello del luogo (in missione di soccorso vale AWAY_RESCUE_EXP_LEVEL).
+static bool gain_exp(const farmdata *fd, const gamedata *gd, farm_mon *m, unsigned place_level, sim_report *rep) {
     if (m->origin == MON_LOAN || ++m->exp_min < 60) return false;
     m->exp_min = 0;
     const gd_species *sp = gd ? gd_species_get(gd, m->species) : NULL;
     uint32_t max = sp ? gd_exp_for_level(sp->growth, 100) : UINT32_MAX;
-    uint32_t add = EXP_PER_HOUR_PER_LEVEL * f->places[m->place].level;
+    uint32_t add = EXP_PER_HOUR_PER_LEVEL * place_level;
     m->exp = m->exp > max - add ? max : m->exp + add;
     if (!sp) return false;
     uint8_t lvl = gd_level_from_exp(sp->growth, m->exp);
@@ -526,25 +555,36 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     if (m->buff_soup) m->buff_soup--;
     if (m->buff_icecream) m->buff_icecream--;
     if (m->buff_block) m->buff_block--;
-    if (!mc->working) {
-        m->energy += REST_PER_MIN;
-        if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
-        return;
-    }
     const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
     float drain = DRAIN_PER_MIN;
     if (mc->traits & TRAIT_TIRELESS) drain *= 0.75f;
     if (mc->traits & TRAIT_GLUTTON) drain *= 1.1f;
     if (tool) drain *= tool->drain;
+    if (farm_aura_on(&S->au, AURA_STAMINA)) drain *= AURA_STAMINA_MULT;
     if (m->buff_icecream && c->season == SEASON_SUMMER) drain = 0.0f;
+    unsigned job_pts = (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
+    if (farm_mon_is_away(m)) {
+        // In viaggio: fatica e mestiere; in missione di soccorso anche EXP.
+        m->energy -= drain;
+        if (m->energy < 0.0f) m->energy = 0.0f;
+        if (mc->job >= 0) f->jobs[mc->job].points += job_pts;
+        if (f->trips[m->trip].kind == TRIP_RESCUE && gain_exp(S->fd, S->gd, m, AWAY_RESCUE_EXP_LEVEL, rep))
+            S->dirty = true;
+        return;
+    }
+    if (!mc->working) {
+        m->energy += REST_PER_MIN;
+        if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
+        return;
+    }
     m->energy -= drain;
     if (m->energy < 0.0f) m->energy = 0.0f;
     m->work_min++;
-    if (mc->job >= 0 && !farm_mon_is_cold(m, c->t))
-        f->jobs[mc->job].points += (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
-    if (gain_exp(f, S->fd, S->gd, m, rep)) S->dirty = true;
-    // +1 ogni 2 ore: 20 unita' al minuto, di piu' con Sciarpa colorata e Chic Ball.
-    m->friend_acc += (uint16_t)(20.0f * (tool ? tool->friend : 1.0f) + 0.5f);
+    if (mc->job >= 0 && !farm_mon_is_cold(m, c->t)) f->jobs[mc->job].points += job_pts;
+    if (gain_exp(S->fd, S->gd, m, f->places[m->place].level, rep)) S->dirty = true;
+    // +1 ogni 2 ore: 20 unita' al minuto, di piu' con Sciarpa colorata e Chic Ball (x2 con Ho-Oh).
+    float fm = (tool ? tool->friend : 1.0f) * (farm_aura_on(&S->au, AURA_FRIENDS) ? 2.0f : 1.0f);
+    m->friend_acc += (uint16_t)(20.0f * fm + 0.5f);
     if (m->friend_acc >= FARM_FRIEND_UNIT) {
         m->friend_acc -= FARM_FRIEND_UNIT;
         if (m->friendship < FARM_FRIENDSHIP_MAX) m->friendship++;
@@ -664,6 +704,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         pairs_update(&S, &c);
         for (unsigned i = 0; i < S.mon_count; i++) mon_minute(&S, i, &c, rep);
         if (nursery_daycare_minute(f, fd, gd, t, rep)) S.dirty = true;
+        if (away_minute(f, fd, gd, t, rep)) S.dirty = true;
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);

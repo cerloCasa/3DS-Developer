@@ -16,6 +16,8 @@
 #include "gen3text.h"
 #include "farmrom.h"
 #include "nursery.h"
+#include "aura.h"
+#include "away.h"
 #include "pkedit.h"
 #include "roster.h"
 #include "savefile.h"
@@ -818,15 +820,15 @@ static void test_agency(void) {
     farm f;
     farm_new(&f, &FD, &GD, T0);
     CHECK(f.agency_day == -1 && !f.offer_count, "agenzia mai aperta");
-    roster_refresh(&f, &pool);
+    roster_refresh(&f, &FD, &pool);
     CHECK(f.offer_count == ROSTER_OFFERS && f.agency_day == T0 / SIM_MINUTES_PER_DAY, "prime offerte");
     memcpy(a, f.offers, sizeof(a));
     f.offers[1].taken = true;
     sim_advance(&f, &FD, &GD, T0 + 600, NULL);
-    roster_refresh(&f, &pool);
+    roster_refresh(&f, &FD, &pool);
     CHECK(f.offers[1].taken && f.offers[0].pid == a[0].pid, "le offerte sono cambiate nello stesso giorno");
     sim_advance(&f, &FD, &GD, T0 + SIM_MINUTES_PER_DAY, NULL);
-    roster_refresh(&f, &pool);
+    roster_refresh(&f, &FD, &pool);
     CHECK(!f.offers[1].taken && f.offers[0].pid != a[0].pid, "offerte del giorno dopo");
 
     // Assunzione.
@@ -948,7 +950,7 @@ static void test_agency_file(void) {
     roster_pool_build(&pool, &GD, &FD, BST, BST_N);
     farm f, g;
     plan_farm(&f);
-    roster_refresh(&f, &pool);
+    roster_refresh(&f, &FD, &pool);
     f.offers[2].taken = true;
     f.offers[3].shiny = true;
     copy_farm(&g, &f);
@@ -1333,6 +1335,403 @@ static void test_records(void) {
     CHECK(!strcmp(pm.nickname, "Fiammella"), "soprannome perso: %s", pm.nickname);
 }
 
+
+// --- Esplorazioni, soccorso, prestiti e aure (fase 3, blocco 4) ------------------------
+
+static int add_plain(farm *f, const char *name, unsigned level, uint32_t pid) {
+    static const uint8_t IV[6] = {15, 15, 15, 15, 15, 15};
+    return farm_add_internal(f, &GD, (uint16_t)species_id(name), (uint8_t)level, pid, IV);
+}
+
+// Primo giorno dal 10 giugno 2026 con il meteo voluto (alle 12).
+static int64_t day_with(sim_weather w) {
+    for (int k = 0; k < 400; k++) {
+        sim_date d;
+        int64_t t = T0 + (int64_t)k * SIM_MINUTES_PER_DAY + 4 * 60;
+        sim_date_from_minutes(t, &d);
+        if (sim_weather_for(d.year, d.month, d.day) == w) return t;
+    }
+    printf("meteo %d mai trovato\n", w), exit(2);
+}
+
+static void aura_farm(farm *f) {
+    farm_new(f, &FD, &GD, T0);
+    f->places[P("dormitorio")].level = 5;
+    for (unsigned p = 0; p < FD.place_count; p++)
+        if (FD.places[p].kind != PLACE_SERVICE) f->places[p].owned = true, f->places[p].level = 3;
+    farm_set_choice(f, &FD, P("miniera"), R("minerale"));
+    farm_set_choice(f, &FD, P("grotta"), R("minifunghi"));
+}
+
+static float rate_of(const farm *f, int m, int64_t t) { return sim_mon_rate(f, &FD, &GD, (unsigned)m, t); }
+
+static void test_auras(void) {
+    printf("aure dei leggendari\n");
+    CHECK(fd_legend_aura(&FD, species_id("Groudon"))->kind == AURA_SUN, "aura di Groudon");
+    CHECK(fd_legend_aura(&FD, species_id("Mewtwo"))->kind == AURA_NONE, "Mewtwo senza aura");
+    CHECK(!fd_legend_aura(&FD, species_id("Pikachu")), "Pikachu leggendario");
+    const fd_aura *rr = fd_legend_aura(&FD, species_id("Regirock"));
+    CHECK(rr->kind == AURA_PLACE && rr->place == P("miniera") && rr->mult == 1.5f, "aura di Regirock");
+
+    farm f;
+    aura_farm(&f);
+    int w = add_plain(&f, "Geodude", 30, calm_pid(0, 1000));
+    farm_assign(&f, &FD, (unsigned)w, P("miniera"), 1);
+    int64_t t = T0 + 4 * 60;
+    float base = rate_of(&f, w, t);
+    int reg = add_plain(&f, "Regirock", 40, 7);
+    farm_assign(&f, &FD, (unsigned)reg, P("orto"), 1);
+    CHECK(fabs(rate_of(&f, w, t) / base - 1.5f) < 1e-4, "Miniera x1,5 con Regirock: %.3f", rate_of(&f, w, t) / base);
+    farm_aura_state au;
+    farm_auras(&f, &FD, &au);
+    CHECK(au.active_count == 1 && farm_aura_on(&au, AURA_PLACE), "aure attive");
+    // Un leggendario a riposo, in pensione o in un uovo non conta.
+    farm_unassign(&f, (unsigned)reg);
+    CHECK(fabs(rate_of(&f, w, t) - base) < 1e-4, "aura di un leggendario a riposo");
+    farm_free(&f);
+
+    // Groudon: sole all'aperto anche quando piove (Fuoco: x1,2 invece di x0,8).
+    aura_farm(&f);
+    int ch = add_plain(&f, "Charmander", 20, calm_pid(0, 3000));
+    farm_assign(&f, &FD, (unsigned)ch, P("orto"), 1);
+    int64_t rain = day_with(WEATHER_RAIN);
+    base = rate_of(&f, ch, rain);
+    int gr = add_plain(&f, "Groudon", 50, 11);
+    farm_assign(&f, &FD, (unsigned)gr, P("miniera"), 1);
+    CHECK(fabs(rate_of(&f, ch, rain) / base - 1.5f) < 1e-3, "Groudon con la pioggia: %.3f", rate_of(&f, ch, rain) / base);
+    int ky = add_plain(&f, "Kyogre", 50, 13);
+    farm_assign(&f, &FD, (unsigned)ky, P("miniera"), 2);
+    farm_auras(&f, &FD, &au);
+    CHECK(au.weather == WEATHER_SUN, "Groudon e Kyogre: vince il primo");
+    farm_free(&f);
+
+    // Rayquaza: niente temporali (campo x0,9 tolto).
+    aura_farm(&f);
+    w = add_plain(&f, "Bidoof", 20, calm_pid(0, 5000));
+    farm_assign(&f, &FD, (unsigned)w, P("orto"), 1);
+    int64_t storm = day_with(WEATHER_STORM);
+    base = rate_of(&f, w, storm);
+    int ray = add_plain(&f, "Rayquaza", 50, 17);
+    farm_assign(&f, &FD, (unsigned)ray, P("miniera"), 1);
+    CHECK(fabs(rate_of(&f, w, storm) * 0.9f / base - 1.0f) < 1e-3, "Rayquaza col temporale");
+    farm_free(&f);
+
+    // Celebi: l'Orto d'inverno non perde il 20%.
+    aura_farm(&f);
+    w = add_plain(&f, "Bidoof", 20, calm_pid(0, 5000));
+    farm_assign(&f, &FD, (unsigned)w, P("orto"), 1);
+    int64_t winter = sim_minutes_from_date(2027, 1, 12, 12, 0);
+    sim_date wd;
+    sim_date_from_minutes(winter, &wd);
+    base = rate_of(&f, w, winter);
+    int ce = add_plain(&f, "Celebi", 50, 19);
+    farm_assign(&f, &FD, (unsigned)ce, P("miniera"), 1);
+    float want = 1.0f / fd_season_mult(&FD, SEASON_WINTER, P("orto"), R("bacche"));
+    CHECK(fabs(rate_of(&f, w, winter) / base - want) < 1e-3, "Celebi d'inverno: %.3f", rate_of(&f, w, winter) / base);
+    farm_free(&f);
+
+    // Darkrai: la Grotta e' sempre di notte.
+    aura_farm(&f);
+    w = add_plain(&f, "Zubat", 20, calm_pid(0, 7000));
+    farm_assign(&f, &FD, (unsigned)w, P("grotta"), 0);
+    int64_t noon = T0 + 4 * 60, evening = T0 + 13 * 60;
+    float at_night = rate_of(&f, w, evening);
+    int dk = add_plain(&f, "Darkrai", 50, 23);
+    farm_assign(&f, &FD, (unsigned)dk, P("miniera"), 1);
+    CHECK(fabs(rate_of(&f, w, noon) / at_night - 1.0f) < 1e-3, "Darkrai: %.3f", rate_of(&f, w, noon) / at_night);
+    farm_free(&f);
+
+    // Limite di 3 aure; un leggendario senza aura da' +10% al suo luogo.
+    aura_farm(&f);
+    const char *legends[] = {"Regirock", "Regice", "Registeel", "Moltres", "Mewtwo"};
+    for (unsigned k = 0; k < 5; k++) {
+        int m = add_plain(&f, legends[k], 50, 31 + k);
+        static const char *const AT[] = {"orto", "lago", "prato", "bosco", "frutteto"};
+        CHECK(farm_assign(&f, &FD, (unsigned)m, P(AT[k]), (unsigned)free_slot(&f, P(AT[k]))) == ASSIGN_OK, "%s", legends[k]);
+    }
+    farm_auras(&f, &FD, &au);
+    CHECK(au.active_count == 3 && au.place_mult[P("cratere")] == 1.0f, "Moltres oltre le 3 aure");
+    CHECK((au.local_boost >> P("bosco") & 1) && (au.local_boost >> P("frutteto") & 1), "+10%% ai luoghi");
+    CHECK(au.place_mult[P("ghiacciaio")] == 1.5f && au.place_mult[P("fucina")] == 1.5f, "aure di Regice e Registeel");
+    farm_free(&f);
+
+    // Cresselia (fatica -30%), Ho-Oh (amicizia x2), Mew (un'offerta in piu').
+    aura_farm(&f);
+    w = add_plain(&f, "Bidoof", 20, calm_pid(0, 5000));
+    farm_assign(&f, &FD, (unsigned)w, P("orto"), 1);
+    farm g;
+    copy_farm(&g, &f);
+    int cr = add_plain(&g, "Cresselia", 50, 41), ho = add_plain(&g, "Ho-Oh", 50, 43), mew = add_plain(&g, "Mew", 50, 47);
+    farm_assign(&g, &FD, (unsigned)cr, P("miniera"), 1);
+    farm_assign(&g, &FD, (unsigned)ho, P("miniera"), 2);
+    farm_assign(&g, &FD, (unsigned)mew, P("lago"), 0);
+    sim_advance(&f, &FD, &GD, T0 + 60, NULL);
+    sim_advance(&g, &FD, &GD, T0 + 60, NULL);
+    float drop_f = FARM_ENERGY_MAX - f.mons[w].energy, drop_g = FARM_ENERGY_MAX - g.mons[w].energy;
+    CHECK(fabs(drop_g / drop_f - AURA_STAMINA_MULT) < 1e-3, "Cresselia: fatica %.2f contro %.2f", drop_g, drop_f);
+    uint32_t fr_f = f.mons[w].friendship * FARM_FRIEND_UNIT + f.mons[w].friend_acc;
+    uint32_t fr_g = g.mons[w].friendship * FARM_FRIEND_UNIT + g.mons[w].friend_acc;
+    CHECK(fr_g - 70 * FARM_FRIEND_UNIT == 2 * (fr_f - 70 * FARM_FRIEND_UNIT), "Ho-Oh: amicizia %u contro %u", fr_g, fr_f);
+    roster_pool pool;
+    roster_pool_build(&pool, &GD, &FD, BST, BST_N);
+    roster_refresh(&g, &FD, &pool);
+    roster_refresh(&f, &FD, &pool);
+    CHECK(g.offer_count == ROSTER_OFFERS + 1 && f.offer_count == ROSTER_OFFERS, "Mew all'Agenzia");
+    roster_pool_free(&pool);
+    farm_free(&f);
+    farm_free(&g);
+}
+
+static void explore_farm(farm *f) {
+    farm_new(f, &FD, &GD, T0);
+    f->reputation = 10;
+    f->places[P("dormitorio")].level = 5;
+}
+
+static int region_of(const char *key) {
+    for (unsigned i = 0; i < FD.region_count; i++)
+        if (!strcmp(FD.regions[i].key, key)) return (int)i;
+    printf("regione %s mancante\n", key), exit(2);
+}
+
+static void test_explore(void) {
+    printf("esplorazioni\n");
+    CHECK(FD.region_count == 5, "%u regioni", FD.region_count);
+    farm f;
+    explore_farm(&f);
+    int forest = region_of("foresta");
+    unsigned bid = (unsigned)mon_by_name(&f, "Bidoof"), comb = (unsigned)mon_by_name(&f, "Combee");
+    unsigned rog = (unsigned)mon_by_name(&f, "Roggenrola");
+    unsigned team[3] = {comb, bid, rog};
+    f.reputation = 0;
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, team, 2) == AWAY_LOCKED, "regione bloccata");
+    f.reputation = 10;
+    CHECK(away_explore(&f, &FD, &GD, forest, 5, team, 2) == AWAY_HOURS, "5 ore");
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, team, 0) == AWAY_TEAM, "squadra vuota");
+    unsigned dup[2] = {comb, comb};
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, dup, 2) == AWAY_UNAVAILABLE, "Pokemon ripetuto");
+    unsigned only_bid[1] = {bid};
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, only_bid, 1) == AWAY_TYPES, "Bidoof nella Foresta");
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, team, 2) == AWAY_OK, "partenza");
+    CHECK(farm_mon_is_away(&f.mons[comb]) && f.mons[comb].place < 0 && f.mons[bid].place < 0, "in viaggio");
+    CHECK(farm_assign(&f, &FD, comb, P("orto"), 1) == ASSIGN_AWAY, "assegnato in viaggio");
+    farm_stock_add(&f.stock, R("succo"), 1, 1);
+    CHECK(farm_feed(&f, &FD, comb, R("succo")) == ACT_AWAY, "cibo in viaggio");
+    CHECK(away_explore(&f, &FD, &GD, forest, 8, team, 2) == AWAY_UNAVAILABLE, "gia' in viaggio");
+    // Tre esplorazioni al massimo.
+    int bugs[3];
+    for (int k = 0; k < 3; k++) bugs[k] = add_plain(&f, "Caterpie", 10, 900 + k);
+    for (int k = 0; k < 2; k++) {
+        unsigned one[1] = {(unsigned)bugs[k]};
+        CHECK(away_explore(&f, &FD, &GD, forest, 4, one, 1) == AWAY_OK, "esplorazione %d", k + 2);
+    }
+    unsigned last[1] = {(unsigned)bugs[2]};
+    CHECK(away_explore(&f, &FD, &GD, forest, 4, last, 1) == AWAY_BUSY, "quarta esplorazione");
+
+    uint32_t before = 0;
+    for (unsigned k = 0; k < FD.regions[forest].loot_count; k++)
+        before += farm_stock_count(&f.stock, FD.regions[forest].loot[k]);
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 8 * 60, &rep);
+    uint32_t after = 0;
+    for (unsigned k = 0; k < FD.regions[forest].loot_count; k++)
+        after += farm_stock_count(&f.stock, FD.regions[forest].loot[k]);
+    printf("  bottino: %u unita' da 3 viaggi\n", rep.loot);
+    CHECK(rep.trips == 3 && rep.loot > 0 && after - before == rep.loot, "bottino %u, magazzino +%u", rep.loot,
+          after - before);
+    CHECK(!farm_mon_is_away(&f.mons[comb]) && f.mons[comb].place < 0, "non e' tornato a riposo");
+    CHECK(f.mons[comb].energy < FARM_ENERGY_MAX - 25, "energia in viaggio %.1f", f.mons[comb].energy);
+    uint32_t pts = farm_job_points(&f, f.mons[comb].pid, f.mons[comb].otid, FARM_JOB_EXPLORER);
+    CHECK(pts == 8 * 60 * FARM_JOB_POINTS_PER_MIN || pts == 8 * 60 * 13, "punti da esploratore %u", pts);
+    farm_free(&f);
+}
+
+// Pokemon di un tipo (prima specie che lo ha).
+static int add_of_type(farm *f, unsigned type, uint32_t pid) {
+    for (unsigned id = 1; id < GD.species_count; id++)
+        if (GD.species[id].dex && (away_species_types(&GD, id) >> type & 1) && !fd_is_legend(&FD, id)) {
+            static const uint8_t IV[6] = {0};
+            return farm_add_internal(f, &GD, (uint16_t)id, 20, pid, IV);
+        }
+    return -1;
+}
+
+static void test_rescue(void) {
+    printf("missioni di soccorso\n");
+    farm f;
+    explore_farm(&f);
+    f.reputation = 1;
+    away_rescue_refresh(&f, &FD);
+    unsigned none[1] = {0};
+    CHECK(!f.rescue.count && away_rescue_accept(&f, &FD, &GD, none, 1) == AWAY_NO_OFFER, "soccorso con reputazione 1");
+    // Una missione di tipo e una di mestiere, cercando i giorni.
+    bool seen_type = false, seen_job = false;
+    for (int day = 1; day < 60 && !(seen_type && seen_job); day++) {
+        farm g;
+        explore_farm(&g);
+        g.last_seen = T0 + (int64_t)day * SIM_MINUTES_PER_DAY;
+        away_rescue_refresh(&g, &FD);
+        const farm_rescue r = g.rescue;
+        if ((r.kind == RESCUE_TYPE && seen_type) || (r.kind == RESCUE_JOB && seen_job)) {
+            farm_free(&g);
+            continue;
+        }
+        unsigned team[2];
+        unsigned n = r.count;
+        for (unsigned k = 0; k < n; k++) {
+            int m = r.kind == RESCUE_TYPE ? add_of_type(&g, r.type, 100 + k) : add_plain(&g, "Machop", 20, 100 + k);
+            team[k] = (unsigned)m;
+        }
+        if (r.kind == RESCUE_JOB) {
+            CHECK(away_rescue_accept(&g, &FD, &GD, team, n) == AWAY_REQUIREMENT, "mestiere troppo basso");
+            farm_job_add(&g, g.mons[team[0]].pid, g.mons[team[0]].otid, r.place, farm_job_points_for(r.job_level));
+        }
+        int64_t money = g.money;
+        uint32_t stock = r.res >= 0 ? farm_stock_count(&g.stock, r.res) : 0;
+        uint32_t exp = g.mons[team[0]].exp;
+        uint32_t job = r.kind == RESCUE_JOB ? farm_job_points(&g, g.mons[team[0]].pid, g.mons[team[0]].otid, r.place) : 0;
+        CHECK(away_rescue_accept(&g, &FD, &GD, team, n) == AWAY_OK, "missione accettata");
+        CHECK(away_rescue_accept(&g, &FD, &GD, team, n) == AWAY_TAKEN, "missione accettata due volte");
+        sim_report rep;
+        sim_advance(&g, &FD, &GD, g.last_seen + r.hours * 60, &rep);
+        CHECK(rep.rescues == 1 && g.money == money + r.money && g.rep_points == r.rep, "premio del soccorso");
+        CHECK(r.res < 0 || farm_stock_count(&g.stock, r.res) == stock + r.qty, "prodotto del soccorso");
+        CHECK(g.mons[team[0]].exp > exp, "nessuna EXP in missione");
+        if (r.kind == RESCUE_JOB)
+            CHECK(farm_job_points(&g, g.mons[team[0]].pid, g.mons[team[0]].otid, r.place) > job, "mestiere fermo");
+        seen_type |= r.kind == RESCUE_TYPE;
+        seen_job |= r.kind == RESCUE_JOB;
+        farm_free(&g);
+    }
+    CHECK(seen_type && seen_job, "missioni trovate: tipo %d, mestiere %d", seen_type, seen_job);
+    farm_free(&f);
+}
+
+static void test_loans(void) {
+    printf("prestiti\n");
+    roster_pool pool;
+    roster_pool_build(&pool, &GD, &FD, BST, BST_N);
+    farm f;
+    explore_farm(&f);
+    f.places[P("miniera")].owned = true;
+    unsigned offers = 0, days = 0;
+    int64_t first = -1;
+    for (int day = 0; day < 200; day++) {
+        f.last_seen = T0 + (int64_t)day * SIM_MINUTES_PER_DAY;
+        roster_loan_refresh(&f, &FD, &pool);
+        days++;
+        if (f.loan.species) {
+            offers++;
+            if (first < 0) first = f.last_seen;
+            CHECK(f.loan.level >= 40 && f.loan.level <= 70 && f.loan.job_level >= 5 && f.loan.job_level <= 9, "prestito");
+            CHECK((f.loan.money > 0) != (f.loan.res >= 0 && f.loan.qty > 0), "prezzo del prestito");
+            CHECK(f.places[f.loan.place].owned, "mestiere in un luogo non posseduto");
+        }
+    }
+    printf("  %u offerte in %u giorni\n", offers, days);
+    CHECK(offers > days / 4 && offers < days * 3 / 5, "%u prestiti in %u giorni", offers, days);
+
+    f.last_seen = first;
+    f.loan.day = -1;
+    roster_loan_refresh(&f, &FD, &pool);
+    f.money = 0;
+    f.loan.money = 1000, f.loan.res = -1; // prezzo in ₽ per il test
+    CHECK(roster_loan_accept(&f, &FD, &GD, NULL) == LOAN_NO_MONEY, "prestito senza soldi");
+    f.money = 5000;
+    unsigned beds = farm_beds_used(&f);
+    int m = -1;
+    CHECK(roster_loan_accept(&f, &FD, &GD, &m) == LOAN_OK && f.money == 4000, "prestito");
+    CHECK(roster_loan_accept(&f, &FD, &GD, NULL) == LOAN_TAKEN, "prestito preso due volte");
+    const farm_mon *x = &f.mons[m];
+    CHECK(x->origin == MON_LOAN && farm_beds_used(&f) == beds, "il prestito occupa un letto");
+    CHECK(farm_job_level(farm_job_points(&f, x->pid, x->otid, f.loan.place)) == f.loan.job_level, "mestiere del prestito");
+    CHECK(x->loan_until == first + f.loan.hours * 60, "scadenza del prestito");
+    roster_pool p2 = pool;
+    (void)p2;
+    farm_free(&f);
+
+    // Lavora senza EXP, non si congeda, non va in pensione, torna dal proprietario.
+    explore_farm(&f);
+    f.places[P("miniera")].owned = true;
+    f.places[P("pensione")].owned = true;
+    f.last_seen = first;
+    f.money = 1000000;
+    farm_stock_add(&f.stock, f.loan.res >= 0 ? f.loan.res : 0, 1, 0);
+    roster_loan_refresh(&f, &FD, &pool);
+    f.loan.res = -1, f.loan.money = 100;
+    roster_loan_accept(&f, &FD, &GD, &m);
+    uint32_t id = f.mons[m].id, exp = f.mons[m].exp;
+    int64_t until = f.mons[m].loan_until;
+    int place = f.loan.place;
+    CHECK(farm_assign(&f, &FD, (unsigned)m, P("pensione"), 0) == ASSIGN_NOT_HERE, "prestito in pensione");
+    CHECK(roster_dismiss(&f, &FD, &pool, (unsigned)m, NULL) == DISMISS_NOT_INTERNAL, "prestito congedato");
+    CHECK(farm_assign(&f, &FD, (unsigned)m, place, (unsigned)free_slot(&f, place)) == ASSIGN_OK, "prestito al lavoro");
+    unsigned team[1] = {(unsigned)m};
+    CHECK(away_explore(&f, &FD, &GD, region_of("foresta"), 4, team, 1) == AWAY_UNAVAILABLE, "prestito in esplorazione");
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, until - 1, &rep);
+    m = farm_mon_find(&f, id);
+    CHECK(m >= 0 && f.mons[m].exp == exp && f.mons[m].work_min > 0, "il prestito prende EXP o non lavora");
+    sim_advance(&f, &FD, &GD, until, &rep);
+    CHECK(farm_mon_find(&f, id) < 0 && rep.loans_ended == 1, "il prestito non e' tornato");
+    farm_free(&f);
+    roster_pool_free(&pool);
+}
+
+static void test_gifts_and_file(void) {
+    printf("regali e viaggi nel file\n");
+    farm f;
+    explore_farm(&f);
+    f.gifts[0] = (farm_gift){GIFT_EGG, (uint16_t)species_id("Oddish"), 1, 1234, {1, 2, 3, 4, 5, 6}, T0 + 24 * 60};
+    f.gifts[1] = (farm_gift){GIFT_WILD, (uint16_t)species_id("Caterpie"), 12, 99, {6, 5, 4, 3, 2, 1}, T0 + 60};
+    f.rep_points = 7;
+    unsigned team[2] = {(unsigned)mon_by_name(&f, "Combee"), (unsigned)mon_by_name(&f, "Bidoof")};
+    away_explore(&f, &FD, &GD, region_of("foresta"), 24, team, 2);
+    f.reputation = 4;
+    away_rescue_refresh(&f, &FD);
+    farm g;
+    copy_farm(&g, &f);
+    CHECK(same_state(&f, &g) && g.rep_points == 7 && g.trips[0].kind == TRIP_EXPLORE && g.gifts[1].level == 12 &&
+              g.rescue.day == f.rescue.day && farm_mon_is_away(&g.mons[team[0]]),
+          "viaggi, regali e offerte nel file");
+    farm_free(&g);
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 61, &rep);
+    CHECK(f.gifts[1].kind == GIFT_NONE && rep.gifts_lost == 1, "regalo non scaduto");
+    if (FD.rom) {
+        int m = -1;
+        CHECK(away_gift_accept(&f, &FD, &GD, 0, &m) == ACT_OK && farm_mon_is_egg(&f.mons[m]) &&
+                  f.mons[m].species == species_id("Oddish") && f.mons[m].egg_left > 0,
+              "uovo accolto");
+        CHECK(f.gifts[0].kind == GIFT_NONE, "regalo rimasto");
+    } else {
+        CHECK(away_gift_accept(&f, &FD, &GD, 0, NULL) == ACT_NO_ROM, "regalo senza ROM");
+    }
+    // Determinismo con un viaggio in corso, salvando e ricaricando.
+    farm a, b;
+    explore_farm(&a);
+    explore_farm(&b);
+    for (farm *x = &a; x; x = x == &a ? &b : NULL) {
+        unsigned t2[2] = {(unsigned)mon_by_name(x, "Combee"), (unsigned)mon_by_name(x, "Roggenrola")};
+        away_explore(x, &FD, &GD, region_of("foresta"), 24, t2, 2);
+    }
+    int64_t end = T0 + 2 * SIM_MINUTES_PER_DAY;
+    sim_advance(&a, &FD, &GD, end, NULL);
+    srand(5);
+    while (b.last_seen < end) {
+        int64_t nx = b.last_seen + 1 + rand() % 300;
+        sim_advance(&b, &FD, &GD, nx > end ? end : nx, NULL);
+        farm t;
+        copy_farm(&t, &b);
+        farm_free(&b);
+        b = t;
+    }
+    CHECK(same_state(&a, &b), "i viaggi rompono il determinismo");
+    farm_free(&a);
+    farm_free(&b);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -1366,8 +1765,14 @@ int main(int argc, char **argv) {
     test_agency();
     test_plans();
     test_agency_file();
+    test_auras();
+    test_explore();
+    test_rescue();
+    test_loans();
+    test_gifts_and_file();
     if (BST_ROM) {
         FD.rom = &FROM;
+        test_gifts_and_file(); // con la ROM: anche l'uovo accolto
         test_farmrom();
         test_breeding();
         test_fossils();

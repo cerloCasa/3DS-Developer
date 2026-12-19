@@ -18,7 +18,7 @@
 
 typedef enum { TIER_COMMON, TIER_UNCOMMON, TIER_RARE, TIER_VERY_RARE, TIER_COUNT } roster_tier;
 
-#define ROSTER_OFFERS 4         // offerte al giorno
+#define ROSTER_OFFERS 4         // offerte al giorno (una in piu' con l'aura di Mew)
 #define ROSTER_SHINY_PERMILLE 10 // 1%
 #define ROSTER_SHINY_PRICE 5    // prezzo x5
 #define ROSTER_LEVEL_MIN 5
@@ -48,7 +48,7 @@ uint32_t roster_price(unsigned bst, unsigned level, bool shiny);
 void roster_offers_for_day(const roster_pool *pool, int year, int month, int day, unsigned reputation,
                            unsigned count, farm_offer out[]);
 // Se il giorno di f->last_seen non e' quello delle offerte salvate, ne prepara di nuove.
-void roster_refresh(farm *f, const roster_pool *pool);
+void roster_refresh(farm *f, const farmdata *fd, const roster_pool *pool);
 
 typedef enum {
     HIRE_OK = 0,
@@ -67,6 +67,7 @@ typedef enum {
     DISMISS_BAD,        // indice non valido
     DISMISS_NOT_INTERNAL, // i Pokemon della banca tornano in banca, i prestiti al proprietario
     DISMISS_FAVORITE,   // prima va tolta la stella
+    DISMISS_AWAY,       // in viaggio
 } roster_dismiss_result;
 
 typedef struct {
@@ -78,3 +79,24 @@ typedef struct {
 // Congedo definitivo di un Pokemon interno (la conferma la chiede l'interfaccia).
 roster_dismiss_result roster_dismiss(farm *f, const farmdata *fd, const roster_pool *pool, unsigned mon,
                                      roster_dismiss_gain *gain);
+
+// --- Prestiti -----------------------------------------------------------------------------
+// Ogni tanto (40% dei giorni) un NPC offre un lavoratore forte per 24, 48 o 72 ore, in
+// cambio di ₽ o di prodotti. Lavora come un interno ma non occupa un letto, non prende
+// EXP, non si spedisce e non si congeda; allo scadere torna dal proprietario da solo.
+#define ROSTER_LOAN_PERCENT 40
+#define ROSTER_LOAN_OTID 0x4C4F414Eu // allenatore dei prestiti (si combina con il PID)
+
+void roster_loan_refresh(farm *f, const farmdata *fd, const roster_pool *pool);
+
+typedef enum {
+    LOAN_OK = 0,
+    LOAN_NONE,          // nessuna offerta oggi
+    LOAN_TAKEN,
+    LOAN_MAX,           // gia' 2 prestiti attivi
+    LOAN_NO_MONEY,
+    LOAN_NO_STOCK,
+} roster_loan_result;
+
+unsigned roster_loans_active(const farm *f);
+roster_loan_result roster_loan_accept(farm *f, const farmdata *fd, const gamedata *gd, int *mon);

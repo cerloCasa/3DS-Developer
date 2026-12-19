@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatti i blocchi 1, 2 e 3 di 4 (resa completa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni). I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2 e 3 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1015,7 +1015,7 @@ La fase 3 è divisa in 4 blocchi:
 1. Resa completa e stato dei Pokémon — **fatto**.
 2. Piani di turno, Agenzia con fasce e cromatici, congedo — **fatto**.
 3. Pensione e uova, catena delle schiuse, eredità del mestiere, fossili, Caramelle Rare e pietre (`pke_create_mon`, `pke_add_exp`, `pke_evolve`, servono la ROM) — **fatto**.
-4. Esplorazioni, missioni di soccorso, prestiti, aure dei leggendari.
+4. Esplorazioni, missioni di soccorso, prestiti, aure dei leggendari — **fatto**.
 
 Scelte del blocco 1:
 
@@ -1056,6 +1056,19 @@ Scelte del blocco 3:
 - **Caramella Rara**: +1 livello con le mosse nuove. **Pietre**: si cerca un'evoluzione con lo strumento del gioco che ha lo stesso nome inglese della risorsa (metodo CFRU 7; "solo femmine" controllato, altre condizioni no). Restano PID, mestiere, amicizia, livello e soprannome; il nome cambia solo se era quello della specie.
 - **Record**: `pke_create_mon` crea un record completo da un interno, cercando un PID cromatico vicino se serve. `pke_add_exp` aggiunge EXP con le mosse; `pke_evolve` fa evolvere un record. Serviranno nella fase 4 per le spedizioni e i rientri.
 - **Test**: le parti del blocco 3 si provano con la ROM vera (`FARMTEST_ROM`); senza ROM si saltano.
+
+Scelte del blocco 4:
+
+- **Viaggi**: esplorazioni e missioni di soccorso sono "viaggi" (`farm.trips`, 4 posti). Al massimo 3 esplorazioni e una missione insieme. Chi parte lascia il suo posto e torna a riposo alla fine. Uova e prestiti non partono. In viaggio la fatica è quella del lavoro, con tratti, strumenti e aure. Non si può assegnare, nutrire o congedare chi è in viaggio. Tutto si risolve nella simulazione, al minuto del ritorno, anche ad app chiusa.
+- **Regioni** (`regioni.tsv`): tipi richiesti, reputazione (1, 3, 5, 6, 8) e bottino pesato con risorse che esistono già. Le Grandi Perle non ci sono, perché non sono una risorsa.
+- **Bottino**: ore × somma di (0,5 + livello/100) × (1 + 5% per livello da Esploratore) × 0,5 unità, almeno 1, va direttamente in magazzino. È un valore di partenza per il bilanciamento (fase 9).
+- **Mestiere "Esploratore"**: è un mestiere come gli altri (10 punti al minuto in viaggio), salvato con la chiave `@esploratore`.
+- **Uova e selvatici trovati**: probabilità 2% + 1% ogni 4 ore (3%, 4%, 8%) per ciascuno. Specie a caso tra le forme base allevabili con un tipo della regione. Il selvatico ha il livello medio della squadra − 5. Restano in `farm.gifts` (4 posti) per 24 ore: il fattore li accoglie se ha un letto, altrimenti scadono. Servono i dati della ROM.
+- **Soccorso**: una missione al giorno, dalla reputazione 2. Due tipi: "N Pokémon di tipo T" (1–2) oppure "un Pokémon con mestiere ≥ 3–6 in un luogo posseduto". Durata 12 o 24 ore. Premio: ₽, un prodotto o un cibo e punti reputazione (+1 per il tipo, +2 per il mestiere, +1 se dura 24 ore), più il 5% di un uovo. In missione si prende EXP come in un luogo di livello 3 e sale il mestiere richiesto.
+- **Punti reputazione**: `farm.rep_points` li accumula; le soglie per salire di reputazione si decidono nella fase 5 con gli ordini.
+- **Prestiti**: un'offerta nel 40% dei giorni, specie non comune o rara, livello 40–70, mestiere 5–9 in un luogo posseduto, 24/48/72 ore. Il prezzo è livello × 30 ₽ al giorno, oppure, metà delle volte, prodotti per un valore simile. Il prestito ha un suo ID allenatore (`0x4C4F414E` combinato con il PID), così il suo mestiere non si mescola. Lo sconto per l'affinità dei clienti arriva nella fase 5.
+- **Aure**: colonna in `leggendari.tsv`. Contano i leggendari in un posto di lavoro, nell'ordine in cui sono arrivati in fattoria, fino a 3. Gli altri, e quelli senza aura, danno +10% al proprio luogo. L'aura di luogo vale ovunque lavori il leggendario. Se Groudon e Kyogre sono attivi insieme, vince il primo. Rayquaza trasforma il temporale in nuvoloso e toglie i malus (Fuoco sotto la pioggia, Amante della pioggia col sole). Le aure di Jirachi (sorprese), Heatran (Terme) e Lugia (risorse rare) sono già lette e attivabili, ma avranno effetto quando arrivano quelle funzioni (fase 6).
+- **Agenzia**: `roster_refresh` ora riceve anche `farmdata`, per l'offerta in più di Mew.
 
 ## Fasi
 

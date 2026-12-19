@@ -111,6 +111,43 @@ typedef struct {
 #define FD_WORK_MOVE_BONUS 0.20f
 #define FD_WORK_MOVE_MAX 2
 
+// Aura di un leggendario al lavoro (leggendari.tsv). Al massimo 3 attive.
+typedef enum {
+    AURA_NONE = 0,
+    AURA_SUN,       // campi all'aperto sempre con il sole
+    AURA_RAIN,      // campi all'aperto sempre con la pioggia
+    AURA_CALM,      // niente temporali ne' effetti negativi del meteo
+    AURA_SEASON,    // Orto, Frutteto e Prato fiorito ignorano la stagione
+    AURA_SURPRISE,  // una sorpresa positiva al giorno (sorprese: fase 6)
+    AURA_PLACE,     // un luogo x mult
+    AURA_SPA,       // le Terme non consumano Carbone (Terme: fase 6)
+    AURA_STAMINA,   // fatica -30% per tutti
+    AURA_NIGHT,     // un luogo sempre "di notte"
+    AURA_FRIENDS,   // amicizia x2 per tutti
+    AURA_RARE,      // un luogo: risorse rare x2 (risorse rare: fase 6)
+    AURA_AGENCY,    // Agenzia: un'offerta in piu' al giorno
+    AURA_COUNT
+} fd_aura_kind;
+
+typedef struct {
+    fd_aura_kind kind;
+    int16_t place;      // AURA_PLACE, AURA_NIGHT, AURA_RARE
+    float mult;         // AURA_PLACE
+} fd_aura;
+
+// Regione delle esplorazioni (regioni.tsv).
+#define FD_LOOT_MAX 8
+typedef struct {
+    char key[FD_KEY];
+    uint8_t reputation; // reputazione che la sblocca
+    uint32_t types;     // serve almeno un Pokemon di uno di questi tipi
+    uint32_t egg_types; // tipi delle uova e dei selvatici che si trovano
+    int16_t loot[FD_LOOT_MAX];
+    uint8_t weight[FD_LOOT_MAX];
+    uint8_t loot_count;
+    char name[LANG_COUNT][FD_NAME];
+} fd_region;
+
 typedef struct {
     fd_place *places;
     unsigned place_count;
@@ -127,11 +164,14 @@ typedef struct {
     fd_work_move *work_moves;
     unsigned work_move_count;
     uint16_t *legends;      // specie leggendarie (tutte le forme), da leggendari.tsv
+    fd_aura *legend_auras;  // stesso indice di legends
     unsigned legend_count;
     unsigned legend_unknown;// nomi di leggendari.tsv che Unbound non ha (ignorati)
     uint16_t *fossils;      // specie che escono da un Fossile, da fossili.tsv
     unsigned fossil_count;
     unsigned fossil_unknown;
+    fd_region *regions;
+    unsigned region_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -155,6 +195,7 @@ float fd_talent_mult(const farmdata *fd, unsigned species, int place, int res);
 float fd_season_mult(const farmdata *fd, fd_season s, int place, int res);
 
 bool fd_is_legend(const farmdata *fd, unsigned species);
+const fd_aura *fd_legend_aura(const farmdata *fd, unsigned species); // NULL se non e' leggendario
 const fd_tool *fd_tool_for(const farmdata *fd, int res); // NULL se non e' uno strumento
 // Mosse adatte al luogo fra le 4 indicate (non limitate a FD_WORK_MOVE_MAX).
 unsigned fd_work_moves_at(const farmdata *fd, const uint16_t moves[4], int place);

@@ -1,0 +1,7 @@
+# Regioni delle esplorazioni. Colonne separate da tab:
+# chiave	reputazione	tipi richiesti (almeno un Pokemon)	tipi di uova e selvatici	bottino (chiave:peso)	nome_it	nome_en
+foresta	1	Grass,Bug	Grass,Bug	erbe:4,ghicocche:3,miele:2,legna:3	Foresta antica	Ancient forest
+vette	3	Ice,Rock,Flying	Ice	cristalli:3,ghiaccio:4,frammenti:3	Vette innevate	Snowy peaks
+isole	5	Water,Flying	Water	perle:4,alghe:4,frutta:2	Isole lontane	Faraway islands
+rovine	6	Psychic,Ghost,Dark	Psychic,Ghost	polvere:6,fossile:3,pietrafocaia:1,pietraidrica:1,pietrafolgore:1,pietrafoglia:1,pietralunare:1	Rovine	Ruins
+vulcano	8	Fire,Ground	Fire	ossidiana:4,carbone:4,frammenti:3	Vulcano	Volcano

@@ -326,19 +326,83 @@ static bool load_work_moves(farmdata *fd, const char *dir, const gamedata *gd) {
 }
 
 // Nomi che Unbound non conosce si contano e si saltano: l'elenco copre tutte le generazioni.
+// Aura: -, sole, pioggia, meteo, stagione, sorpresa, terme, fatica, amicizia, agenzia,
+// luogo:<chiave>:<moltiplicatore>, notte:<chiave>, rare:<chiave>.
+static bool parse_aura(const farmdata *fd, const char *s, fd_aura *a) {
+    static const char *const SIMPLE[] = {"-", "sole", "pioggia", "meteo", "stagione", "sorpresa"};
+    static const fd_aura_kind SIMPLE_K[] = {AURA_NONE, AURA_SUN, AURA_RAIN, AURA_CALM, AURA_SEASON, AURA_SURPRISE};
+    memset(a, 0, sizeof(*a));
+    a->place = -1;
+    a->mult = 1.0f;
+    for (unsigned i = 0; i < 6; i++)
+        if (!strcmp(s, SIMPLE[i])) return a->kind = SIMPLE_K[i], true;
+    if (!strcmp(s, "terme")) return a->kind = AURA_SPA, true;
+    if (!strcmp(s, "fatica")) return a->kind = AURA_STAMINA, true;
+    if (!strcmp(s, "amicizia")) return a->kind = AURA_FRIENDS, true;
+    if (!strcmp(s, "agenzia")) return a->kind = AURA_AGENCY, true;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%s", s);
+    char *kind = strtok(buf, ":"), *place = strtok(NULL, ":"), *mult = strtok(NULL, ":");
+    if (!kind || !place) return false;
+    a->place = (int16_t)fd_place_find(fd, place);
+    if (a->place < 0) return false;
+    if (!strcmp(kind, "luogo") && mult) return a->kind = AURA_PLACE, a->mult = strtof(mult, NULL), a->mult > 0;
+    if (!strcmp(kind, "notte")) return a->kind = AURA_NIGHT, true;
+    if (!strcmp(kind, "rare")) return a->kind = AURA_RARE, true;
+    return false;
+}
+
 static bool load_legends(farmdata *fd, const char *dir, const gamedata *gd) {
     tsv t;
     if (!tsv_open(&t, dir, "leggendari.tsv")) return true; // facoltativo
     while (tsv_next(&t)) {
+        fd_aura aura;
+        if (!parse_aura(fd, t.n > 1 ? t.cols[1] : "-", &aura)) return tsv_close(&t), fail(fd, &t, "aura sconosciuta");
         if (!gd) continue;
         bool found = false;
         for (unsigned id = 1; id < gd->species_count; id++) {
             if (!gd->species[id].name || strcmp(gd->species[id].name, t.cols[0])) continue;
             found = true;
-            if (!grow((void **)&fd->legends, fd->legend_count, sizeof(uint16_t))) return tsv_close(&t), false;
+            if (!grow((void **)&fd->legends, fd->legend_count, sizeof(uint16_t)) ||
+                !grow((void **)&fd->legend_auras, fd->legend_count, sizeof(fd_aura)))
+                return tsv_close(&t), false;
+            fd->legend_auras[fd->legend_count] = aura;
             fd->legends[fd->legend_count++] = (uint16_t)id;
         }
         if (!found) fd->legend_unknown++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+// chiave  reputazione  tipi richiesti  tipi delle uova  bottino (chiave:peso,...)  nome_it  nome_en
+static bool load_regions(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "regioni.tsv")) return true; // facoltativo: senza, niente esplorazioni
+    while (tsv_next(&t)) {
+        if (t.n < 7) return tsv_close(&t), fail(fd, &t, "servono 7 colonne");
+        if (!grow((void **)&fd->regions, fd->region_count, sizeof(fd_region))) return tsv_close(&t), false;
+        fd_region *r = &fd->regions[fd->region_count];
+        memset(r, 0, sizeof(*r));
+        copy_key(r->key, t.cols[0]);
+        r->reputation = (uint8_t)atoi(t.cols[1]);
+        if (!parse_types(t.cols[2], &r->types) || !parse_types(t.cols[3], &r->egg_types))
+            return tsv_close(&t), fail(fd, &t, "tipo sconosciuto");
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s", t.cols[4]);
+        for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            char *colon = strchr(tok, ':');
+            if (!colon || r->loot_count >= FD_LOOT_MAX) return tsv_close(&t), fail(fd, &t, "bottino %s", tok);
+            *colon = '\0';
+            int res = fd_res_find(fd, tok);
+            if (res < 0) return tsv_close(&t), fail(fd, &t, "risorsa sconosciuta %s", tok);
+            r->loot[r->loot_count] = (int16_t)res;
+            r->weight[r->loot_count++] = (uint8_t)atoi(colon + 1);
+        }
+        if (!r->loot_count) return tsv_close(&t), fail(fd, &t, "bottino vuoto");
+        copy_name(r->name[LANG_IT], t.cols[5]);
+        copy_name(r->name[LANG_EN], t.cols[6]);
+        fd->region_count++;
     }
     tsv_close(&t);
     return true;
@@ -367,7 +431,8 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     memset(fd, 0, sizeof(*fd));
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
-              load_legends(fd, dir, gd) && load_fossils(fd, dir, gd);
+              load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
+              load_regions(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {
@@ -395,6 +460,8 @@ void farmdata_free(farmdata *fd) {
     free(fd->tools);
     free(fd->work_moves);
     free(fd->legends);
+    free(fd->legend_auras);
+    free(fd->regions);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }
@@ -435,6 +502,12 @@ float fd_season_mult(const farmdata *fd, fd_season s, int place, int res) {
         if ((e->res >= 0 && e->res == res) || (e->place >= 0 && e->place == place)) m *= e->mult;
     }
     return m;
+}
+
+const fd_aura *fd_legend_aura(const farmdata *fd, unsigned species) {
+    for (unsigned i = 0; i < fd->legend_count; i++)
+        if (fd->legends[i] == species) return &fd->legend_auras[i];
+    return NULL;
 }
 
 bool fd_is_legend(const farmdata *fd, unsigned species) {
