@@ -101,6 +101,8 @@ typedef struct {
     // Fase 3, blocco 4.
     int8_t trip;            // viaggio in corso (indice in farm.trips), -1 = in fattoria
     int64_t loan_until;     // prestiti: minuto in cui torna dal proprietario
+    // Fase 7, blocco 1.
+    float month_value;      // ₽ prodotti nel mese (prezzi base), per il Pokemon del mese
 } farm_mon;
 
 #define FARM_MON_FAVORITE 0x01
@@ -318,6 +320,8 @@ typedef enum {
     MAIL_SECRET,            // ricetta segreta scoperta (param = ricetta segreta, stars = come: lab_secret_source)
     MAIL_MYSTERY_EGG,       // sorpresa: uovo misterioso (species, pid, stars con MAIL_FLAG_EGG)
     MAIL_BESTIARY,          // traguardo del Bestiario (param = specie: 10, 25, 50) con un premio
+    MAIL_GOAL,              // obiettivo del Diario completato (param = obiettivo) con il premio
+    MAIL_MONTH_MON,         // Pokemon del mese (species, pid; param = mese 1..12)
     MAIL_KIND_COUNT
 } farm_mail_kind;
 #define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
@@ -448,6 +452,62 @@ typedef struct {
     uint16_t kept;          // tenuto in fattoria
 } farm_beast;
 
+// --- Fase 7, blocco 1: statistiche, registro dei mestieri, Pokemon del mese, Diario -----
+
+#define FARM_STATS_DAYS 30      // giorni nell'anello delle statistiche
+#define FARM_STATS_RES 160      // risorse contate (indice di farmdata)
+typedef enum {
+    INCOME_MARKET = 0,      // vendite al mercato
+    INCOME_ORDERS,          // ordini, contratti e premi dei clienti
+    INCOME_SHIPS,           // spedizioni del Molo
+    INCOME_STALL,           // Bancarella
+    INCOME_CONTESTS,        // premi dei concorsi
+    INCOME_TICKETS,         // Biglietteria
+    INCOME_OTHER,           // visitatori, Bestiario, soccorsi, congedi...
+    INCOME_COUNT
+} farm_income;
+typedef struct {
+    int32_t day;            // minuti / 1440 (0 = vuoto)
+    uint32_t income[INCOME_COUNT];
+    uint16_t coins_bought, coins_sold; // Monete di gioco cambiate
+    uint32_t produced[FARM_STATS_RES];
+    uint32_t work_min[FD_MAX_PLACES];  // minuti di lavoro per luogo
+} farm_day;
+typedef struct {
+    farm_day days[FARM_STATS_DAYS];
+    unsigned head;          // days[head] = ultimo giorno con dati
+    // Totali di sempre (restano anche dopo la Rifondazione).
+    uint64_t produced[FARM_STATS_RES];
+    uint64_t income[INCOME_COUNT];
+    uint32_t coins_bought, coins_sold;
+    uint64_t work_min;
+    uint32_t stars3;        // unita' prodotte a 3 stelle
+    uint32_t batches, hatched, fossils, trips, rescues, chased, levelups;
+    bool shiny;             // ha avuto almeno un cromatico
+} farm_stats;
+
+// Registro dei mestieri: una voce per specie che ha lavorato in fattoria.
+#define FARM_REGISTRY_MAX 512
+typedef struct {
+    uint16_t species;
+    uint32_t minutes;       // minuti di lavoro in tutto
+    uint8_t best_level;     // miglior livello di mestiere raggiunto
+    int16_t best_place;     // luogo di quel mestiere
+    uint16_t plaques;       // targhe del Pokemon del mese
+} farm_registry;
+
+// Targa del Pokemon del mese.
+#define FARM_PLAQUES 120
+typedef struct {
+    uint32_t pid, otid;
+    uint16_t species;
+    int32_t month;          // anno * 12 + mese - 1 del mese premiato
+    int16_t place;          // luogo principale (mestiere +1)
+    uint32_t value;         // ₽ prodotti nel mese (prezzi base)
+} farm_plaque;
+
+#define FARM_GOALS_MAX 64       // obiettivi del Diario (obiettivi.tsv)
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -537,6 +597,13 @@ typedef struct {
     // Fase 6, blocco 4.
     farm_beast beasts[FARM_BESTIARY_MAX]; // in ordine di primo incontro
     unsigned beast_count;
+    // Fase 7, blocco 1.
+    farm_stats stats;
+    farm_registry registry[FARM_REGISTRY_MAX];
+    unsigned registry_count;
+    farm_plaque plaques[FARM_PLAQUES];
+    unsigned plaque_count;
+    uint64_t goals_done;    // bit = obiettivo completato (indice di farmdata.goals)
 } farm;
 
 typedef enum {

@@ -10,6 +10,7 @@
 #include "orders.h"
 #include "town.h"
 #include "services.h"
+#include "stats.h"
 #include "trade.h"
 
 #include <stdlib.h>
@@ -195,6 +196,7 @@ typedef struct {
     float fixed;        // sim_mon_static
     uint32_t types, traits;
     int job;            // voce del mestiere nel luogo, -1 se assente
+    int reg;            // voce del registro dei mestieri (specie), -1 se assente
     bool squad;         // squadra di tipi nel suo luogo
     bool working;       // ha lavorato in questo minuto
     unsigned far_start, far_count; // coppie di amici lontani (indici in far[])
@@ -289,6 +291,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
         c->types = mon_types(gd, m->species);
         c->traits = farm_traits(m->pid);
         c->job = -1;
+        c->reg = -1;
         if (farm_mon_is_away(m)) {
             // In viaggio: esploratore, o il mestiere chiesto dalla missione di soccorso.
             const farm_trip *t = &f->trips[m->trip];
@@ -299,6 +302,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
         if (!is_worker(fd, m)) continue;
         c->fixed = sim_mon_static(f, fd, gd, i);
         c->job = farm_job_index(f, m->pid, m->otid, m->place, create);
+        c->reg = create ? registry_index(f, m->species) : registry_find(f, m->species);
     }
     farm_auras(f, fd, &S->au);
     town_effects(f, fd, &S->tw);
@@ -700,6 +704,8 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     if (m->energy < 0.0f) m->energy = 0.0f;
     m->work_min++;
     if (mc->job >= 0 && !farm_mon_is_cold(m, c->t)) f->jobs[mc->job].points += job_pts;
+    stats_work(f, m->place, c->t);
+    registry_work(f, mc->reg, job_level_now(S, i), m->place);
     if (gain_exp(S->fd, S->gd, m, f->places[m->place].level, rep)) S->dirty = true;
     // +1 ogni 2 ore: 20 unita' al minuto, di piu' con Sciarpa colorata e Chic Ball (x2 con Ho-Oh).
     float fm = (tool ? tool->friend : 1.0f) * (farm_aura_on(&S->au, AURA_FRIENDS) ? 2.0f : 1.0f);
@@ -778,10 +784,19 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
             if (pd->kind == PLACE_LAB && (fp->broken || !lab_try_start(f, fd, (int)p))) continue; // guasto: fermo
 
+            // Valore (prezzi base) di un'ora di lavoro a resa 1, per il Pokemon del mese.
+            float unit_value;
+            if (pd->kind == PLACE_FIELD) {
+                unit_value = (float)fd->res[fp->choice].price;
+            } else {
+                const fd_recipe *rr = &fd->recipes[fp->choice];
+                unit_value = (float)fd->res[rr->product].price * (float)rr->qty / rr->hours;
+            }
             float sum = 0.0f, sum2 = 0.0f, sum3 = 0.0f, sumr = 0.0f;
             for (unsigned k = 0; k < S.wn[p]; k++) {
                 unsigned i = S.wk[p][k];
                 float w = worker_rate(&S, i, &c), p2, p3;
+                f->mons[i].month_value += w / 60.0f * unit_value;
                 star_chances(&S, i, &p2, &p3);
                 sum += w;
                 sum2 += w * p2;
@@ -805,12 +820,14 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     unsigned k = unit++;
                     unsigned st = field_stars(star_roll(&c, t, p, k), q2, q3);
                     farm_stock_add(&fp->deposit, fp->choice, st, 1);
+                    stats_produced(f, fp->choice, 1, t);
                     if (st > 1) rep->stars[st - 2]++;
                     if (fp->choice < 128) rep->produced[fp->choice]++;
                     if (qr > 0.0f && star_roll(&c, t, p, k | 0x10000u) < qr) {
                         int rr = rare_pick(pd, star_roll(&c, t, p, k | 0x20000u));
                         if (rr >= 0) {
                             farm_stock_add(&fp->deposit, rr, st, 1);
+                            stats_produced(f, rr, 1, t);
                             if (rr < 128) rep->produced[rr]++;
                             rep->rares++;
                         }
@@ -841,6 +858,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     unsigned st = fp->batch_stars ? fp->batch_stars : 1;
                     if (st < 3 && star_roll(&c, t, p, 0) < q2) st++;
                     farm_stock_add(&fp->deposit, r->product, st, r->qty);
+                    stats_produced(f, r->product, r->qty, t);
                     if (st > 1) rep->stars[st - 2] += r->qty;
                     fp->batch_stars = 0;
                     if (r->product < 128) rep->produced[r->product] += r->qty;
@@ -865,6 +883,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         town_minute(f, fd, t, rep);
         services_minute(f, fd, t, rep);
         incident_minute(f, fd, gd, &S.au, t, rep);
+        stats_minute(f, fd, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);
@@ -876,4 +895,5 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
     }
     f->last_seen = now;
     state_free(&S);
+    stats_add_report(f, rep);
 }

@@ -7,6 +7,7 @@
 #include "aura.h"
 #include "farmrom.h"
 #include "sim.h"
+#include "stats.h"
 
 // --- Fasce ------------------------------------------------------------------------------
 
@@ -212,6 +213,7 @@ roster_dismiss_result roster_dismiss(farm *f, const farmdata *fd, const roster_p
         }
     }
     f->money += g.money;
+    stats_income(f, INCOME_OTHER, g.money, f->last_seen);
     if (g.res >= 0) farm_stock_add(&f->stock, g.res, 1, g.qty);
     farm_remove_mon(f, mon);
     if (gain) *gain = g;

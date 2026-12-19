@@ -904,6 +904,8 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         // Fase 3, blocco 4.
         w8(&b, (uint8_t)m->trip);
         w64(&b, m->loan_until);
+        // Fase 7, blocco 1.
+        wf(&b, m->month_value);
         if (!b.err) wr16(b.p + rec, (uint16_t)(b.n - rec - 2));
     }
     sec_end(&b, s);
@@ -1293,6 +1295,82 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    // Statistiche: giorni dell'anello (dal piu' vecchio) e totali di sempre.
+    s = sec_begin(&b, "STAT");
+    {
+        const farm_stats *st = &f->stats;
+        unsigned n = 0;
+        for (unsigned k = 0; k < FARM_STATS_DAYS; k++) n += st->days[k].day != 0;
+        w8(&b, (uint8_t)n);
+        w8(&b, INCOME_COUNT);
+        for (unsigned j = 1; j <= FARM_STATS_DAYS; j++) {
+            const farm_day *d = &st->days[(st->head + j) % FARM_STATS_DAYS];
+            if (!d->day) continue;
+            w32(&b, (uint32_t)d->day);
+            for (unsigned k = 0; k < INCOME_COUNT; k++) w32(&b, d->income[k]);
+            w16(&b, d->coins_bought);
+            w16(&b, d->coins_sold);
+            unsigned np = 0, nw = 0;
+            for (unsigned r = 0; r < FARM_STATS_RES && r < fd->res_count; r++) np += d->produced[r] != 0;
+            for (unsigned p = 0; p < FD_MAX_PLACES && p < fd->place_count; p++) nw += d->work_min[p] != 0;
+            w16(&b, (uint16_t)np);
+            for (unsigned r = 0; r < FARM_STATS_RES && r < fd->res_count; r++)
+                if (d->produced[r]) wkey(&b, res_key(fd, (int)r)), w32(&b, d->produced[r]);
+            w16(&b, (uint16_t)nw);
+            for (unsigned p = 0; p < FD_MAX_PLACES && p < fd->place_count; p++)
+                if (d->work_min[p]) wkey(&b, place_key(fd, (int)p)), w32(&b, d->work_min[p]);
+        }
+        for (unsigned k = 0; k < INCOME_COUNT; k++) w64(&b, st->income[k]);
+        unsigned np = 0;
+        for (unsigned r = 0; r < FARM_STATS_RES && r < fd->res_count; r++) np += st->produced[r] != 0;
+        w16(&b, (uint16_t)np);
+        for (unsigned r = 0; r < FARM_STATS_RES && r < fd->res_count; r++)
+            if (st->produced[r]) wkey(&b, res_key(fd, (int)r)), w64(&b, st->produced[r]);
+        w32(&b, st->coins_bought);
+        w32(&b, st->coins_sold);
+        w64(&b, st->work_min);
+        w32(&b, st->stars3);
+        w32(&b, st->batches);
+        w32(&b, st->hatched);
+        w32(&b, st->fossils);
+        w32(&b, st->trips);
+        w32(&b, st->rescues);
+        w32(&b, st->chased);
+        w32(&b, st->levelups);
+        w8(&b, st->shiny);
+    }
+    sec_end(&b, s);
+
+    // Registro dei mestieri, targhe del Pokemon del mese e obiettivi completati (per chiave).
+    s = sec_begin(&b, "REGI");
+    {
+        w32(&b, f->registry_count);
+        for (unsigned k = 0; k < f->registry_count; k++) {
+            const farm_registry *r = &f->registry[k];
+            w16(&b, r->species);
+            w32(&b, r->minutes);
+            w8(&b, r->best_level);
+            wkey(&b, r->best_place >= 0 ? place_key(fd, r->best_place) : "");
+            w16(&b, r->plaques);
+        }
+        w32(&b, f->plaque_count);
+        for (unsigned k = 0; k < f->plaque_count; k++) {
+            const farm_plaque *q = &f->plaques[k];
+            w32(&b, q->pid);
+            w32(&b, q->otid);
+            w16(&b, q->species);
+            w32(&b, (uint32_t)q->month);
+            wkey(&b, q->place >= 0 ? place_key(fd, q->place) : "");
+            w32(&b, q->value);
+        }
+        unsigned ng = 0;
+        for (unsigned k = 0; k < fd->goal_count && k < FARM_GOALS_MAX; k++) ng += f->goals_done >> k & 1;
+        w32(&b, ng);
+        for (unsigned k = 0; k < fd->goal_count && k < FARM_GOALS_MAX; k++)
+            if (f->goals_done >> k & 1) wkey(&b, fd->goals[k].key);
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1533,6 +1611,11 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
             m->loan_until = r64(&r);
             if (r.err) return false;
             if (m->trip >= FARM_TRIPS) m->trip = -1;
+        }
+        if (r.at < r.n) {
+            m->month_value = rf(&r);
+            if (r.err) return false;
+            if (!(m->month_value >= 0.0f)) m->month_value = 0.0f;
         }
         if (!(m->energy >= 0 && m->energy <= FARM_ENERGY_MAX)) m->energy = FARM_ENERGY_MAX;
     }
@@ -1934,6 +2017,104 @@ static bool r_decor(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+// Le voci di risorse e luoghi spariti dai TSV si perdono.
+static bool r_stats(rbuf *b, farm *f, const farmdata *fd) {
+    farm_stats *st = &f->stats;
+    unsigned n = r8(b), ni = r8(b);
+    if (n > FARM_STATS_DAYS || ni > 16) return false;
+    for (unsigned j = 0; j < n && !b->err; j++) {
+        farm_day *d = &st->days[j];
+        d->day = (int32_t)r32(b);
+        for (unsigned k = 0; k < ni; k++) {
+            uint32_t v = r32(b);
+            if (k < INCOME_COUNT) d->income[k] = v;
+        }
+        d->coins_bought = r16(b);
+        d->coins_sold = r16(b);
+        unsigned np = r16(b);
+        for (unsigned k = 0; k < np && !b->err; k++) {
+            char key[FD_KEY];
+            rkey(b, key);
+            uint32_t v = r32(b);
+            int r = key_res(fd, key);
+            if (r >= 0 && r < FARM_STATS_RES) d->produced[r] = v;
+        }
+        unsigned nw = r16(b);
+        for (unsigned k = 0; k < nw && !b->err; k++) {
+            char key[FD_KEY];
+            rkey(b, key);
+            uint32_t v = r32(b);
+            int p = key_place(fd, key);
+            if (p >= 0 && p < FD_MAX_PLACES) d->work_min[p] = v;
+        }
+    }
+    st->head = n ? n - 1 : 0;
+    for (unsigned k = 0; k < ni; k++) {
+        uint64_t v = r64(b);
+        if (k < INCOME_COUNT) st->income[k] = v;
+    }
+    unsigned np = r16(b);
+    for (unsigned k = 0; k < np && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        uint64_t v = r64(b);
+        int r = key_res(fd, key);
+        if (r >= 0 && r < FARM_STATS_RES) st->produced[r] = v;
+    }
+    st->coins_bought = r32(b);
+    st->coins_sold = r32(b);
+    st->work_min = r64(b);
+    st->stars3 = r32(b);
+    st->batches = r32(b);
+    st->hatched = r32(b);
+    st->fossils = r32(b);
+    st->trips = r32(b);
+    st->rescues = r32(b);
+    st->chased = r32(b);
+    st->levelups = r32(b);
+    st->shiny = r8(b) != 0;
+    return !b->err;
+}
+
+static bool r_registry(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 65535) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_registry r;
+        char key[FD_KEY];
+        r.species = r16(b);
+        r.minutes = r32(b);
+        r.best_level = r8(b);
+        rkey(b, key);
+        r.best_place = (int16_t)key_place(fd, key);
+        r.plaques = r16(b);
+        if (!b->err && f->registry_count < FARM_REGISTRY_MAX) f->registry[f->registry_count++] = r;
+    }
+    n = r32(b);
+    if (n > 65535) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_plaque q;
+        char key[FD_KEY];
+        q.pid = r32(b);
+        q.otid = r32(b);
+        q.species = r16(b);
+        q.month = (int32_t)r32(b);
+        rkey(b, key);
+        q.place = (int16_t)key_place(fd, key);
+        q.value = r32(b);
+        if (!b->err && f->plaque_count < FARM_PLAQUES) f->plaques[f->plaque_count++] = q;
+    }
+    n = r32(b);
+    if (n > 1024) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        int g = fd_goal_find(fd, key);
+        if (g >= 0 && g < FARM_GOALS_MAX) f->goals_done |= 1ull << g;
+    }
+    return !b->err;
+}
+
 // Un guasto in un luogo che non e' piu' un laboratorio si perde.
 static bool r_incidents(rbuf *b, farm *f, const farmdata *fd) {
     uint32_t n = r32(b);
@@ -2232,6 +2413,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "LABQ", 4)) ok = r_lab_queues(&s, f, fd);
         else if (!memcmp(tag, "DECO", 4)) ok = r_decor(&s, f, fd);
         else if (!memcmp(tag, "INCD", 4)) ok = r_incidents(&s, f, fd);
+        else if (!memcmp(tag, "STAT", 4)) ok = r_stats(&s, f, fd);
+        else if (!memcmp(tag, "REGI", 4)) ok = r_registry(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

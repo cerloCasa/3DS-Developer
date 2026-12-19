@@ -24,6 +24,8 @@
 #include "trade.h"
 #include "farmdata.h"
 #include "incident.h"
+#include "diary.h"
+#include "stats.h"
 #include "summary.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -55,6 +57,7 @@ static farmdata FD;
 static gamedata GD;
 static char TMP[256];
 static uint8_t INC_CHANCE; // probabilita' degli imprevisti di fattoria.ini (nei test sono spenti)
+static unsigned GOAL_COUNT; // obiettivi di obiettivi.tsv (spenti tranne nel test del Diario)
 
 static int P(const char *key) {
     int i = fd_place_find(&FD, key);
@@ -4107,6 +4110,179 @@ static void test_incidents(void) {
     inc_off();
 }
 
+// Avanza fino a `end` a passi di 6 giorni (oltre i 7 il tempo si perde).
+static void advance_long(farm *f, int64_t end, sim_report *total) {
+    if (total) memset(total, 0, sizeof(*total));
+    while (f->last_seen < end) {
+        int64_t to = f->last_seen + 6 * SIM_MINUTES_PER_DAY;
+        sim_report r;
+        sim_advance(f, &FD, &GD, to < end ? to : end, &r);
+        if (total) total->batches += r.batches, total->simulated += r.simulated;
+    }
+}
+
+static void test_diary(void) {
+    printf("Diario, statistiche e Pokemon del mese\n");
+    CHECK(GOAL_COUNT == 36, "%u obiettivi", GOAL_COUNT);
+    FD.goal_count = GOAL_COUNT;
+    int g_bacche = fd_goal_find(&FD, "bacche100"), g_orto = fd_goal_find(&FD, "orto5");
+    CHECK(g_bacche >= 0 && FD.goals[g_bacche].type == GOAL_PRODUCE && FD.goals[g_bacche].param == R("bacche") &&
+          FD.goals[g_bacche].target == 100 && FD.goals[g_bacche].money == 300, "obiettivo delle Bacche");
+    CHECK(g_orto >= 0 && FD.goals[g_orto].type == GOAL_LEVEL && FD.goals[g_orto].param == P("orto") &&
+          FD.goals[g_orto].res == R("semi") && FD.goals[g_orto].qty == 3, "obiettivo dell'Orto");
+
+    // Statistiche della produzione e del lavoro.
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int orto = P("orto");
+    unsigned working = 0;
+    for (unsigned i = 0; i < f.mon_count; i++) working += f.mons[i].place == orto;
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 2 * SIM_MINUTES_PER_DAY, &rep);
+    uint64_t days_sum = 0, work_sum = 0;
+    unsigned used = 0;
+    for (unsigned k = 0; k < FARM_STATS_DAYS; k++) {
+        if (!f.stats.days[k].day) continue;
+        used++;
+        days_sum += f.stats.days[k].produced[R("bacche")];
+        work_sum += f.stats.days[k].work_min[orto];
+    }
+    CHECK(working > 0 && f.stats.produced[R("bacche")] == rep.produced[R("bacche")] && days_sum == rep.produced[R("bacche")],
+          "Bacche: %llu", (unsigned long long)f.stats.produced[R("bacche")]);
+    // Solo i giorni con qualcosa da contare hanno una voce (il deposito pieno ferma il lavoro).
+    CHECK(used >= 1 && work_sum == f.stats.work_min && work_sum > 0, "%u giorni nell'anello, %llu minuti di lavoro",
+          used, (unsigned long long)work_sum);
+    // Registro dei mestieri: le specie al lavoro.
+    for (unsigned i = 0; i < f.mon_count; i++) {
+        const farm_mon *m = &f.mons[i];
+        int k = registry_find(&f, m->species);
+        if (m->place != orto) continue;
+        CHECK(k >= 0 && f.registry[k].minutes >= m->work_min && f.registry[k].best_level >= 1 &&
+              f.registry[k].best_place == orto, "registro di %s", GD.species[m->species].name);
+    }
+    // ₽ per fonte.
+    farm_collect_all(&f);
+    uint64_t got = 0;
+    CHECK(market_sell(&f, &FD, R("bacche"), 1, 5, f.last_seen, &got) == MARKET_OK && got > 0 &&
+          f.stats.income[INCOME_MARKET] == got && stats_day_get(&f, f.last_seen, 0)->income[INCOME_MARKET] == got,
+          "vendita contata");
+    stats_move_income(&f, INCOME_MARKET, INCOME_STALL, got, f.last_seen);
+    CHECK(f.stats.income[INCOME_MARKET] == 0 && f.stats.income[INCOME_STALL] == got && stats_income_total(&f) == got,
+          "spostata sulla Bancarella");
+    stats_coins(&f, 3, f.last_seen);
+    stats_coins(&f, -2, f.last_seen);
+    CHECK(f.stats.coins_bought == 3 && f.stats.coins_sold == 2 && stats_day_get(&f, f.last_seen, 0)->coins_sold == 2,
+          "Monete cambiate");
+    stats_day(&f, f.last_seen + SIM_MINUTES_PER_DAY);
+    stats_day(&f, f.last_seen + 3 * SIM_MINUTES_PER_DAY);
+    const farm_day *d3 = stats_day_get(&f, f.last_seen + 3 * SIM_MINUTES_PER_DAY, 0),
+                   *d2 = stats_day_get(&f, f.last_seen + 3 * SIM_MINUTES_PER_DAY, 1),
+                   *d1 = stats_day_get(&f, f.last_seen + 3 * SIM_MINUTES_PER_DAY, 2);
+    CHECK(d3 && d2 && d1 && d2->day == d1->day + 1 && d3->day == d2->day + 1 && !d2->work_min[orto],
+          "giorni saltati vuoti");
+    // Dopo 40 giorni l'anello riparte.
+    stats_day(&f, f.last_seen + 40 * SIM_MINUTES_PER_DAY);
+    used = 0;
+    for (unsigned k = 0; k < FARM_STATS_DAYS; k++) used += f.stats.days[k].day != 0;
+    CHECK(used == 1 && f.stats.produced[R("bacche")] > 0, "anello vuoto, totali tenuti");
+    farm_free(&f);
+
+    // Obiettivi.
+    farm_new(&f, &FD, &GD, T0);
+    unsigned mails = f.mail_count;
+    CHECK(diary_check(&f, &FD, T0) == 0, "nessun obiettivo all'inizio");
+    stats_produced(&f, R("bacche"), 99, T0);
+    CHECK(diary_check(&f, &FD, T0) == 0 && diary_progress(&f, &FD, (unsigned)g_bacche) == 99, "99 Bacche");
+    stats_produced(&f, R("bacche"), 1, T0);
+    int64_t money = f.money;
+    CHECK(diary_check(&f, &FD, T0) == 1 && diary_done(&f, (unsigned)g_bacche) && f.mail_count == mails + 1 &&
+          f.mail[mails].kind == MAIL_GOAL && f.mail[mails].param == g_bacche && f.mail[mails].money == 300,
+          "Primo raccolto");
+    CHECK(diary_check(&f, &FD, T0) == 0, "una volta sola");
+    f.last_seen = T0;
+    CHECK(mail_claim(&f, &FD, &GD, mails, NULL) == MAIL_CLAIM_OK && f.money == money + 300 &&
+          f.stats.income[INCOME_OTHER] == 300, "premio ritirato");
+    uint32_t pts = f.rep_points;
+    f.places[orto].level = 5;
+    CHECK(diary_check(&f, &FD, T0) == 2 && f.rep_points == pts + FD.goals[fd_goal_find(&FD, "livello5")].rep,
+          "Orto al 5: due obiettivi, reputazione subito");
+    f.mons[0].flags |= FARM_MON_SHINY;
+    diary_check(&f, &FD, T0);
+    f.mons[0].flags &= (uint8_t)~FARM_MON_SHINY;
+    CHECK(f.stats.shiny && diary_done(&f, (unsigned)fd_goal_find(&FD, "cromatico")), "cromatico, anche se poi non c'e' piu'");
+    diary_collections dc;
+    diary_collect(&f, &FD, &GD, &dc);
+    CHECK(dc.goals.total == GOAL_COUNT && dc.goals.got == 4 && dc.legends.total >= 10 && dc.legends.got == 0 &&
+          dc.museum.total >= 6, "collezioni: %u/%u obiettivi, %u leggendari, %u vetrine", dc.goals.got, dc.goals.total,
+          dc.legends.total, dc.museum.total);
+    // Nella simulazione gli obiettivi si controllano a ogni ora.
+    farm_free(&f);
+    farm_new(&f, &FD, &GD, T0);
+    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY, &rep);
+    bool found = false;
+    for (unsigned k = 0; k < f.mail_count; k++)
+        if (f.mail[k].kind == MAIL_GOAL && f.mail[k].param == g_bacche) found = f.mail[k].time % 60 == 0;
+    CHECK(f.stats.produced[R("bacche")] < 100 || (diary_done(&f, (unsigned)g_bacche) && found),
+          "Primo raccolto nella simulazione, a un'ora piena");
+    farm_free(&f);
+
+    // Pokemon del mese: il primo di luglio vince chi ha prodotto di piu' in giugno.
+    farm_new(&f, &FD, &GD, T0);
+    int64_t july = sim_minutes_from_date(2026, 7, 1, 0, 0);
+    advance_long(&f, july - 1, NULL);
+    int win = -1;
+    for (unsigned i = 0; i < f.mon_count; i++)
+        if (f.mons[i].month_value > 0 && (win < 0 || f.mons[i].month_value > f.mons[win].month_value)) win = (int)i;
+    CHECK(win >= 0, "valore prodotto nel mese");
+    int main_place = stats_main_place(&f, &f.mons[win]);
+    unsigned lvl = farm_job_level(farm_job_points(&f, f.mons[win].pid, f.mons[win].otid, main_place));
+    mails = f.mail_count;
+    sim_advance(&f, &FD, &GD, july + 1, NULL);
+    CHECK(f.plaque_count == 1 && f.plaques[0].pid == f.mons[win].pid && f.plaques[0].month == 2026 * 12 + 5 &&
+          f.plaques[0].place == main_place && f.plaques[0].value > 0, "targa di giugno");
+    CHECK(farm_job_level(farm_job_points(&f, f.mons[win].pid, f.mons[win].otid, main_place)) == lvl + 1,
+          "mestiere +1 (%u)", lvl + 1);
+    int reg = registry_find(&f, f.mons[win].species);
+    CHECK(reg >= 0 && f.registry[reg].plaques == 1, "targa nel registro");
+    bool letter = false;
+    for (unsigned k = mails; k < f.mail_count; k++)
+        if (f.mail[k].kind == MAIL_MONTH_MON && f.mail[k].param == 6 && f.mail[k].species == f.mons[win].species)
+            letter = !mail_has_prize(&f.mail[k]);
+    CHECK(letter, "lettera del Pokemon del mese, senza premio");
+    for (unsigned i = 0; i < f.mon_count; i++) CHECK(f.mons[i].month_value < 1.0f, "valori ripartiti da zero");
+
+    // File: statistiche, registro, targhe e obiettivi.
+    diary_check(&f, &FD, f.last_seen);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/diario.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.plaque_count == 1 && g.registry_count == f.registry_count && g.goals_done == f.goals_done &&
+          g.stats.produced[R("bacche")] == f.stats.produced[R("bacche")] && g.stats.batches == f.stats.batches &&
+          g.stats.head == (unsigned)(g.stats.days[g.stats.head].day ? g.stats.head : 0), "valori nel file");
+    farm_free(&g);
+    farm_free(&f);
+
+    // Determinismo con obiettivi e Pokemon del mese, salvando a meta'.
+    farm a, b;
+    farm_new(&a, &FD, &GD, july - 2 * SIM_MINUTES_PER_DAY);
+    farm_new(&b, &FD, &GD, july - 2 * SIM_MINUTES_PER_DAY);
+    int64_t end = july + 2 * SIM_MINUTES_PER_DAY;
+    sim_advance(&a, &FD, &GD, end, NULL);
+    for (int64_t x = b.last_seen + 613; x < end; x += 613) {
+        sim_advance(&b, &FD, &GD, x, NULL);
+        farm c2;
+        copy_farm(&c2, &b);
+        farm_free(&b);
+        b = c2;
+    }
+    sim_advance(&b, &FD, &GD, end, NULL);
+    CHECK(same_state(&a, &b) && a.plaque_count == 1, "stesso stato a pezzi e in una volta");
+    farm_free(&a);
+    farm_free(&b);
+    FD.goal_count = 0;
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -4123,6 +4299,8 @@ int main(int argc, char **argv) {
     // Gli imprevisti cambiano ₽ e depositi a caso: spenti, tranne nei loro test.
     INC_CHANCE = FD.cfg.inc_chance;
     FD.cfg.inc_chance = 0;
+    GOAL_COUNT = FD.goal_count;
+    FD.goal_count = 0;
 
     test_data();
     test_calendar();
@@ -4177,6 +4355,7 @@ int main(int argc, char **argv) {
     test_lab_queue();
     test_decor();
     test_incidents();
+    test_diary();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

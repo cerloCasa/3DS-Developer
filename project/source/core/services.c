@@ -6,6 +6,7 @@
 #include "market.h"
 #include "orders.h"
 #include "town.h"
+#include "stats.h"
 
 const char *serv_status_str(serv_status s) {
     switch (s) {
@@ -115,6 +116,7 @@ static void stall_hour(farm *f, const farmdata *fd, int64_t t, int hour, sim_rep
             uint64_t earned = 0;
             if (market_sell(f, fd, st->res, s, n, t, &earned) == MARKET_OK) {
                 qty -= n;
+                stats_move_income(f, INCOME_MARKET, INCOME_STALL, earned, t);
                 if (rep) rep->stall_money += (uint32_t)earned;
             }
         }
@@ -205,6 +207,7 @@ void services_minute(farm *f, const farmdata *fd, int64_t t, sim_report *rep) {
         farm_ship *s = &f->sv.ships[k];
         if (s->res < 0 || t < s->end) continue;
         f->money += s->money;
+        stats_income(f, INCOME_SHIPS, s->money, t);
         if (rep) rep->ship_money += s->money, rep->ships++;
         memset(s, 0, sizeof(*s));
         s->res = -1;

@@ -4,8 +4,10 @@
 
 #include "away.h"
 #include "farmrom.h"
+#include "stats.h"
 
 bool mail_has_prize(const farm_mail *m) {
+    if (m->kind == MAIL_MONTH_MON) return false; // la specie e' solo per il testo
     return !m->claimed && (m->money || (m->res >= 0 && m->qty) || m->species);
 }
 
@@ -85,6 +87,10 @@ mail_claim_result mail_claim(farm *f, const farmdata *fd, const gamedata *gd, un
         if (mon) *mon = x;
     }
     f->money += m->money;
+    farm_income src = m->kind == MAIL_CONTEST ? INCOME_CONTESTS
+                    : m->kind == MAIL_HEART || m->kind == MAIL_PRIZE || m->kind == MAIL_CONTRACT_DONE ? INCOME_ORDERS
+                    : INCOME_OTHER;
+    stats_income(f, src, m->money, f->last_seen);
     if (m->res >= 0 && m->qty) farm_stock_add(&f->stock, m->res, m->stars >= 1 && m->stars <= 3 ? m->stars : 1, m->qty);
     m->claimed = true;
     return MAIL_CLAIM_OK;

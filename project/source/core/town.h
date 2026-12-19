@@ -86,3 +86,5 @@ unsigned town_ticket_level(const farm *f, const farmdata *fd);            // 0 =
 void town_minute(farm *f, const farmdata *fd, int64_t t, sim_report *rep);
 // Manda le lettere dei livelli raggiunti (anche dopo una donazione).
 void town_check_level(farm *f, const farmdata *fd, int64_t t);
+// Cromatico (interni: flag; banca e prestiti: dal PID e dall'ID allenatore).
+bool town_mon_shiny(const farm_mon *m);

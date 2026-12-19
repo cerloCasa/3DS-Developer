@@ -9,6 +9,7 @@
 #include "market.h"
 #include "orders.h"
 #include "roster.h"
+#include "stats.h"
 #include "unbound.h"
 
 #define SALT_MARKET_HALL 0x48414C4Cu
@@ -193,7 +194,7 @@ unsigned town_legend_day2(int year, int month) {
 
 // --- Fattoria didattica ---------------------------------------------------------------------
 
-static bool mon_shiny(const farm_mon *m) {
+bool town_mon_shiny(const farm_mon *m) {
     if (m->origin == MON_INTERNAL) return (m->flags & FARM_MON_SHINY) != 0;
     uint32_t v = (m->otid >> 16) ^ (m->otid & 0xFFFF) ^ (m->pid >> 16) ^ (m->pid & 0xFFFF);
     return v < UNBOUND_SHINY_THRESHOLD;
@@ -213,7 +214,7 @@ unsigned town_mon_points(const farm *f, const farmdata *fd, unsigned mon) {
         int tier = roster_tier_of(fd->rom->bst[m->species]);
         if (tier >= 0) pts = TIER_PTS[tier];
     }
-    return mon_shiny(m) ? pts * 3 : pts;
+    return town_mon_shiny(m) ? pts * 3 : pts;
 }
 
 unsigned town_attraction(const farm *f, const farmdata *fd) {
@@ -250,6 +251,7 @@ void town_minute(farm *f, const farmdata *fd, int64_t t, sim_report *rep) {
         uint64_t money = (uint64_t)f->town.visit_points * town_ticket_price(lvl) * percent /
                          (100u * (TOWN_CLOSE_HOUR - TOWN_OPEN_HOUR));
         f->money += (int64_t)money;
+        stats_income(f, INCOME_TICKETS, money, t);
         f->town.ticket_day = day;
         f->town.ticket_last = (uint32_t)money;
         f->town.ticket_total += money;

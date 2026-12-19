@@ -1,6 +1,7 @@
 #include "market.h"
 
 #include "town.h"
+#include "stats.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -119,6 +120,7 @@ market_status market_sell(farm *f, const farmdata *fd, int res, unsigned stars, 
     uint32_t s = f->sold[res] + qty;
     f->sold[res] = (uint16_t)(s > UINT16_MAX ? UINT16_MAX : s);
     f->money += (int64_t)got;
+    stats_income(f, INCOME_MARKET, got, now);
     if (earned) *earned = got;
     return MARKET_OK;
 }

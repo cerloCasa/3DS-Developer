@@ -6,6 +6,7 @@
 
 #include "bytes.h"
 #include "savefile.h"
+#include "stats.h"
 
 int fx_test_crash = 0;
 
@@ -88,6 +89,7 @@ static fx_status commit(fx_ctx *c, uint16_t before, uint16_t after, int64_t delt
     // 2) la partita. Da qui in memoria il cambio e' fatto: se il file non si scrive,
     // il journal resta e fx_recover lo completa al prossimo avvio.
     f->money += delta;
+    stats_coins(f, (int)after - (int)before, f->last_seen);
     f->exchange_seq = j.seq;
     if (fx_test_crash) return FX_PENDING;
     if (!farm_save(f, c->fd, c->farm_path)) return FX_PENDING;

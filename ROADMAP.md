@@ -1274,6 +1274,32 @@ Scelte del blocco 4:
 - **Rimandati**: "Guasti −30%" e "Selvatici −20%" con le migliorie, "Anno difficile" con la Rifondazione (fase 7); Spegni l'incendio con i minigiochi (fase 8).
 - **File**: nuova sezione `INCD`, con i laboratori guasti (per chiave) e il Bestiario.
 
+## Scelte della fase 7
+
+La fase 7 è divisa in 4 blocchi:
+1. Diario e statistiche: statistiche dei 30 giorni e totali di sempre, diario degli obiettivi, registro dei mestieri, Pokémon del mese, collezioni (leggendari, vetrine del Museo, Bestiario);
+2. guida a missioni del vecchio fattore, incarichi del giorno, feste stagionali;
+3. albero delle migliorie, Rifondazione con sfide e Semi d'oro;
+4. Storia della fattoria a capitoli, compleanno dal profilo del 3DS, titoli del fattore, Almanacco.
+
+Scelte del blocco 1:
+
+- **Statistiche** (`core/stats.c`):
+  - un anello di 30 giorni con la produzione per risorsa, i ₽ per fonte (mercato, ordini e premi dei clienti, Molo, Bancarella, concorsi, Biglietteria, altro), le Monete comprate e vendute e i minuti di lavoro per luogo. Un giorno senza niente da contare non ha una voce e vale zero;
+  - i totali di sempre: produzione, ₽ per fonte, Monete, minuti di lavoro, unità a 3 stelle, partite, schiuse, fossili, viaggi, soccorsi, selvatici cacciati, livelli. Restano anche dopo la Rifondazione;
+  - il giorno è quello del minuto simulato, o di `last_seen` per le azioni del fattore. Le vendite della Bancarella passano dal mercato e poi si spostano alla loro fonte.
+- **Registro dei mestieri**: una voce per specie che ha lavorato (fino a 512), con i minuti di lavoro, il miglior livello di mestiere raggiunto e il suo luogo, e le targhe del Pokémon del mese.
+- **Pokémon del mese**:
+  - ogni Pokémon al lavoro accumula il valore, ai prezzi base, della sua parte della produzione: nei campi la sua resa per il prezzo della risorsa, nei laboratori le sue ore di lavoro per il valore di un'ora della ricetta;
+  - il primo del mese a mezzanotte vince il valore più alto. Riceve una targa (PID e ID allenatore, quindi resta anche se il Pokémon torna in banca) e +1 livello di mestiere nel luogo dove ha più punti, e arriva una lettera senza premio. Poi tutti ripartono da zero.
+- **Diario degli obiettivi** (`obiettivi.tsv`, `core/diary.c`):
+  - 36 obiettivi di 18 tipi: produzione di una risorsa, unità a 3 stelle, partite, ordini, schiuse, livello di un luogo (o di uno qualsiasi), luoghi comprati, reputazione, ₽ guadagnati, leggendari, un cromatico, Bestiario, vetrine, registro, viaggi, ricette segrete, ori ai concorsi e targhe;
+  - si controllano a ogni ora piena della simulazione; l'interfaccia chiama `diary_check` anche dopo le azioni del fattore. La reputazione arriva subito, ₽ e risorse con una lettera. Un obiettivo completato resta tale per sempre.
+- **Collezioni**: conteggi pronti per le pagine del Diario. Leggendari: una voce per nome, sul totale di `leggendari.tsv`. Vetrine del Museo: sul totale delle risorse accettate. Poi Bestiario, registro, targhe e obiettivi.
+- **Nei test** imprevisti e obiettivi sono spenti, tranne che nei loro test, perché cambiano ₽ e reputazione.
+- **Memoria**: la struttura della partita ora pesa circa 50 KB. Con l'interfaccia (fase 8) va tenuta in memoria statica o nell'heap, non sullo stack del 3DS.
+- **File**: nuove sezioni `STAT` (anello e totali, per chiave) e `REGI` (registro, targhe e obiettivi completati, per chiave); il valore del mese si aggiunge in coda al record dei Pokémon.
+
 ## Fasi
 
 1. **Ramo e base**: `app/pokefattoria` da `main`, copia del nucleo della Pokébanca, nuovo ID con `tools/uniqueid.py`, questo documento come `ROADMAP`. Prototipo dei rischi: notifiche `news`, accelerometro, microfono e lettura del profilo (`CFGU`) da `.cia` con Luma3DS.

@@ -7,6 +7,7 @@
 
 #include "mail.h"
 #include "market.h"
+#include "stats.h"
 
 #define SALT_ORDER 0x4F524452u
 #define SALT_LEGEND 0x4C47444Eu
@@ -322,6 +323,7 @@ contract_status orders_contract_deliver(farm *f, const farmdata *fd, int64_t now
     if (orders_stock(f, k->res, k->stars) < k->qty) return CONTRACT_MISSING;
     take_min(f, k->res, k->stars, k->qty);
     f->money += k->pay;
+    stats_income(f, INCOME_ORDERS, k->pay, now);
     if (paid) *paid = k->pay;
     if (++k->delivered >= FARM_CONTRACT_WEEKS) {
         farm_rep_add(f, k->rep);
@@ -385,6 +387,7 @@ orders_status orders_deliver(farm *f, const farmdata *fd, unsigned slot, int64_t
         if (orders_stock(f, o->res[k], o->stars[k]) < o->qty[k]) return ORD_MISSING;
     for (unsigned k = 0; k < o->n; k++) take_min(f, o->res[k], o->stars[k], o->qty[k]);
     f->money += o->money;
+    stats_income(f, INCOME_ORDERS, o->money, now);
     out->money = o->money;
     out->rep = o->rep;
     out->levels_up = farm_rep_add(f, o->rep);

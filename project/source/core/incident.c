@@ -6,6 +6,7 @@
 #include "decor.h"
 #include "mail.h"
 #include "roster.h"
+#include "stats.h"
 
 #define SALT_PLAN 0x494E4331u    // "INC1": se, quando e di che tipo
 #define SALT_WHAT 0x494E4332u    // "INC2": i dettagli
@@ -55,6 +56,7 @@ void bestiary_note(farm *f, const farmdata *fd, unsigned species, beast_event ev
         memset(&f->beasts[k], 0, sizeof(f->beasts[k]));
         f->beasts[k].species = (uint16_t)species;
         f->money += BESTIARY_NEW_MONEY;
+        stats_income(f, INCOME_OTHER, BESTIARY_NEW_MONEY, t);
         if (rep) {
             rep->beasts_new++;
             rep->beast_money += BESTIARY_NEW_MONEY;
@@ -69,7 +71,7 @@ void bestiary_note(farm *f, const farmdata *fd, unsigned species, beast_event ev
     }
     farm_beast *b = &f->beasts[k];
     if (ev == BEAST_SEEN) bump(&b->seen);
-    else if (ev == BEAST_CHASED) bump(&b->chased);
+    else if (ev == BEAST_CHASED) bump(&b->chased), f->stats.chased++;
     else bump(&b->kept);
 }
 
@@ -278,6 +280,7 @@ static void surprise(farm *f, const farmdata *fd, const gamedata *gd, uint32_t *
     // Visitatore (anche quando la rara o l'uovo non sono possibili).
     uint32_t money = INCIDENT_VISITOR_MIN + next(s) % (INCIDENT_VISITOR_MAX - INCIDENT_VISITOR_MIN + 1);
     f->money += money;
+    stats_income(f, INCOME_OTHER, money, t);
     if (rep) rep->surprise_money += money;
     x.kind = INC_VISITOR;
     x.money = money;
