@@ -317,7 +317,7 @@ static void finish_rescue(farm *f, const farmdata *fd, const gamedata *gd, const
                           sim_report *rep) {
     uint32_t s = mix((uint32_t)t->start ^ mix(t->mon[0]) ^ SALT_RESCUE);
     f->money += t->money;
-    f->rep_points += t->rep;
+    farm_rep_add(f, t->rep);
     if (t->res >= 0 && t->qty) farm_stock_add(&f->stock, t->res, 1, t->qty);
     if (next(&s) % 100 < 5) {
         unsigned sp = gift_species(fd, gd, 0xFFFFFFFFu, next(&s));

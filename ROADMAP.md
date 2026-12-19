@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1090,6 +1090,30 @@ Scelte della fase 4 (`core/farm_bank.c`):
   - la Ball si sceglie fra quelle del magazzino (Poké Ball, Mega Ball, Ultra Ball, Chic Ball, abbinate per nome inglese) e se ne consuma una. Senza scelta, una Poké Ball gratuita.
 - **Non partono**: uova, prestiti e Pokémon in viaggio.
 - **Interfaccia**: dopo uno scambio la cache della simulazione va ricostruita (`dirty`), come dopo ogni cambio dei Pokémon. I percorsi sulla SD sono `FARM_DIR/scambio.jrn` e i journal della Pokébanca passati in `foreign_journals`.
+
+## Scelte della fase 5
+
+La fase 5 è divisa in 4 blocchi:
+1. qualità a stelle, mercato, sportello di cambio e soglie della reputazione;
+2. clienti con affinità e ordini, cassetta della posta, contratti, clienti speciali;
+3. Gazzetta, asta della domenica, venditore ambulante, baratto, concorsi;
+4. paese che cresce, opere del paese, fattoria didattica.
+
+Scelte del blocco 1:
+
+- **Stelle nei campi**: ogni lavoratore ha le sue probabilità, come da "Qualità dei prodotti". Il luogo usa la loro media pesata sulla resa. Ogni unità si tira con un numero calcolato dal minuto, dal luogo e dall'indice dell'unità, così il risultato non dipende da come si divide il tempo.
+- **Stelle nei laboratori**: all'avvio della partita si prendono gli ingredienti dalle stelle più basse, e la media (per difetto) resta nel luogo (sezione `QUAL`). Alla fine il prodotto sale di una stella con la probabilità del 2 stelle dei lavoratori. Se la ricetta cambia a metà, gli ingredienti tornano con le stelle della partita.
+- **Mercato** (`core/market.c`):
+  - l'andamento del giorno dipende dalla data e dalla chiave della risorsa, non dalla sua riga nel TSV;
+  - l'offerta è una al giorno fra le risorse vendibili; la domenica c'è la fiera (×1,2);
+  - le vendite del giorno restano nella partita (sezione `MARK`). Vendere a rate rende quanto vendere tutto insieme;
+  - il mercato compra tutto tranne i Pokémon del Laboratorio fossili. Vende tutto tranne gli oggetti per i Pokémon (Caramelle Rare, pietre), sempre a 1 stella e a ×3,5 arrotondato per eccesso. Il prezzo più alto possibile di un'unità a 1 stella (1,4 × 1,6 × 1,2 ≈ 2,7) resta sotto quello d'acquisto.
+- **Sportello di cambio** (`core/exchange.c`):
+  - i valori stanno in `fattoria.ini`, nella sezione `[cambio]`: `prezzo_moneta`, `valore_moneta`, `monete_max`. Se `valore_moneta` è almeno `prezzo_moneta`, `cfg.coin_loop` chiede l'avviso all'avvio;
+  - ogni cambio ha un journal (`cambio.jrn`) e un numero progressivo salvato nella partita. L'ordine è journal → Monete di gioco → partita;
+  - al riavvio il recupero completa se le Monete sono cambiate e la partita non ha ancora quel numero, e annulla se le Monete sono quelle di prima. Non paga mai due volte;
+  - backup di `gamecoin.dat` e della partita al primo cambio della sessione.
+- **Reputazione**: punti in tutto per livello: 10, 30, 60, 100, 160, 240, 340, 470, 630, 830 (livelli 1–10). `farm_rep_add` la fa salire e non scende mai. Per ora i punti arrivano dal soccorso; ordini e potenziamenti li daranno nei prossimi blocchi e nella fase 6.
 
 ## Fasi
 

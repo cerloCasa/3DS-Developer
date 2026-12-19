@@ -47,7 +47,7 @@
 // Pila del magazzino o di un deposito: una per risorsa e numero di stelle.
 typedef struct {
     int16_t res;
-    uint8_t stars; // 1..3 (la qualita' arriva nella fase 5: per ora sempre 1)
+    uint8_t stars; // 1..3
     uint32_t qty;
 } farm_stack;
 
@@ -157,6 +157,7 @@ typedef struct {
     float acc;              // campo: frazione dell'unita' in produzione
     float progress;         // laboratorio: ore di lavoro della partita in corso
     bool batch;             // laboratorio: ingredienti gia' presi dal magazzino
+    uint8_t batch_stars;    // laboratorio: stelle medie degli ingredienti della partita (0 = 1)
     farm_stock deposit;
 } farm_place;
 
@@ -298,8 +299,13 @@ typedef struct {
     farm_rescue rescue;
     farm_loan loan;
     farm_gift gifts[FARM_GIFTS];
-    uint32_t rep_points;    // punti reputazione (le soglie per salire arrivano nella fase 5)
+    uint32_t rep_points;    // punti reputazione in tutto (vedi farm_rep_add)
     farm_trainer trainer;
+    // Fase 5, blocco 1.
+    int32_t market_day;     // giorno (minuti / 1440) delle vendite contate in sold
+    uint16_t *sold;         // unita' vendute oggi per risorsa (indice di farmdata), NULL = nessuna
+    unsigned sold_n;
+    uint32_t exchange_seq;  // ultimo cambio con le Monete scritto nella partita
 } farm;
 
 typedef enum {
@@ -330,6 +336,11 @@ bool farm_stock_add(farm_stock *s, int res, unsigned stars, uint32_t qty);
 uint32_t farm_stock_count(const farm_stock *s, int res); // tutte le stelle
 // Toglie `qty` unita' partendo dalle stelle piu' basse. false (e nulla tolto) se non bastano.
 bool farm_stock_take(farm_stock *s, int res, uint32_t qty);
+// Come farm_stock_take, e somma in *star_sum le stelle delle unita' prese (NULL = non serve).
+bool farm_stock_take_ex(farm_stock *s, int res, uint32_t qty, uint32_t *star_sum);
+// Unita' di una risorsa con esattamente quelle stelle.
+uint32_t farm_stock_count_stars(const farm_stock *s, int res, unsigned stars);
+bool farm_stock_take_stars(farm_stock *s, int res, unsigned stars, uint32_t qty);
 uint32_t farm_stock_total(const farm_stock *s);
 void farm_stock_free(farm_stock *s);
 
@@ -353,6 +364,14 @@ int farm_add_bank(farm *f, const gamedata *gd, uint8_t format, const uint8_t raw
 // Il Pokemon (PID, ID allenatore) cambia identita' (PID definitivo alla spedizione):
 // mestieri e coppie passano a quella nuova.
 void farm_rekey(farm *f, uint32_t old_pid, uint32_t old_otid, uint32_t new_pid, uint32_t new_otid);
+
+// --- Reputazione ------------------------------------------------------------------------
+// La reputazione (0..FARM_REP_MAX) sale con i punti accumulati (ordini, soccorso,
+// potenziamenti) e non scende mai.
+#define FARM_REP_MAX 10
+uint32_t farm_rep_threshold(unsigned level); // punti in tutto per arrivare al livello
+// Aggiunge punti; restituisce quanti livelli si sono guadagnati.
+unsigned farm_rep_add(farm *f, uint32_t points);
 // Toglie il Pokemon dalla partita (congedo, rientro in banca). Gli indici successivi
 // scalano di uno; mestieri e coppie restano, legati a PID e ID allenatore.
 void farm_remove_mon(farm *f, unsigned mon);

@@ -148,6 +148,18 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_region;
 
+// Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
+typedef struct {
+    uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
+    uint32_t coin_value;    // [cambio] valore_moneta: ₽ ricevuti per una Moneta (50)
+    uint16_t coin_max;      // [cambio] monete_max: tetto delle Monete di gioco (300)
+    bool coin_loop;         // valori che fanno guadagnare con un giro di cambio: avviso all'avvio
+    unsigned bad_keys;      // valori scartati
+} fd_cfg;
+
+void fd_cfg_default(fd_cfg *c);
+void fd_cfg_parse(fd_cfg *c, const char *text);
+
 typedef struct {
     fd_place *places;
     unsigned place_count;
@@ -175,6 +187,7 @@ typedef struct {
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
+    fd_cfg cfg;
     char error[160];    // primo errore trovato nei TSV (file:riga)
 } farmdata;
 

@@ -11,6 +11,8 @@
 #include "bytes.h"
 #include "farm.h"
 #include "farm_bank.h"
+#include "exchange.h"
+#include "market.h"
 #include "farmdata.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -2051,6 +2053,294 @@ static void test_bank(void) {
     farm_free(&f);
 }
 
+// --- Fase 5, blocco 1: stelle, mercato, cambio, reputazione ------------------------------
+
+// Giorni di produzione di Bidoof nell'Orto, raccogliendo ogni giorno. Restituisce le unita' per stelle.
+static void star_run(unsigned nature, unsigned job_level, int days, uint32_t out[4], uint32_t rep_out[2]) {
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int b = mon_by_name(&f, "Bidoof");
+    f.mons[b].pid = calm_pid(nature, f.mons[b].pid);
+    farm_job_add(&f, f.mons[b].pid, f.mons[b].otid, P("orto"), farm_job_points_for(job_level));
+    memset(out, 0, 4 * sizeof(out[0]));
+    rep_out[0] = rep_out[1] = 0;
+    for (int day = 1; day <= days; day++) {
+        sim_report rep;
+        sim_advance(&f, &FD, &GD, T0 + (int64_t)day * SIM_MINUTES_PER_DAY, &rep);
+        rep_out[0] += rep.stars[0], rep_out[1] += rep.stars[1];
+        farm_collect_all(&f);
+    }
+    for (unsigned st = 1; st <= 3; st++) out[st] = farm_stock_count_stars(&f.stock, R("bacche"), st);
+    farm_free(&f);
+}
+
+static void test_quality(void) {
+    printf("qualita' a stelle\n");
+    uint32_t n[4], r[2];
+    // Mestiere 1, natura neutra, 3 giorni (il mestiere arriva al massimo al 4): niente 3 stelle.
+    star_run(0, 1, 3, n, r);
+    uint32_t tot = n[1] + n[2] + n[3];
+    printf("  mestiere 1: %u unita', %u a 2 stelle, %u a 3\n", tot, n[2], n[3]);
+    CHECK(tot > 40 && n[3] == 0, "%u unita', %u a 3 stelle", tot, n[3]);
+    // Il mestiere sale lavorando: la media resta sotto il 2 stelle di un livello alto.
+    CHECK(n[2] > 0 && n[2] < tot * 30 / 100, "%u a 2 stelle su %u", n[2], tot);
+    CHECK(r[0] == n[2] && r[1] == n[3], "report delle stelle");
+    // Mestiere 10 e natura che alza la Dif. Sp. dell'Orto: 65% a 2 stelle, 25% a 3.
+    star_run(23, 10, 60, n, r);
+    tot = n[1] + n[2] + n[3];
+    printf("  mestiere 10: %u unita', %u a 1 stella, %u a 2, %u a 3\n", tot, n[1], n[2], n[3]);
+    CHECK(n[3] > tot * 20 / 100 && n[3] < tot * 30 / 100, "%u a 3 stelle su %u", n[3], tot);
+    CHECK(n[2] > tot * 58 / 100 && n[2] < tot * 72 / 100, "%u a 2 stelle su %u", n[2], tot);
+
+    // Laboratorio: il prodotto parte dalla media degli ingredienti.
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int cucina = P("cucina");
+    f.places[cucina].owned = true;
+    int c = mon_by_name(&f, "Combee");
+    farm_assign(&f, &FD, (unsigned)c, cucina, 0);
+    farm_stock_add(&f.stock, R("bacche"), 3, 30);
+    sim_advance(&f, &FD, &GD, T0 + 8 * 60, NULL);
+    uint32_t s3 = farm_stock_count_stars(&f.places[cucina].deposit, R("succo"), 3);
+    CHECK(s3 > 0 && s3 == farm_stock_count(&f.places[cucina].deposit, R("succo")), "Succhi a 3 stelle: %u", s3);
+    // Ingredienti misti: 2 a 1 stella e 1 a 3 stelle -> media 1 (per difetto).
+    farm_free(&f);
+    farm_new(&f, &FD, &GD, T0);
+    f.places[cucina].owned = true;
+    farm_assign(&f, &FD, (unsigned)c, cucina, 0);
+    farm_stock_add(&f.stock, R("bacche"), 1, 2);
+    farm_stock_add(&f.stock, R("bacche"), 3, 1);
+    sim_advance(&f, &FD, &GD, T0 + 1, NULL);
+    CHECK(f.places[cucina].batch && f.places[cucina].batch_stars == 1, "media %u", f.places[cucina].batch_stars);
+    // Ricetta cambiata a meta': gli ingredienti tornano con le stelle della partita.
+    farm_free(&f);
+    farm_new(&f, &FD, &GD, T0);
+    f.places[cucina].owned = true;
+    farm_assign(&f, &FD, (unsigned)c, cucina, 0);
+    farm_stock_add(&f.stock, R("bacche"), 2, 3);
+    sim_advance(&f, &FD, &GD, T0 + 1, NULL);
+    CHECK(f.places[cucina].batch && f.places[cucina].batch_stars == 2, "partita a 2 stelle");
+    // Le stelle della partita restano nel file.
+    char path[300];
+    snprintf(path, sizeof(path), "%s/stelle.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && g.places[cucina].batch_stars == 2,
+          "stelle della partita nel file");
+    farm_free(&g);
+    int other = -1;
+    for (unsigned k = 0; k < FD.recipe_count; k++)
+        if (FD.recipes[k].place == cucina && (int)k != f.places[cucina].choice && FD.recipes[k].level <= 1) other = (int)k;
+    if (other >= 0) {
+        CHECK(farm_set_choice(&f, &FD, cucina, other), "nuova ricetta");
+        CHECK(farm_stock_count_stars(&f.stock, R("bacche"), 2) == 3, "Bacche tornate a 2 stelle");
+    }
+    farm_free(&f);
+
+    // Magazzino: si prende prima la qualita' piu' bassa.
+    farm_stock st = {0};
+    farm_stock_add(&st, 0, 3, 2);
+    farm_stock_add(&st, 0, 1, 2);
+    uint32_t sum;
+    CHECK(farm_stock_take_ex(&st, 0, 3, &sum) && sum == 1 + 1 + 3, "stelle prese %u", sum);
+    CHECK(farm_stock_count_stars(&st, 0, 3) == 1, "resta la migliore");
+    CHECK(!farm_stock_take_stars(&st, 0, 3, 2) && farm_stock_take_stars(&st, 0, 3, 1) && !farm_stock_total(&st),
+          "prelievo per stelle");
+    farm_stock_free(&st);
+}
+
+static void test_market(void) {
+    printf("mercato\n");
+    int bacche = R("bacche");
+    float lo = 10, hi = 0;
+    unsigned fairs = 0;
+    for (int k = 0; k < 365; k++) {
+        sim_date d;
+        sim_date_from_minutes(T0 + (int64_t)k * SIM_MINUTES_PER_DAY, &d);
+        int off = market_offer(&FD, &d);
+        CHECK(off >= 0 && market_sells(&FD, off), "offerta del giorno");
+        float f = market_factor(&FD, bacche, &d);
+        float plain = f / (off == bacche ? MARKET_OFFER : 1.0f) / (sim_is_fair_day(&d) ? MARKET_FAIR : 1.0f);
+        CHECK(plain >= MARKET_DAY_MIN - 1e-4f && plain <= MARKET_DAY_MAX + 1e-4f, "andamento %.3f", plain);
+        if (plain < lo) lo = plain;
+        if (plain > hi) hi = plain;
+        fairs += sim_is_fair_day(&d);
+        // Comprare per rivendere non conviene mai (gli acquisti sono a 1 stella).
+        for (unsigned r = 0; r < FD.res_count; r++)
+            if (market_buys(&FD, (int)r))
+                CHECK(market_price(&FD, (int)r, 1, &d) < market_buy_price(&FD, (int)r), "%s rivendibile con profitto",
+                      FD.res[r].key);
+        uint32_t p1 = market_price(&FD, bacche, 1, &d), p3 = market_price(&FD, bacche, 3, &d);
+        CHECK(p3 >= p1 && (p1 < 5 || p3 > p1), "3 stelle %u, 1 stella %u", p3, p1);
+    }
+    printf("  andamento delle Bacche fra %.2f e %.2f, %u fiere\n", lo, hi, fairs);
+    CHECK(lo < 0.8f && hi > 1.3f && fairs == 52, "andamento %.2f-%.2f, %u fiere", lo, hi, fairs);
+    CHECK(!market_sells(&FD, R("rianimato")) && market_sells(&FD, R("caramella")) && !market_buys(&FD, R("caramella")),
+          "categorie trattate");
+    CHECK(market_buy_price(&FD, bacche) == (uint32_t)ceilf(FD.res[bacche].price * 3.5f), "prezzo d'acquisto");
+
+    // Vendite: domanda piena, poi -2% a unita' fino al 30%.
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int64_t now = T0 + 60;
+    unsigned demand = FD.res[bacche].demand;
+    farm_stock_add(&f.stock, bacche, 1, 500);
+    sim_date d;
+    sim_date_from_minutes(now, &d);
+    uint32_t full = market_price(&FD, bacche, 1, &d);
+    CHECK(market_quote(&f, &FD, bacche, 1, demand, now) == (uint64_t)full * demand, "domanda a prezzo pieno");
+    uint64_t q80 = market_quote(&f, &FD, bacche, 1, 80, now);
+    uint64_t money0 = (uint64_t)f.money, got1, got2;
+    CHECK(market_sell(&f, &FD, bacche, 1, 50, now, &got1) == MARKET_OK, "vendita");
+    CHECK(market_sold_today(&f, bacche, now) == 50, "contate");
+    CHECK(market_sell(&f, &FD, bacche, 1, 30, now + 5, &got2) == MARKET_OK && got1 + got2 == q80,
+          "vendere a rate rende uguale: %llu + %llu contro %llu", (unsigned long long)got1, (unsigned long long)got2,
+          (unsigned long long)q80);
+    CHECK((uint64_t)f.money == money0 + q80, "incasso");
+    uint64_t next = market_quote(&f, &FD, bacche, 1, 1, now);
+    CHECK(next < full, "oltre la domanda costa meno");
+    uint64_t far = market_quote(&f, &FD, bacche, 1, 1, now) ;
+    (void)far;
+    // Molto oltre la domanda: il 30% del prezzo del giorno.
+    uint64_t q300 = market_quote(&f, &FD, bacche, 1, 300, now);
+    uint64_t last = q300 - market_quote(&f, &FD, bacche, 1, 299, now);
+    CHECK(last == (uint64_t)((float)full * MARKET_OVER_FLOOR + 0.5f) || last == 1, "minimo %llu", (unsigned long long)last);
+    // Il giorno dopo la domanda si rinnova.
+    int64_t tomorrow = (now / SIM_MINUTES_PER_DAY + 1) * SIM_MINUTES_PER_DAY + 60;
+    CHECK(market_sold_today(&f, bacche, tomorrow) == 0, "domanda rinnovata");
+    CHECK(market_sell(&f, &FD, bacche, 1, 1, tomorrow, NULL) == MARKET_OK && f.sold[bacche] == 1, "nuovo giorno");
+    CHECK(market_sell(&f, &FD, bacche, 2, 1, tomorrow, NULL) == MARKET_NO_STOCK, "nessuna a 2 stelle");
+    CHECK(market_sell(&f, &FD, bacche, 1, 0, tomorrow, NULL) == MARKET_ARGS, "quantita' zero");
+    CHECK(market_sell(&f, &FD, R("rianimato"), 1, 1, tomorrow, NULL) == MARKET_NOT_TRADED, "fossile");
+    // Le vendite del giorno restano nel file.
+    char path[300];
+    snprintf(path, sizeof(path), "%s/mercato.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK, "file");
+    CHECK(market_sold_today(&g, bacche, tomorrow) == 1 && g.market_day == f.market_day, "vendite nel file");
+    farm_free(&g);
+
+    // Acquisti.
+    f.money = 10;
+    CHECK(market_buy(&f, &FD, bacche, 5, NULL) == MARKET_NO_MONEY, "senza soldi");
+    f.money = 100000;
+    uint64_t cost;
+    uint32_t had = farm_stock_count_stars(&f.stock, bacche, 1);
+    CHECK(market_buy(&f, &FD, bacche, 5, &cost) == MARKET_OK && cost == 5ull * market_buy_price(&FD, bacche), "acquisto");
+    CHECK(farm_stock_count_stars(&f.stock, bacche, 1) == had + 5 && f.money == 100000 - (int64_t)cost, "in magazzino");
+    CHECK(market_buy(&f, &FD, R("caramella"), 1, NULL) == MARKET_NOT_TRADED, "oggetti rari non in vendita");
+    farm_free(&f);
+}
+
+static char FX_FARM[300], FX_COIN[300], FX_JRN[300];
+
+static void coins_file(uint16_t coins) {
+    uint8_t d[32] = {0};
+    d[4] = (uint8_t)coins, d[5] = (uint8_t)(coins >> 8);
+    savefile_write(FX_COIN, d, sizeof(d));
+}
+
+static uint16_t coins_now(wallet *w) {
+    uint16_t c = 0xFFFF;
+    wallet_read(w, &c);
+    return c;
+}
+
+static int64_t disk_money(void) {
+    farm f;
+    if (farm_load(&f, &FD, FX_FARM) != FARM_OK) return -1;
+    int64_t m = f.money;
+    farm_free(&f);
+    return m;
+}
+
+static void test_exchange(void) {
+    printf("sportello di cambio\n");
+    fd_cfg c;
+    fd_cfg_parse(&c, "");
+    CHECK(c.coin_price == 100 && c.coin_value == 50 && c.coin_max == 300 && !c.coin_loop, "predefiniti");
+    CHECK(FD.cfg.coin_price == 100 && FD.cfg.coin_value == 50 && !FD.cfg.coin_loop && !FD.cfg.bad_keys, "fattoria.ini");
+    fd_cfg_parse(&c, "[altro]\nprezzo_moneta = 1\n[cambio] \n prezzo_moneta = 80 ; commento\nvalore_moneta=90\nmonete_max=abc\n");
+    CHECK(c.coin_price == 80 && c.coin_value == 90 && c.coin_max == 300 && c.bad_keys == 1, "lettura");
+    CHECK(c.coin_loop, "giro di cambio vantaggioso: avviso");
+
+    snprintf(FX_FARM, sizeof(FX_FARM), "%s/cambio.pkf", TMP);
+    snprintf(FX_COIN, sizeof(FX_COIN), "%s/gamecoin.dat", TMP);
+    snprintf(FX_JRN, sizeof(FX_JRN), "%s/cambio.jrn", TMP);
+    remove(FX_JRN);
+    coins_file(100);
+    wallet w = {FX_COIN, wallet_file_load, wallet_file_store};
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    f.money = 1000;
+    farm_save(&f, &FD, FX_FARM);
+    fx_ctx x;
+    fx_init(&x, &f, &FD, FX_FARM, &w, FX_JRN, NULL);
+    CHECK(fx_buy_coins(&x, 5) == FX_OK && coins_now(&w) == 105 && f.money == 500, "₽ -> Monete");
+    CHECK(disk_money() == 500 && f.exchange_seq == 1 && !savefile_exists(FX_JRN), "partita salvata");
+    CHECK(fx_buy_coins(&x, 6) == FX_NO_MONEY && coins_now(&w) == 105, "Pokedollari insufficienti");
+    CHECK(fx_sell_coins(&x, 200) == FX_NO_COINS, "Monete insufficienti");
+    CHECK(fx_sell_coins(&x, 10) == FX_OK && coins_now(&w) == 95 && f.money == 1000, "Monete -> ₽");
+    CHECK(fx_buy_coins(&x, 0) == FX_ARGS, "zero");
+    // Giro completo: si perde sempre.
+    int64_t m0 = f.money;
+    fx_buy_coins(&x, 1);
+    fx_sell_coins(&x, 1);
+    CHECK(f.money == m0 - 50 && coins_now(&w) == 95, "comprare e rivendere costa 50 ₽");
+    coins_file(298);
+    f.money = 100000;
+    CHECK(fx_buy_coins(&x, 3) == FX_COIN_LIMIT && fx_buy_coins(&x, 2) == FX_OK && coins_now(&w) == 300, "tetto di 300");
+
+    // Spegnimento dopo le Monete: il recupero completa la partita.
+    coins_file(10);
+    f.money = 300;
+    farm_save(&f, &FD, FX_FARM);
+    fx_test_crash = 1;
+    CHECK(fx_sell_coins(&x, 4) == FX_PENDING, "cambio interrotto");
+    fx_test_crash = 0;
+    CHECK(coins_now(&w) == 6 && disk_money() == 300 && savefile_exists(FX_JRN), "a meta'");
+    CHECK(fx_buy_coins(&x, 1) == FX_PENDING, "niente cambi con un journal aperto");
+    char msg[128];
+    CHECK(fx_recover(FX_JRN, FX_FARM, &FD, &w, msg, sizeof(msg)) == FX_RECOVER_DONE, "recupero");
+    printf("  %s\n", msg);
+    CHECK(disk_money() == 500 && !savefile_exists(FX_JRN), "₽ arrivati: %lld", (long long)disk_money());
+    CHECK(fx_recover(FX_JRN, FX_FARM, &FD, &w, msg, sizeof(msg)) == FX_RECOVER_NONE, "nulla da fare");
+
+    // Partita gia' salvata dopo il cambio (dall'app): il recupero non paga due volte.
+    fx_test_crash = 1;
+    CHECK(fx_buy_coins(&x, 2) == FX_PENDING, "cambio interrotto 2");
+    fx_test_crash = 0;
+    farm_save(&f, &FD, FX_FARM);
+    int64_t saved = disk_money();
+    CHECK(fx_recover(FX_JRN, FX_FARM, &FD, &w, msg, sizeof(msg)) == FX_RECOVER_DONE && disk_money() == saved,
+          "nessun doppio pagamento");
+
+    // Monete mai scritte: si annulla.
+    f.money = 700;
+    farm_save(&f, &FD, FX_FARM);
+    fx_test_crash = 1;
+    CHECK(fx_sell_coins(&x, 1) == FX_PENDING, "cambio interrotto 3");
+    fx_test_crash = 0;
+    coins_file(8); // come prima del cambio
+    CHECK(fx_recover(FX_JRN, FX_FARM, &FD, &w, msg, sizeof(msg)) == FX_RECOVER_DONE, "annullamento");
+    printf("  %s\n", msg);
+    CHECK(disk_money() == 700 && coins_now(&w) == 8, "nulla e' cambiato");
+    farm_free(&f);
+}
+
+static void test_reputation(void) {
+    printf("reputazione\n");
+    for (unsigned k = 1; k <= FARM_REP_MAX; k++)
+        CHECK(farm_rep_threshold(k) > farm_rep_threshold(k - 1), "soglie crescenti");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(f.reputation == 0 && farm_rep_add(&f, 9) == 0 && f.reputation == 0, "sotto la prima soglia");
+    CHECK(farm_rep_add(&f, 1) == 1 && f.reputation == 1, "livello 1");
+    CHECK(farm_rep_add(&f, 200) == 4 && f.reputation == 5, "salti di piu' livelli: %u", f.reputation);
+    farm_rep_add(&f, 100000);
+    CHECK(f.reputation == FARM_REP_MAX, "massimo 10");
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -2090,6 +2380,10 @@ int main(int argc, char **argv) {
     test_loans();
     test_gifts_and_file();
     test_bank();
+    test_quality();
+    test_market();
+    test_exchange();
+    test_reputation();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

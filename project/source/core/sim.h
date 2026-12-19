@@ -82,6 +82,7 @@ typedef struct {
     uint16_t gifts;             // uova e selvatici trovati in viaggio
     uint16_t gifts_lost;        // regali senza posto o scaduti
     uint16_t loans_ended;       // prestiti tornati dal proprietario
+    uint32_t stars[2];          // unita' prodotte a 2 e a 3 stelle
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

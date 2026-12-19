@@ -427,12 +427,94 @@ static bool load_fossils(farmdata *fd, const char *dir, const gamedata *gd) {
     return true;
 }
 
+// --- fattoria.ini ------------------------------------------------------------------------
+
+void fd_cfg_default(fd_cfg *c) {
+    memset(c, 0, sizeof(*c));
+    c->coin_price = 100;
+    c->coin_value = 50;
+    c->coin_max = 300;
+}
+
+static char *cfg_trim(char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '\r') s++;
+    char *e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) *--e = '\0';
+    return s;
+}
+
+static bool cfg_uint(const char *v, unsigned long lo, unsigned long hi, unsigned long *out) {
+    if (!*v) return false;
+    for (const char *q = v; *q; q++)
+        if (*q < '0' || *q > '9') return false;
+    unsigned long n = strtoul(v, NULL, 10);
+    if (n < lo || n > hi) return false;
+    *out = n;
+    return true;
+}
+
+void fd_cfg_parse(fd_cfg *c, const char *text) {
+    fd_cfg_default(c);
+    char sec[32] = "";
+    const char *p = text;
+    while (p && *p) {
+        const char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        char line[256];
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        memcpy(line, p, len);
+        line[len] = '\0';
+        p = nl ? nl + 1 : NULL;
+        char *hash = strpbrk(line, ";#");
+        if (hash) *hash = '\0';
+        char *l = cfg_trim(line);
+        size_t ll = strlen(l);
+        if (!ll) continue;
+        if (l[0] == '[' && l[ll - 1] == ']') {
+            l[ll - 1] = '\0';
+            snprintf(sec, sizeof(sec), "%s", cfg_trim(l + 1));
+            continue;
+        }
+        char *eq = strchr(l, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        const char *k = cfg_trim(l), *v = cfg_trim(eq + 1);
+        unsigned long n;
+        if (!strcmp(sec, "cambio") && !strcmp(k, "prezzo_moneta")) {
+            if (cfg_uint(v, 1, 1000000, &n)) c->coin_price = (uint32_t)n;
+            else c->bad_keys++;
+        } else if (!strcmp(sec, "cambio") && !strcmp(k, "valore_moneta")) {
+            if (cfg_uint(v, 1, 1000000, &n)) c->coin_value = (uint32_t)n;
+            else c->bad_keys++;
+        } else if (!strcmp(sec, "cambio") && !strcmp(k, "monete_max")) {
+            if (cfg_uint(v, 1, 9999, &n)) c->coin_max = (uint16_t)n;
+            else c->bad_keys++;
+        }
+    }
+    // Una Moneta comprata e rivenduta deve rendere meno di quanto e' costata.
+    c->coin_loop = c->coin_value >= c->coin_price;
+}
+
+static void load_cfg(farmdata *fd, const char *dir) {
+    char path[300];
+    snprintf(path, sizeof(path), "%s/fattoria.ini", dir);
+    fd_cfg_default(&fd->cfg);
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return;
+    char buf[4096];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    fd_cfg_parse(&fd->cfg, buf);
+}
+
 bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     memset(fd, 0, sizeof(*fd));
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir);
+    load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {

@@ -465,6 +465,33 @@ float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsign
 
 static bool makes_pokemon(const farmdata *fd, const fd_recipe *r) { return fd->res[r->product].cat == RES_POKEMON; }
 
+// --- Qualita' ---------------------------------------------------------------------------
+#define SALT_STARS 0x53544152u
+
+// Probabilita' di un'unita' a 2 e a 3 stelle per il lavoratore: 6% per livello di
+// mestiere per il 2, 4% per ogni livello sopra il 5 per il 3; +5% a entrambe con la
+// natura che alza la statistica del luogo.
+static void star_chances(const sim_state *S, unsigned i, float *p2, float *p3) {
+    const farm_mon *m = &S->f->mons[i];
+    unsigned lvl = job_level_now(S, i);
+    float two = 0.06f * (float)lvl, three = lvl > 5 ? 0.04f * (float)(lvl - 5) : 0.0f;
+    const fd_place *p = &S->fd->places[m->place];
+    if (p->stat >= PK_ATK) {
+        unsigned nat = farm_mon_nature(m), up = nat / 5, down = nat % 5;
+        if (up != down && up == (unsigned)(p->stat - PK_ATK)) two += 0.05f, three += 0.05f;
+    }
+    *p2 = two;
+    *p3 = three;
+}
+
+// Numero deterministico in [0, 1) per l'unita' k prodotta nel luogo al minuto t.
+static float star_roll(const tctx *c, int64_t t, unsigned place, unsigned k) {
+    uint32_t h = sim_day_seed(c->d.year, c->d.month, c->d.day, SALT_STARS ^ (uint32_t)t * 2654435761u ^ (place << 20) ^ k);
+    return (float)(h % 10000u) / 10000.0f;
+}
+
+static unsigned field_stars(float roll, float p2, float p3) { return roll < p3 ? 3 : roll < p3 + p2 ? 2 : 1; }
+
 static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     farm_place *fp = &f->places[place];
     if (fp->batch || fp->choice < 0) return fp->batch;
@@ -476,7 +503,16 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     }
     for (unsigned i = 0; i < r->n_in; i++)
         if (farm_stock_count(&f->stock, r->in[i].res) < r->in[i].qty) return false;
-    for (unsigned i = 0; i < r->n_in; i++) farm_stock_take(&f->stock, r->in[i].res, r->in[i].qty);
+    // Il prodotto parte dalla media delle stelle degli ingredienti, arrotondata per difetto.
+    uint32_t stars = 0, units = 0;
+    for (unsigned i = 0; i < r->n_in; i++) {
+        uint32_t sum;
+        farm_stock_take_ex(&f->stock, r->in[i].res, r->in[i].qty, &sum);
+        stars += sum;
+        units += r->in[i].qty;
+    }
+    fp->batch_stars = (uint8_t)(units ? stars / units : 1);
+    if (fp->batch_stars < 1) fp->batch_stars = 1;
     fp->batch = true;
     fp->progress = 0;
     return true;
@@ -659,17 +695,26 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
             if (pd->kind == PLACE_LAB && !lab_try_start(f, fd, (int)p)) continue;
 
-            float sum = 0.0f;
+            float sum = 0.0f, sum2 = 0.0f, sum3 = 0.0f;
             for (unsigned k = 0; k < S.wn[p]; k++) {
                 unsigned i = S.wk[p][k];
-                sum += worker_rate(&S, i, &c);
+                float w = worker_rate(&S, i, &c), p2, p3;
+                star_chances(&S, i, &p2, &p3);
+                sum += w;
+                sum2 += w * p2;
+                sum3 += w * p3;
                 S.mc[i].working = true;
             }
+            // Probabilita' del luogo: media dei lavoratori pesata sulla loro resa.
+            float q2 = sum > 0.0f ? sum2 / sum : 0.0f, q3 = sum > 0.0f ? sum3 / sum : 0.0f;
+            unsigned unit = 0;
             if (pd->kind == PLACE_FIELD) {
                 fp->acc += sum / 60.0f;
                 while (fp->acc >= 1.0f) {
                     fp->acc -= 1.0f;
-                    farm_stock_add(&fp->deposit, fp->choice, 1, 1);
+                    unsigned st = field_stars(star_roll(&c, t, p, unit++), q2, q3);
+                    farm_stock_add(&fp->deposit, fp->choice, st, 1);
+                    if (st > 1) rep->stars[st - 2]++;
                     if (fp->choice < 128) rep->produced[fp->choice]++;
                     if (farm_stock_total(&fp->deposit) >= cap) {
                         fp->acc = 0.0f; // deposito pieno: la produzione si ferma
@@ -692,7 +737,12 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     fp->progress = 0.0f;
                     S.dirty = true;
                 } else if (fp->progress >= r->hours) {
-                    farm_stock_add(&fp->deposit, r->product, 1, r->qty);
+                    // Puo' salire di una stella con la probabilita' del 2 stelle nei campi.
+                    unsigned st = fp->batch_stars ? fp->batch_stars : 1;
+                    if (st < 3 && star_roll(&c, t, p, 0) < q2) st++;
+                    farm_stock_add(&fp->deposit, r->product, st, r->qty);
+                    if (st > 1) rep->stars[st - 2] += r->qty;
+                    fp->batch_stars = 0;
                     if (r->product < 128) rep->produced[r->product] += r->qty;
                     rep->batches++;
                     fp->batch = false;

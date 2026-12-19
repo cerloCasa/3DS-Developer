@@ -66,7 +66,29 @@ static void stock_compact(farm_stock *s) {
     s->n = w;
 }
 
-bool farm_stock_take(farm_stock *s, int res, uint32_t qty) {
+bool farm_stock_take(farm_stock *s, int res, uint32_t qty) { return farm_stock_take_ex(s, res, qty, NULL); }
+
+uint32_t farm_stock_count_stars(const farm_stock *s, int res, unsigned stars) {
+    for (unsigned i = 0; i < s->n; i++)
+        if (s->v[i].res == res && s->v[i].stars == stars) return s->v[i].qty;
+    return 0;
+}
+
+bool farm_stock_take_stars(farm_stock *s, int res, unsigned stars, uint32_t qty) {
+    for (unsigned i = 0; i < s->n; i++) {
+        farm_stack *st = &s->v[i];
+        if (st->res != res || st->stars != stars) continue;
+        if (st->qty < qty) return false;
+        st->qty -= qty;
+        stock_compact(s);
+        return true;
+    }
+    return !qty;
+}
+
+// Si prendono prima le unita' con meno stelle: le migliori restano per ordini e concorsi.
+bool farm_stock_take_ex(farm_stock *s, int res, uint32_t qty, uint32_t *star_sum) {
+    if (star_sum) *star_sum = 0;
     if (farm_stock_count(s, res) < qty) return false;
     for (unsigned stars = 1; stars <= 3 && qty; stars++) {
         for (unsigned i = 0; i < s->n && qty; i++) {
@@ -75,6 +97,7 @@ bool farm_stock_take(farm_stock *s, int res, uint32_t qty) {
             uint32_t t = st->qty < qty ? st->qty : qty;
             st->qty -= t;
             qty -= t;
+            if (star_sum) *star_sum += t * stars;
         }
     }
     stock_compact(s);
@@ -210,6 +233,20 @@ void farm_rekey(farm *f, uint32_t old_pid, uint32_t old_otid, uint32_t new_pid, 
     }
 }
 
+// --- Reputazione ------------------------------------------------------------------------
+
+// Punti in tutto per ogni livello: i primi arrivano in pochi giorni, il 10 dopo mesi.
+static const uint32_t REP_POINTS[FARM_REP_MAX + 1] = {0, 10, 30, 60, 100, 160, 240, 340, 470, 630, 830};
+
+uint32_t farm_rep_threshold(unsigned level) { return REP_POINTS[level > FARM_REP_MAX ? FARM_REP_MAX : level]; }
+
+unsigned farm_rep_add(farm *f, uint32_t points) {
+    f->rep_points = f->rep_points > UINT32_MAX - points ? UINT32_MAX : f->rep_points + points;
+    unsigned up = 0;
+    while (f->reputation < FARM_REP_MAX && f->rep_points >= REP_POINTS[f->reputation + 1]) f->reputation++, up++;
+    return up;
+}
+
 void farm_remove_mon(farm *f, unsigned mon) {
     if (mon >= f->mon_count) return;
     memmove(&f->mons[mon], &f->mons[mon + 1], (f->mon_count - mon - 1) * sizeof(farm_mon));
@@ -311,8 +348,11 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
         if (p->choice != choice && p->batch && p->choice >= 0) {
             // Ricetta cambiata a meta': gli ingredienti tornano in magazzino.
             const fd_recipe *old = &fd->recipes[p->choice];
-            for (unsigned i = 0; i < old->n_in; i++) farm_stock_add(&f->stock, old->in[i].res, 1, old->in[i].qty);
+            // Tornano con le stelle medie della partita (arrotondate per difetto: non si guadagna).
+            unsigned st = p->batch_stars ? p->batch_stars : 1;
+            for (unsigned i = 0; i < old->n_in; i++) farm_stock_add(&f->stock, old->in[i].res, st, old->in[i].qty);
             p->batch = false;
+            p->batch_stars = 0;
             p->progress = 0;
         }
     } else {
@@ -620,6 +660,7 @@ void farm_free(farm *f) {
     free(f->mons);
     free(f->jobs);
     free(f->pairs);
+    free(f->sold);
     memset(f, 0, sizeof(*f));
 }
 
@@ -898,6 +939,27 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    s = sec_begin(&b, "QUAL");
+    w32(&b, f->place_count);
+    for (unsigned p = 0; p < f->place_count; p++) {
+        wkey(&b, fd->places[p].key);
+        w8(&b, f->places[p].batch_stars);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "MARK");
+    w32(&b, (uint32_t)f->market_day);
+    w32(&b, f->exchange_seq);
+    unsigned sold = 0;
+    for (unsigned r = 0; r < f->sold_n; r++) sold += f->sold[r] != 0;
+    w32(&b, sold);
+    for (unsigned r = 0; r < f->sold_n; r++)
+        if (f->sold[r]) {
+            wkey(&b, fd->res[r].key);
+            w16(&b, f->sold[r]);
+        }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1140,6 +1202,40 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
             if (m->trip >= FARM_TRIPS) m->trip = -1;
         }
         if (!(m->energy >= 0 && m->energy <= FARM_ENERGY_MAX)) m->energy = FARM_ENERGY_MAX;
+    }
+    return !b->err;
+}
+
+static bool r_quality(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1000) return false;
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        uint8_t st = r8(b);
+        int p = fd_place_find(fd, key);
+        if (p >= 0 && !b->err) f->places[p].batch_stars = st > 3 ? 3 : st;
+    }
+    return !b->err;
+}
+
+static bool r_market(rbuf *b, farm *f, const farmdata *fd) {
+    f->market_day = (int32_t)r32(b);
+    f->exchange_seq = r32(b);
+    uint32_t n = r32(b);
+    if (n > 10000 || b->err) return false;
+    if (fd->res_count) {
+        free(f->sold);
+        f->sold = calloc(fd->res_count, sizeof(*f->sold));
+        if (!f->sold) return false;
+        f->sold_n = fd->res_count;
+    }
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        uint16_t q = r16(b);
+        int r = fd_res_find(fd, key);
+        if (r >= 0 && (unsigned)r < f->sold_n) f->sold[r] = q;
     }
     return !b->err;
 }
@@ -1391,6 +1487,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "LOAN", 4)) ok = r_loan(&s, f, fd);
         else if (!memcmp(tag, "GIFT", 4)) ok = r_gifts(&s, f);
         else if (!memcmp(tag, "TRNR", 4)) ok = r_trainer(&s, f);
+        else if (!memcmp(tag, "QUAL", 4)) ok = r_quality(&s, f, fd);
+        else if (!memcmp(tag, "MARK", 4)) ok = r_market(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {
