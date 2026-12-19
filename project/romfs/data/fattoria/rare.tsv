@@ -1,0 +1,17 @@
+# Risorse rare dei campi: dal livello 4 ogni unita' prodotta ha una piccola probabilita'
+# (2% al livello 4, 4% al 5) di portare con se' un'unita' rara in piu'.
+# Colonne separate da tab:
+# campo	risorse rare (chiave:peso, con virgole)
+# La Serra non da' risorse rare.
+orto	erbe:4,pietrafoglia:1
+pascolo	lana:4,filorosso:1
+bosco	miele:4,pietrastante:1
+miniera	frammenti:3,cristalli:1
+lago	perle:4,pietraidrica:1
+prato	nettare:4,pietralunare:1
+frutteto	frutta:4,caramella:1
+cratere	ossidiana:4,pietrafocaia:1
+dune	fossile:3,pietrastante:1
+grotta	polvere:4,pietralunare:1
+ghiacciaio	cristalli:4,caramella:1
+eolico	calamite:4,pietrafolgore:1

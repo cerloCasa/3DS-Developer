@@ -55,6 +55,7 @@ esca	consumabile	35	15	-	0	0	-	0	Esca	Bait
 repellente	consumabile	100	8	-	0	0	-	0	Repellente	Repel
 kit	consumabile	450	4	-	0	0	-	0	Kit di riparazione	Repair kit
 batteria	consumabile	115	8	-	0	0	-	0	Batteria	Battery
+semi	consumabile	160	4	-	0	0	-	0	Semi rari	Rare seeds
 filorosso	oggetto	330	4	-	0	0	-	0	Filo Rosso	Destiny Knot
 pietrastante	oggetto	195	4	-	0	0	-	0	Pietrastante	Everstone
 caramella	oggetto	280	4	-	0	0	-	0	Caramella Rara	Rare Candy

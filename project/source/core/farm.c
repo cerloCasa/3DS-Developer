@@ -339,7 +339,13 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
     if (fp->kind == PLACE_FIELD) {
         if (choice < 0 || (unsigned)choice >= fd->res_count) return false;
         const fd_res *r = &fd->res[choice];
-        if (r->place != place || r->level > p->level) return false;
+        if (fp->greenhouse) {
+            // Serra: una risorsa di un altro campo gia' comprato, sbloccata dal livello di quel campo.
+            if (r->cat != RES_RAW || r->place < 0 || r->place == place || fd->places[r->place].greenhouse) return false;
+            if (!f->places[r->place].owned || r->level > f->places[r->place].level) return false;
+        } else if (r->place != place || r->level > p->level) {
+            return false;
+        }
         if (p->choice != choice) p->acc = 0;
     } else if (fp->kind == PLACE_LAB) {
         if (choice < 0 || (unsigned)choice >= fd->recipe_count) return false;
@@ -1119,6 +1125,27 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    // Consumabili attivi sui luoghi (solo i luoghi con almeno un effetto salvato).
+    s = sec_begin(&b, "PLFX");
+    {
+        unsigned n = 0;
+        for (unsigned p = 0; p < f->place_count; p++) {
+            const farm_place *q = &f->places[p];
+            n += q->boost_until || q->rare_until || q->repel_until || q->kit_until;
+        }
+        w32(&b, n);
+        for (unsigned p = 0; p < f->place_count; p++) {
+            const farm_place *q = &f->places[p];
+            if (!(q->boost_until || q->rare_until || q->repel_until || q->kit_until)) continue;
+            wkey(&b, place_key(fd, (int)p));
+            w64(&b, q->boost_until);
+            w64(&b, q->rare_until);
+            w64(&b, q->repel_until);
+            w64(&b, q->kit_until);
+        }
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1634,6 +1661,25 @@ static bool r_town(rbuf *b, farm *f, const farmdata *fd) {
     return true;
 }
 
+static bool r_place_fx(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1024) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        int64_t v[4];
+        for (unsigned j = 0; j < 4; j++) v[j] = r64(b);
+        int p = fd_place_find(fd, key);
+        if (p < 0 || b->err) continue; // luogo sparito dai TSV
+        farm_place *q = &f->places[p];
+        q->boost_until = v[0];
+        q->rare_until = v[1];
+        q->repel_until = v[2];
+        q->kit_until = v[3];
+    }
+    return !b->err;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -1901,6 +1947,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "BART", 4)) ok = r_barter(&s, f, fd);
         else if (!memcmp(tag, "CONT", 4)) ok = r_contest(&s, f, fd);
         else if (!memcmp(tag, "TOWN", 4)) ok = r_town(&s, f, fd);
+        else if (!memcmp(tag, "PLFX", 4)) ok = r_place_fx(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

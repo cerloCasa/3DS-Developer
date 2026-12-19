@@ -1,0 +1,15 @@
+# Costo dei potenziamenti. Colonne separate da tab:
+# livello	tipo (campo, lab, servizio)	₽ (x il prezzo del luogo, almeno 400)	materiali (chiave:unita', con virgole; - = nessuno)
+# I materiali si prendono dal magazzino, prima le unita' con meno stelle.
+2	campo	0.6	-
+2	lab	0.6	-
+2	servizio	0.6	-
+3	campo	1.2	legna:30,lingotto:5
+3	lab	1.2	lingotto:10,legna:20
+3	servizio	1.2	legna:30,stoffa:5
+4	campo	2.5	lingotto:20,attrezzi:3
+4	lab	2.5	lingotto:20,attrezzi:5,vetro:10
+4	servizio	2.5	stoffa:15,vetro:10,attrezzi:3
+5	campo	5	lingotto:30,attrezzi:8,ossidiana:10
+5	lab	5	attrezzi:10,vetro:20,ossidiana:15
+5	servizio	5	stoffa:25,attrezzi:8,ossidiana:10

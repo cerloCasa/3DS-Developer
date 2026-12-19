@@ -134,6 +134,7 @@ static bool load_places(farmdata *fd, const char *dir) {
         p->night_mult = strtof(t.cols[7], NULL);
         copy_name(p->name[LANG_IT], t.cols[8]);
         copy_name(p->name[LANG_EN], t.cols[9]);
+        p->greenhouse = p->kind == PLACE_FIELD && !strcmp(p->key, "serra");
         fd->place_count++;
     }
     tsv_close(&t);
@@ -522,6 +523,66 @@ static bool load_works(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool load_rare(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "rare.tsv")) return true; // facoltativo: senza, niente risorse rare
+    while (tsv_next(&t)) {
+        if (t.n < 2) return tsv_close(&t), fail(fd, &t, "servono 2 colonne");
+        int p = fd_place_find(fd, t.cols[0]);
+        if (p < 0 || fd->places[p].kind != PLACE_FIELD || fd->places[p].greenhouse)
+            return tsv_close(&t), fail(fd, &t, "campo %s", t.cols[0]);
+        fd_place *pl = &fd->places[p];
+        pl->rare_n = 0;
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s", t.cols[1]);
+        for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            char *colon = strchr(tok, ':');
+            if (!colon || pl->rare_n >= FD_RARE_MAX) return tsv_close(&t), fail(fd, &t, "risorsa rara %s", tok);
+            *colon = '\0';
+            int res = fd_res_find(fd, tok), w = atoi(colon + 1);
+            if (res < 0 || w <= 0 || w > 255) return tsv_close(&t), fail(fd, &t, "risorsa rara %s", tok);
+            pl->rare[pl->rare_n] = (int16_t)res;
+            pl->rare_w[pl->rare_n++] = (uint8_t)w;
+        }
+    }
+    tsv_close(&t);
+    return true;
+}
+
+static bool load_upgrades(farmdata *fd, const char *dir) {
+    static const float MULT[FD_MAX_LEVEL + 1] = {0, 0, 0.6f, 1.2f, 2.5f, 5.0f};
+    for (unsigned k = 0; k < 3; k++)
+        for (unsigned l = 0; l <= FD_MAX_LEVEL; l++) fd->upgrades[k][l] = (fd_upgrade){.mult = MULT[l]};
+    tsv t;
+    if (!tsv_open(&t, dir, "potenziamenti.tsv")) return true; // facoltativo: solo ₽
+    while (tsv_next(&t)) {
+        if (t.n < 4) return tsv_close(&t), fail(fd, &t, "servono 4 colonne");
+        int level = atoi(t.cols[0]);
+        int kind = !strcmp(t.cols[1], "campo") ? PLACE_FIELD : !strcmp(t.cols[1], "lab") ? PLACE_LAB
+                 : !strcmp(t.cols[1], "servizio") ? PLACE_SERVICE : -1;
+        if (level < 2 || level > FD_MAX_LEVEL || kind < 0) return tsv_close(&t), fail(fd, &t, "livello o tipo");
+        fd_upgrade *u = &fd->upgrades[kind][level];
+        memset(u, 0, sizeof(*u));
+        u->mult = (float)atof(t.cols[2]);
+        if (u->mult < 0) return tsv_close(&t), fail(fd, &t, "prezzo %s", t.cols[2]);
+        if (strcmp(t.cols[3], "-")) {
+            char buf[256];
+            snprintf(buf, sizeof(buf), "%s", t.cols[3]);
+            for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                char *colon = strchr(tok, ':');
+                if (!colon || u->n >= FD_UPGRADE_NEEDS) return tsv_close(&t), fail(fd, &t, "materiale %s", tok);
+                *colon = '\0';
+                int res = fd_res_find(fd, tok), q = atoi(colon + 1);
+                if (res < 0 || q <= 0 || q > 60000) return tsv_close(&t), fail(fd, &t, "materiale %s", tok);
+                u->res[u->n] = (int16_t)res;
+                u->qty[u->n++] = (uint16_t)q;
+            }
+        }
+    }
+    tsv_close(&t);
+    return true;
+}
+
 int fd_work_find(const farmdata *fd, const char *key) {
     for (unsigned i = 0; i < fd->work_count; i++)
         if (!strncmp(fd->works[i].key, key, FD_KEY)) return (int)i;
@@ -621,12 +682,12 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
-              load_works(fd, dir);
+              load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {
-        if (fd->places[p].kind != PLACE_FIELD || !strcmp(fd->places[p].key, "serra")) continue;
+        if (fd->places[p].kind != PLACE_FIELD || fd->places[p].greenhouse) continue;
         bool found = false;
         for (unsigned r = 0; r < fd->res_count; r++)
             if (fd->res[r].place == (int)p && fd->res[r].level == 1) found = true;

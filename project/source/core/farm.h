@@ -159,6 +159,11 @@ typedef struct {
     bool batch;             // laboratorio: ingredienti gia' presi dal magazzino
     uint8_t batch_stars;    // laboratorio: stelle medie degli ingredienti della partita (0 = 1)
     farm_stock deposit;
+    // Fase 6: consumabili usati sul luogo (minuto in cui finisce l'effetto, 0 = nessuno).
+    int64_t boost_until;    // Concime (campi all'aperto) o Batteria (laboratori)
+    int64_t rare_until;     // Esca (Lago) o Semi rari (Orto, Prato fiorito)
+    int64_t repel_until;    // Repellente: niente selvatici
+    int64_t kit_until;      // Kit di riparazione: niente guasti
 } farm_place;
 
 // Offerta dell'Agenzia, fissata per tutto il giorno alla prima apertura.

@@ -2,6 +2,7 @@
 
 #include "aura.h"
 #include "away.h"
+#include "build.h"
 #include "nursery.h"
 #include "orders.h"
 #include "town.h"
@@ -136,10 +137,19 @@ static int place_output(const farm *f, const farmdata *fd, int place) {
     return fd->places[place].kind == PLACE_LAB ? fd->recipes[c].product : c;
 }
 
+// Luogo di cui valgono statistica, tipi, talenti, mosse e strumenti: per la Serra
+// quello del campo copiato.
+static int skill_place(const farm *f, const farmdata *fd, int place) {
+    if (place >= 0 && fd->places[place].greenhouse && f->places[place].choice >= 0)
+        return fd->res[f->places[place].choice].place;
+    return place;
+}
+
 float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon) {
     const farm_mon *m = &f->mons[mon];
     if (m->place < 0) return 0.0f;
-    const fd_place *p = &fd->places[m->place];
+    int sp = skill_place(f, fd, m->place);
+    const fd_place *p = &fd->places[sp];
     float r = 1.0f;
     // Tipo: x1,5 se almeno un tipo e' favorito, nessun malus.
     if (mon_types(gd, m->species) & p->types) r *= 1.5f;
@@ -150,9 +160,9 @@ float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsi
         if (up != down) r *= up == st ? 1.1f : down == st ? 0.9f : 1.0f;
         r *= 1.0f + m->ivs[p->stat] / 310.0f;
     }
-    r *= fd_talent_mult(fd, m->species, m->place, place_output(f, fd, m->place));
+    r *= fd_talent_mult(fd, m->species, sp, place_output(f, fd, m->place));
     // Mosse da lavoro: +20% ciascuna, al massimo 2.
-    unsigned moves = fd_work_moves_at(fd, m->moves, m->place);
+    unsigned moves = fd_work_moves_at(fd, m->moves, sp);
     r *= 1.0f + FD_WORK_MOVE_BONUS * (float)(moves > FD_WORK_MOVE_MAX ? FD_WORK_MOVE_MAX : moves);
     uint32_t tr = farm_traits(m->pid);
     if (tr & TRAIT_FUSSY) r *= 0.9f;
@@ -164,6 +174,7 @@ static float base_rate(const farm *f, const farmdata *fd, int place) {
     const farm_place *fp = &f->places[place];
     if (fp->choice < 0) return 0.0f;
     float speed = fd_level_speed(fp->level);
+    if (fd->places[place].greenhouse) return fd->res[fp->choice].rate * speed * 0.5f; // Serra: meta' velocita'
     if (fd->places[place].kind == PLACE_FIELD) return fd->res[fp->choice].rate * speed;
     if (fd->places[place].kind == PLACE_LAB) return speed; // ore di lavoro all'ora
     return 0.0f;
@@ -349,7 +360,7 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
     if (calm && w == WEATHER_STORM) w = WEATHER_CLOUDY;
     bool night = c->night || (m->place < 64 && (S->au.night_places >> m->place & 1));
     float r = 1.0f;
-    if (p->kind == PLACE_FIELD && !(m->place < 64 && (S->season_free >> m->place & 1)))
+    if (p->kind == PLACE_FIELD && !p->greenhouse && !(m->place < 64 && (S->season_free >> m->place & 1)))
         r *= fd_season_mult(S->fd, c->season, m->place, place_output(S->f, S->fd, m->place));
     if (p->outdoor) {
         switch (w) {
@@ -394,7 +405,7 @@ static float tool_part(const sim_state *S, unsigned i, const tctx *c) {
     if (!t) return 1.0f;
     if (t->fx == TOOL_FX_WINTER)
         return c->season == SEASON_WINTER && S->fd->places[m->place].outdoor ? 1.25f : t->prod;
-    return (t->places >> m->place & 1) ? t->prod : 1.0f;
+    return (t->places >> skill_place(S->f, S->fd, m->place) & 1) ? t->prod : 1.0f;
 }
 
 // Lavoro di squadra (con tetto), coppie di amici, capo squadra e veterani.
@@ -447,6 +458,7 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
     r *= 1.0f - farm_mon_boredom(m, c->t) / 100.0f;
     if (farm_mon_is_cold(m, c->t)) r *= 0.5f;
     if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place] * S->tw.prod[m->place];
+    r *= build_boost(S->f, S->fd, m->place, c->t); // Concime e Batteria
     if (m->place < 64 && (S->au.local_boost >> m->place & 1)) r *= AURA_LOCAL_BONUS;
     return r;
 }
@@ -481,7 +493,7 @@ static void star_chances(const sim_state *S, unsigned i, float *p2, float *p3) {
     const farm_mon *m = &S->f->mons[i];
     unsigned lvl = job_level_now(S, i);
     float two = 0.06f * (float)lvl, three = lvl > 5 ? 0.04f * (float)(lvl - 5) : 0.0f;
-    const fd_place *p = &S->fd->places[m->place];
+    const fd_place *p = &S->fd->places[skill_place(S->f, S->fd, m->place)];
     if (p->stat >= PK_ATK) {
         unsigned nat = farm_mon_nature(m), up = nat / 5, down = nat % 5;
         if (up != down && up == (unsigned)(p->stat - PK_ATK)) two += 0.05f, three += 0.05f;
@@ -494,6 +506,27 @@ static void star_chances(const sim_state *S, unsigned i, float *p2, float *p3) {
 static float star_roll(const tctx *c, int64_t t, unsigned place, unsigned k) {
     uint32_t h = sim_day_seed(c->d.year, c->d.month, c->d.day, SALT_STARS ^ (uint32_t)t * 2654435761u ^ (place << 20) ^ k);
     return (float)(h % 10000u) / 10000.0f;
+}
+
+// Moltiplicatore delle risorse rare del lavoratore: Fortunato e strumenti (Canna, Ball).
+static float rare_mult(const sim_state *S, unsigned i) {
+    const farm_mon *m = &S->f->mons[i];
+    float r = (S->mc[i].traits & TRAIT_LUCKY) ? 1.5f : 1.0f;
+    const fd_tool *t = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
+    if (t && (t->places >> skill_place(S->f, S->fd, m->place) & 1)) r *= t->rare;
+    return r;
+}
+
+// Risorsa rara del campo scelta con il numero `roll` in [0, 1), secondo i pesi di rare.tsv.
+static int rare_pick(const fd_place *pd, float roll) {
+    unsigned tot = 0;
+    for (unsigned k = 0; k < pd->rare_n; k++) tot += pd->rare_w[k];
+    unsigned x = (unsigned)(roll * (float)tot);
+    for (unsigned k = 0; k < pd->rare_n; k++) {
+        if (x < pd->rare_w[k]) return pd->rare[k];
+        x -= pd->rare_w[k];
+    }
+    return pd->rare_n ? pd->rare[pd->rare_n - 1] : -1;
 }
 
 static unsigned field_stars(float roll, float p2, float p3) { return roll < p3 ? 3 : roll < p3 + p2 ? 2 : 1; }
@@ -703,7 +736,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
             if (pd->kind == PLACE_LAB && !lab_try_start(f, fd, (int)p)) continue;
 
-            float sum = 0.0f, sum2 = 0.0f, sum3 = 0.0f;
+            float sum = 0.0f, sum2 = 0.0f, sum3 = 0.0f, sumr = 0.0f;
             for (unsigned k = 0; k < S.wn[p]; k++) {
                 unsigned i = S.wk[p][k];
                 float w = worker_rate(&S, i, &c), p2, p3;
@@ -711,19 +744,35 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                 sum += w;
                 sum2 += w * p2;
                 sum3 += w * p3;
+                sumr += w * rare_mult(&S, i);
                 S.mc[i].working = true;
             }
             // Probabilita' del luogo: media dei lavoratori pesata sulla loro resa.
             float q2 = sum > 0.0f ? sum2 / sum : 0.0f, q3 = sum > 0.0f ? sum3 / sum : 0.0f;
+            // Risorse rare (campi dal livello 4): Esca, Semi rari e aura di Lugia le moltiplicano.
+            float qr = build_rare_base(f, fd, (int)p);
+            if (qr > 0.0f && sum > 0.0f) {
+                qr *= sumr / sum * build_rare_boost(f, fd, (int)p, t);
+                if (p < 64 && (S.au.rare_places >> p & 1)) qr *= 2.0f;
+            }
             unsigned unit = 0;
             if (pd->kind == PLACE_FIELD) {
                 fp->acc += sum / 60.0f;
                 while (fp->acc >= 1.0f) {
                     fp->acc -= 1.0f;
-                    unsigned st = field_stars(star_roll(&c, t, p, unit++), q2, q3);
+                    unsigned k = unit++;
+                    unsigned st = field_stars(star_roll(&c, t, p, k), q2, q3);
                     farm_stock_add(&fp->deposit, fp->choice, st, 1);
                     if (st > 1) rep->stars[st - 2]++;
                     if (fp->choice < 128) rep->produced[fp->choice]++;
+                    if (qr > 0.0f && star_roll(&c, t, p, k | 0x10000u) < qr) {
+                        int rr = rare_pick(pd, star_roll(&c, t, p, k | 0x20000u));
+                        if (rr >= 0) {
+                            farm_stock_add(&fp->deposit, rr, st, 1);
+                            if (rr < 128) rep->produced[rr]++;
+                            rep->rares++;
+                        }
+                    }
                     if (farm_stock_total(&fp->deposit) >= cap) {
                         fp->acc = 0.0f; // deposito pieno: la produzione si ferma
                         if (p < 64) rep->full_places |= 1ull << p;

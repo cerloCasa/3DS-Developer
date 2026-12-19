@@ -16,6 +16,7 @@
 #include "mail.h"
 #include "orders.h"
 #include "gazette.h"
+#include "build.h"
 #include "town.h"
 #include "trade.h"
 #include "farmdata.h"
@@ -131,9 +132,9 @@ static void test_data(void) {
         for (unsigned k = 0; k < r->n_in; k++)
             CHECK(r->in[k].res != r->product, "%s usa se stessa", FD.res[r->product].key);
     }
-    // Ogni prodotto non grezzo si puo' fare in qualche laboratorio.
+    // Ogni prodotto non grezzo si puo' fare in qualche laboratorio (i Semi rari li vende solo il venditore).
     for (unsigned i = 0; i < FD.res_count; i++) {
-        if (FD.res[i].cat == RES_RAW) continue;
+        if (FD.res[i].cat == RES_RAW || !strcmp(FD.res[i].key, "semi")) continue;
         bool made = false;
         for (unsigned k = 0; k < FD.recipe_count; k++) made |= FD.recipes[k].product == (int)i;
         CHECK(made, "%s non ha una ricetta", FD.res[i].key);
@@ -3215,6 +3216,160 @@ static void test_town_tiers(void) {
     farm_free(&f);
 }
 
+static void test_build(void) {
+    printf("acquisti e potenziamenti\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int lago = P("lago"), orto = P("orto");
+    f.money = 4000;
+    CHECK(build_buy(&f, &FD, orto) == BUILD_OWNED, "l'Orto e' gia' tuo");
+    CHECK(build_buy(&f, &FD, lago) == BUILD_NO_MONEY && !f.places[lago].owned, "Lago troppo caro");
+    f.money = 6000;
+    uint32_t pts = f.rep_points;
+    CHECK(build_buy(&f, &FD, lago) == BUILD_OK && f.places[lago].owned && f.places[lago].level == 1 && f.money == 1000,
+          "Lago comprato");
+    CHECK(f.rep_points == pts + BUILD_BUY_REP, "reputazione dell'acquisto");
+    CHECK(build_upgrade(&f, &FD, P("cratere")) == BUILD_NOT_OWNED, "non comprato");
+    // Prezzi: x0,6 / x1,2 / x2,5 / x5 del prezzo (l'Orto vale 400).
+    CHECK(build_upgrade_price(&FD, lago, 2) == 3000 && build_upgrade_price(&FD, lago, 5) == 25000, "prezzi del Lago");
+    CHECK(build_upgrade_price(&FD, orto, 2) == 240 && build_upgrade_price(&FD, orto, 3) == 480, "prezzi dell'Orto");
+    CHECK(build_upgrade_needs(&FD, orto, 2)->n == 0 && build_upgrade_needs(&FD, orto, 3)->n == 2, "materiali dal 3");
+    f.money = 239;
+    CHECK(build_upgrade(&f, &FD, orto) == BUILD_NO_MONEY, "₽ insufficienti");
+    f.money = 100000;
+    pts = f.rep_points;
+    CHECK(build_upgrade(&f, &FD, orto) == BUILD_OK && f.places[orto].level == 2 && f.money == 100000 - 240, "Orto 2");
+    CHECK(f.rep_points == pts + 1, "un punto per il livello 2");
+    CHECK(build_upgrade(&f, &FD, orto) == BUILD_NO_MATERIALS && f.places[orto].level == 2, "mancano i materiali");
+    farm_stock_add(&f.stock, R("legna"), 2, 30);
+    farm_stock_add(&f.stock, R("lingotto"), 1, 6);
+    int64_t money = f.money;
+    CHECK(build_upgrade(&f, &FD, orto) == BUILD_OK && f.places[orto].level == 3 && f.money == money - 480, "Orto 3");
+    CHECK(!farm_stock_count(&f.stock, R("legna")) && farm_stock_count(&f.stock, R("lingotto")) == 1, "materiali presi");
+    f.places[orto].level = 5;
+    CHECK(build_upgrade(&f, &FD, orto) == BUILD_MAX_LEVEL, "livello massimo");
+    // Ogni materiale dei potenziamenti si puo' produrre.
+    for (unsigned k = 0; k < 3; k++)
+        for (unsigned l = 2; l <= FD_MAX_LEVEL; l++)
+            for (unsigned j = 0; j < FD.upgrades[k][l].n; j++) {
+                int r = FD.upgrades[k][l].res[j];
+                bool made = FD.res[r].place >= 0;
+                for (unsigned q = 0; q < FD.recipe_count; q++) made |= FD.recipes[q].product == r;
+                CHECK(made, "materiale %s", FD.res[r].key);
+            }
+    farm_free(&f);
+}
+
+static void test_consumables(void) {
+    printf("consumabili sui luoghi\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int orto = P("orto"), cucina = P("cucina"), lago = P("lago");
+    CHECK(build_use(&f, &FD, orto, R("concime")) == BUILD_NO_STOCK, "niente Concime");
+    farm_stock_add(&f.stock, R("concime"), 1, 3);
+    farm_stock_add(&f.stock, R("batteria"), 1, 1);
+    farm_stock_add(&f.stock, R("esca"), 1, 1);
+    farm_stock_add(&f.stock, R("semi"), 1, 1);
+    CHECK(build_use(&f, &FD, orto, R("bacche")) == BUILD_NOT_CONSUMABLE, "le Bacche non si usano");
+    CHECK(build_use(&f, &FD, cucina, R("batteria")) == BUILD_NOT_OWNED, "Cucina non comprata");
+    CHECK(build_use(&f, &FD, P("cratere"), R("concime")) == BUILD_NOT_OWNED, "Cratere non comprato");
+    f.places[P("cratere")].owned = true;
+    CHECK(build_use(&f, &FD, P("cratere"), R("concime")) == BUILD_WRONG_PLACE, "il Cratere e' al chiuso");
+    CHECK(build_use(&f, &FD, orto, R("esca")) == BUILD_WRONG_PLACE, "l'Esca e' per il Lago");
+    int bid = mon_by_name(&f, "Bidoof");
+    int64_t t = T0 + 60;
+    float before = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, t);
+    CHECK(build_use(&f, &FD, orto, R("concime")) == BUILD_OK && f.places[orto].boost_until == T0 + 24 * 60, "Concime");
+    float after = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, t);
+    CHECK(after > before * 1.499f && after < before * 1.501f, "Orto x1,5");
+    CHECK(sim_mon_rate(&f, &FD, &GD, (unsigned)bid, T0 + 24 * 60) < after, "dopo 24 ore finisce");
+    CHECK(build_use(&f, &FD, orto, R("concime")) == BUILD_OK && f.places[orto].boost_until == T0 + 48 * 60, "si allunga");
+    CHECK(build_use(&f, &FD, orto, R("semi")) == BUILD_OK && build_rare_boost(&f, &FD, orto, t) == BUILD_RARE_SEEDS,
+          "Semi rari");
+    f.places[lago].owned = true;
+    CHECK(build_use(&f, &FD, lago, R("esca")) == BUILD_OK && build_rare_boost(&f, &FD, lago, t) == BUILD_RARE_BAIT &&
+          build_rare_boost(&f, &FD, lago, T0 + 12 * 60) == 1.0f, "Esca per 12 ore");
+    f.places[cucina].owned = true;
+    CHECK(build_use(&f, &FD, cucina, R("batteria")) == BUILD_OK && build_boost(&f, &FD, cucina, t) == BUILD_BOOST_LAB,
+          "Batteria");
+    // Nel file.
+    char path[300];
+    snprintf(path, sizeof(path), "%s/consumabili.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.places[orto].boost_until == T0 + 48 * 60 && g.places[lago].rare_until == T0 + 12 * 60, "timer nel file");
+    farm_free(&g);
+    farm_free(&f);
+}
+
+static void test_rare(void) {
+    printf("risorse rare\n");
+    CHECK(FD.places[P("lago")].rare_n == 2 && FD.places[P("serra")].rare_n == 0, "rare.tsv");
+    // Lago al livello 3, 4 e 5: rare solo dal 4, piu' spesso al 5; l'Esca le triplica.
+    unsigned found[4] = {0};
+    uint32_t made[4] = {0};
+    for (int run = 0; run < 4; run++) {
+        farm f;
+        farm_new(&f, &FD, &GD, T0);
+        int lago = P("lago"), bid = mon_by_name(&f, "Bidoof");
+        f.places[lago].owned = true;
+        f.places[lago].level = run == 3 ? 5 : (uint8_t)(3 + run);
+        farm_set_choice(&f, &FD, lago, R("alghe"));
+        farm_assign(&f, &FD, (unsigned)bid, lago, 0);
+        if (run == 3) {
+            farm_stock_add(&f.stock, R("esca"), 1, 20);
+            for (int k = 0; k < 20; k++) build_use(&f, &FD, lago, R("esca"));
+        }
+        sim_report rep;
+        for (int d = 0; d < 10; d++) {
+            sim_advance(&f, &FD, &GD, f.last_seen + SIM_MINUTES_PER_DAY, &rep);
+            found[run] += rep.rares;
+            made[run] += rep.produced[R("alghe")];
+            farm_collect(&f, lago);
+            f.mons[bid].energy = FARM_ENERGY_MAX;
+        }
+        CHECK(farm_stock_count(&f.stock, R("perle")) + farm_stock_count(&f.stock, R("pietraidrica")) == found[run],
+              "le rare arrivano in magazzino");
+        farm_free(&f);
+    }
+    printf("  rare su %u/%u/%u/%u unita': %u, %u, %u, %u\n", made[0], made[1], made[2], made[3], found[0], found[1],
+           found[2], found[3]);
+    CHECK(!found[0], "niente rare al livello 3");
+    CHECK(found[1] > 0 && found[2] > found[1], "piu' rare al livello 5");
+    CHECK(found[3] > found[2] * 2, "l'Esca le triplica");
+}
+
+static void test_greenhouse(void) {
+    printf("Serra\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int serra = P("serra"), orto = P("orto"), lago = P("lago");
+    f.places[serra].owned = true;
+    CHECK(!farm_set_choice(&f, &FD, serra, R("alghe")), "il Lago non e' comprato");
+    CHECK(!farm_set_choice(&f, &FD, serra, R("erbe")), "erbe: l'Orto e' al livello 1");
+    CHECK(farm_set_choice(&f, &FD, serra, R("bacche")), "Bacche dell'Orto");
+    CHECK(!farm_set_choice(&f, &FD, serra, R("succo")), "solo risorse grezze");
+    f.places[lago].owned = true;
+    CHECK(farm_set_choice(&f, &FD, serra, R("alghe")), "Alghe del Lago");
+    farm_set_choice(&f, &FD, serra, R("bacche"));
+    int bid = mon_by_name(&f, "Bidoof");
+    // Bidoof nell'Orto e poi nella Serra che copia l'Orto: meta' resa, senza stagione ne' meteo.
+    int64_t sun = day_with(WEATHER_SUN), rain = day_with(WEATHER_RAIN);
+    float o_sun = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, sun);
+    farm_unassign(&f, (unsigned)bid);
+    CHECK(farm_assign(&f, &FD, (unsigned)bid, serra, 0) == ASSIGN_OK, "nella Serra");
+    float g_sun = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, sun), g_rain = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, rain);
+    CHECK(g_sun == g_rain, "senza meteo");
+    sim_date d;
+    sim_date_from_minutes(sun, &d);
+    float season = fd_season_mult(&FD, sim_season(&d), orto, R("bacche"));
+    CHECK(g_sun > 0.0f && g_sun < o_sun / season * 0.5f * 1.001f && g_sun > o_sun / season * 0.5f / 1.3f, "meta' velocita'");
+    CHECK(build_rare_base(&f, &FD, serra) == 0.0f, "niente rare");
+    sim_advance(&f, &FD, &GD, T0 + 24 * 60, NULL);
+    CHECK(farm_stock_count(&f.places[serra].deposit, R("bacche")) > 0, "la Serra produce Bacche");
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -3272,6 +3427,10 @@ int main(int argc, char **argv) {
     test_town_levels_and_works();
     test_town_market_and_visits();
     test_town_tickets();
+    test_build();
+    test_consumables();
+    test_rare();
+    test_greenhouse();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

@@ -14,6 +14,8 @@
 #define FD_KEY 16      // chiave, terminatore compreso
 #define FD_NAME 40     // nome visibile in UTF-8
 #define FD_RECIPE_IN 4 // ingredienti massimi per ricetta
+#define FD_RARE_MAX 4  // risorse rare per campo
+#define FD_MAX_LEVEL 5 // livello massimo dei luoghi
 
 typedef enum { LANG_IT = 0, LANG_EN = 1, LANG_COUNT } fd_lang;
 
@@ -43,6 +45,10 @@ typedef struct {
     bool outdoor;       // sente il meteo
     float day_mult, night_mult;
     char name[LANG_COUNT][FD_NAME];
+    bool greenhouse;    // la Serra: copia una risorsa di un altro campo
+    uint8_t rare_n;     // risorse rare del campo (rare.tsv), dal livello 4
+    int16_t rare[FD_RARE_MAX];
+    uint8_t rare_w[FD_RARE_MAX];
 } fd_place;
 
 typedef struct {
@@ -189,6 +195,16 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_work;
 
+// Costo di un potenziamento (potenziamenti.tsv), per livello e tipo di luogo.
+#define FD_UPGRADE_NEEDS 4
+#define FD_UPGRADE_MIN_PRICE 400   // prezzo di riferimento dei luoghi iniziali
+typedef struct {
+    float mult;             // ₽ = prezzo del luogo (almeno FD_UPGRADE_MIN_PRICE) x mult
+    uint8_t n;
+    int16_t res[FD_UPGRADE_NEEDS];
+    uint16_t qty[FD_UPGRADE_NEEDS];
+} fd_upgrade;
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
@@ -231,6 +247,7 @@ typedef struct {
     unsigned tip_count, news_count;
     fd_work *works;
     unsigned work_count;
+    fd_upgrade upgrades[3][FD_MAX_LEVEL + 1]; // [fd_place_kind][livello 2..5]
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -263,7 +280,6 @@ const fd_tool *fd_tool_for(const farmdata *fd, int res); // NULL se non e' uno s
 unsigned fd_work_moves_at(const farmdata *fd, const uint16_t moves[4], int place);
 
 // Valori dei potenziamenti per livello (1..5).
-#define FD_MAX_LEVEL 5
 unsigned fd_level_slots(unsigned level);
 unsigned fd_level_capacity(unsigned level);
 float fd_level_speed(unsigned level);

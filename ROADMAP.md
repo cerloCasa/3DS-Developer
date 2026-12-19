@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1191,6 +1191,34 @@ Scelte del blocco 4:
   - i +2 per festa arrivano con le feste stagionali e i punti delle decorazioni con la fase 6.
 - **Gazzetta**: livello del paese, grande fiera, risorse del mercato coperto, opera in corso con la percentuale, ultimo incasso della Biglietteria e voce sulla seconda visita del cliente speciale.
 - **File**: nuova sezione `TOWN`; nuove lettere per il livello del paese e le opere finite.
+
+La fase 6 è divisa in 4 blocchi:
+1. acquisto dei luoghi, potenziamenti con i materiali, risorse rare, consumabili, Serra;
+2. servizi: Silo, Bancarella, Torre meteo, Terme, Museo, Palestra, Scuola, Molo (con il bonus del Faro);
+3. ricette segrete (prova, appunti, cuori, venditore), coda dei laboratori, Falegname e decorazioni;
+4. imprevisti: selvatici e guardie, Bestiario, guasti, sorprese, riepilogo "Mentre eri via".
+
+Scelte del blocco 1:
+
+- **Acquisti** (`core/build.c`): un luogo costa il prezzo di `luoghi.tsv` (nessun limite di reputazione) e dà 1 punto reputazione.
+- **Potenziamenti**:
+  - costano ×0,6, ×1,2, ×2,5 e ×5 il prezzo del luogo per i livelli 2–5. Per Orto e Dormitorio, che sono gratis, il prezzo di riferimento è 400 ₽;
+  - dal livello 3 servono anche materiali (`potenziamenti.tsv`, per campi, laboratori e servizi): Legna, Lingotti, Stoffa, Vetro, Attrezzi e Ossidiana, presi dal magazzino partendo dalle stelle più basse;
+  - ogni livello dà (livello − 1) punti reputazione: un luogo portato al 5 ne dà 11 con l'acquisto.
+- **Risorse rare** (`rare.tsv`):
+  - nei campi di livello 4 ogni unità prodotta ha il 2% di probabilità di portarsi dietro un'unità rara, il 4% al livello 5. La rara ha le stelle di quell'unità;
+  - le rare sono risorse e oggetti già esistenti, con un peso: per esempio Perle e Pietraidrica al Lago, Ossidiana e Pietrafocaia al Cratere, Cristalli e Caramelle Rare al Ghiacciaio;
+  - moltiplicatori: Fortunato ×1,5 e strumenti (Canna ×2 al Lago, Ball ×1,1), con la media dei lavoratori pesata sulla resa come per le stelle; Esca ×3, Semi rari ×2, aura di Lugia ×2;
+  - il tiro è deterministico, dal minuto, dal luogo e dall'indice dell'unità.
+- **Consumabili**:
+  - si usano su un luogo comprato e l'effetto si allunga se si usano di nuovo: Concime (campi all'aperto ×1,5, 24 ore), Batteria (laboratori ×2, 6 ore), Esca (Lago, rare ×3, 12 ore), Semi rari (Orto e Prato fiorito, rare ×2, 24 ore);
+  - Repellente (48 ore) e Kit di riparazione (72 ore) si possono già usare, ma i loro effetti arrivano con gli imprevisti del blocco 4;
+  - i Semi rari sono una risorsa nuova, senza ricetta: li vende il venditore ambulante (e il mercato a ×3,5).
+- **Serra**:
+  - si sceglie una risorsa grezza di un campo comprato, sbloccata dal livello di quel campo, e la si può cambiare;
+  - rende a metà velocità, senza stagioni né meteo e senza risorse rare;
+  - per statistica, tipi favoriti, talenti, mosse e strumenti conta il campo copiato.
+- **File**: nuova sezione `PLFX` con i tempi dei consumabili per luogo, salvati per chiave.
 
 ## Fasi
 
