@@ -1,0 +1,125 @@
+// farmdata.h - tabelle della Pokefattoria (romfs:/data/fattoria/*.tsv).
+//
+// Luoghi, risorse, ricette, talenti di specie ed effetti delle stagioni stanno
+// in file TSV: una risorsa o una ricetta nuova e' una riga in piu', non codice.
+// Ogni voce ha una chiave testuale breve (es. "bacche", "orto") che e' anche
+// quella scritta nel file della partita, cosi' l'ordine delle righe non conta.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "gamedata.h"
+
+#define FD_KEY 16      // chiave, terminatore compreso
+#define FD_NAME 40     // nome visibile in UTF-8
+#define FD_RECIPE_IN 4 // ingredienti massimi per ricetta
+
+typedef enum { LANG_IT = 0, LANG_EN = 1, LANG_COUNT } fd_lang;
+
+typedef enum { PLACE_FIELD, PLACE_LAB, PLACE_SERVICE } fd_place_kind;
+
+typedef enum {
+    RES_RAW,        // grezza, prodotta nei campi
+    RES_PRODUCT,    // prodotto intermedio o materiale
+    RES_FOOD,       // cibo: ridà energia
+    RES_TOOL,       // strumento della fattoria, si dà a un Pokemon al lavoro
+    RES_CONSUMABLE, // consumabile da usare su un luogo
+    RES_ITEM,       // oggetto per i Pokemon interni
+    RES_BALL,
+} fd_res_cat;
+
+typedef enum { FLAVOR_NONE, FLAVOR_SPICY, FLAVOR_SOUR, FLAVOR_SWEET, FLAVOR_DRY, FLAVOR_BITTER, FLAVOR_NEUTRAL, FLAVOR_CHOSEN } fd_flavor;
+
+typedef enum { SEASON_SPRING, SEASON_SUMMER, SEASON_AUTUMN, SEASON_WINTER, SEASON_COUNT } fd_season;
+
+typedef struct {
+    char key[FD_KEY];
+    fd_place_kind kind;
+    int8_t stat;        // PK_ATK..PK_SPD, -1 se nessuna
+    uint32_t types;     // maschera dei tipi favoriti (bit = tipo CFRU)
+    uint32_t price;     // 0 = luogo iniziale
+    bool outdoor;       // sente il meteo
+    float day_mult, night_mult;
+    char name[LANG_COUNT][FD_NAME];
+} fd_place;
+
+typedef struct {
+    char key[FD_KEY];
+    fd_res_cat cat;
+    uint32_t price;     // prezzo base in ₽
+    uint16_t demand;    // domanda giornaliera del mercato
+    int16_t place;      // campo che la produce, -1 per i prodotti
+    uint8_t level;      // livello del campo che la sblocca
+    float rate;         // unita'/ora di base nel campo
+    fd_flavor flavor;
+    uint8_t energy;     // energia data dal cibo
+    char name[LANG_COUNT][FD_NAME];
+} fd_res;
+
+typedef struct {
+    int16_t res;
+    uint8_t qty;
+} fd_amount;
+
+typedef struct {
+    int16_t product;
+    uint8_t qty;
+    int16_t place;      // laboratorio
+    uint8_t level;
+    float hours;        // ore di lavoro a resa x1 per una partita
+    uint8_t n_in;
+    fd_amount in[FD_RECIPE_IN];
+} fd_recipe;
+
+typedef struct {
+    uint16_t species;   // ID interno di Unbound (una riga per forma)
+    int16_t place;
+    int16_t res;        // risorsa o prodotto, -1 = tutto il luogo
+    float mult;
+} fd_talent;
+
+typedef struct {
+    int16_t res;        // -1 se l'effetto vale per un luogo
+    int16_t place;      // -1 se l'effetto vale per una risorsa
+    fd_season season;
+    float mult;
+} fd_season_fx;
+
+typedef struct {
+    fd_place *places;
+    unsigned place_count;
+    fd_res *res;
+    unsigned res_count;
+    fd_recipe *recipes;
+    unsigned recipe_count;
+    fd_talent *talents;
+    unsigned talent_count;
+    fd_season_fx *seasons;
+    unsigned season_count;
+    char error[160];    // primo errore trovato nei TSV (file:riga)
+} farmdata;
+
+// Carica i TSV da `dir`. `gd` serve per risolvere i nomi delle specie dei
+// talenti: senza, i talenti restano vuoti. false = file mancanti o righe non
+// valide (dettagli in fd->error).
+bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd);
+void farmdata_free(farmdata *fd);
+
+int fd_place_find(const farmdata *fd, const char *key);  // -1 se assente
+int fd_res_find(const farmdata *fd, const char *key);
+// Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
+int fd_recipe_find(const farmdata *fd, int place, int res);
+
+// Moltiplicatore del talento di `species` per `res` in `place` (1 se nessuno).
+float fd_talent_mult(const farmdata *fd, unsigned species, int place, int res);
+// Prodotto degli effetti della stagione per la risorsa e il luogo.
+float fd_season_mult(const farmdata *fd, fd_season s, int place, int res);
+
+// Valori dei potenziamenti per livello (1..5).
+#define FD_MAX_LEVEL 5
+unsigned fd_level_slots(unsigned level);
+unsigned fd_level_capacity(unsigned level);
+float fd_level_speed(unsigned level);
+
+const char *fd_season_name(fd_season s);

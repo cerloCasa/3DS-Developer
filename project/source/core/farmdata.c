@@ -1,0 +1,355 @@
+#include "farmdata.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pk.h"
+
+#define MAX_COLS 16
+#define LINE_MAX_LEN 512
+
+// --- Lettura TSV ------------------------------------------------------------------
+
+typedef struct {
+    FILE *f;
+    const char *file;
+    unsigned line;
+    char buf[LINE_MAX_LEN];
+    char *cols[MAX_COLS];
+    int n;
+} tsv;
+
+static bool tsv_open(tsv *t, const char *dir, const char *file) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, file);
+    memset(t, 0, sizeof(*t));
+    t->file = file;
+    t->f = fopen(path, "r");
+    return t->f != NULL;
+}
+
+// Riga successiva non vuota e non di commento, divisa sui tab.
+static bool tsv_next(tsv *t) {
+    while (fgets(t->buf, sizeof(t->buf), t->f)) {
+        t->line++;
+        t->buf[strcspn(t->buf, "\r\n")] = '\0';
+        if (!t->buf[0] || t->buf[0] == '#') continue;
+        t->n = 0;
+        t->cols[t->n++] = t->buf;
+        for (char *p = t->buf; *p && t->n < MAX_COLS; p++) {
+            if (*p == '\t') {
+                *p = '\0';
+                t->cols[t->n++] = p + 1;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+static void tsv_close(tsv *t) {
+    if (t->f) fclose(t->f);
+    t->f = NULL;
+}
+
+static bool fail(farmdata *fd, const tsv *t, const char *fmt, ...) {
+    if (fd->error[0]) return false;
+    char msg[120];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    if (t) snprintf(fd->error, sizeof(fd->error), "%s:%u: %s", t->file, t->line, msg);
+    else snprintf(fd->error, sizeof(fd->error), "%s", msg);
+    return false;
+}
+
+static bool grow(void **arr, unsigned count, size_t elem) {
+    // Capacita' a potenze di 2: realloc solo quando count la raggiunge.
+    if (count && (count & (count - 1))) return true;
+    void *p = realloc(*arr, (count ? count * 2 : 8) * elem);
+    if (!p) return false;
+    *arr = p;
+    return true;
+}
+
+static void copy_key(char out[FD_KEY], const char *s) { snprintf(out, FD_KEY, "%s", s); }
+static void copy_name(char out[FD_NAME], const char *s) { snprintf(out, FD_NAME, "%s", s); }
+
+static int stat_from(const char *s) {
+    static const char *const N[] = {"ATK", "DEF", "SPE", "SPA", "SPD"};
+    for (int i = 0; i < 5; i++)
+        if (!strcmp(s, N[i])) return PK_ATK + i;
+    return -1;
+}
+
+static int type_from(const char *s) {
+    for (int t = 0; t < 32; t++)
+        if (strcmp(pk_type_name((uint8_t)t), "???") && !strcmp(pk_type_name((uint8_t)t), s)) return t;
+    return -1;
+}
+
+static bool parse_types(const char *s, uint32_t *mask) {
+    *mask = 0;
+    if (!strcmp(s, "-")) return true;
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%s", s);
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        int t = type_from(tok);
+        if (t < 0) return false;
+        *mask |= 1u << t;
+    }
+    return true;
+}
+
+static int season_from(const char *s) {
+    for (int i = 0; i < SEASON_COUNT; i++)
+        if (!strcmp(s, fd_season_name((fd_season)i))) return i;
+    return -1;
+}
+
+// --- Tabelle ------------------------------------------------------------------------
+
+static bool load_places(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "luoghi.tsv")) return fail(fd, NULL, "luoghi.tsv mancante");
+    while (tsv_next(&t)) {
+        if (t.n < 10) return tsv_close(&t), fail(fd, &t, "servono 10 colonne");
+        if (fd_place_find(fd, t.cols[0]) >= 0) return tsv_close(&t), fail(fd, &t, "chiave doppia %s", t.cols[0]);
+        if (!grow((void **)&fd->places, fd->place_count, sizeof(fd_place))) return tsv_close(&t), false;
+        fd_place *p = &fd->places[fd->place_count];
+        memset(p, 0, sizeof(*p));
+        copy_key(p->key, t.cols[0]);
+        if (!strcmp(t.cols[1], "campo")) p->kind = PLACE_FIELD;
+        else if (!strcmp(t.cols[1], "lab")) p->kind = PLACE_LAB;
+        else if (!strcmp(t.cols[1], "servizio")) p->kind = PLACE_SERVICE;
+        else return tsv_close(&t), fail(fd, &t, "tipo di luogo %s", t.cols[1]);
+        p->stat = (int8_t)stat_from(t.cols[2]);
+        if (!parse_types(t.cols[3], &p->types)) return tsv_close(&t), fail(fd, &t, "tipo sconosciuto in %s", t.cols[3]);
+        p->price = (uint32_t)strtoul(t.cols[4], NULL, 10);
+        p->outdoor = atoi(t.cols[5]) != 0;
+        p->day_mult = strtof(t.cols[6], NULL);
+        p->night_mult = strtof(t.cols[7], NULL);
+        copy_name(p->name[LANG_IT], t.cols[8]);
+        copy_name(p->name[LANG_EN], t.cols[9]);
+        fd->place_count++;
+    }
+    tsv_close(&t);
+    return fd->place_count > 0 || fail(fd, NULL, "luoghi.tsv vuoto");
+}
+
+static fd_flavor flavor_from(const char *s) {
+    static const char *const N[] = {"-", "piccante", "aspro", "dolce", "secco", "amaro", "neutro", "scelto"};
+    for (int i = 0; i < 8; i++)
+        if (!strcmp(s, N[i])) return (fd_flavor)i;
+    return FLAVOR_NONE;
+}
+
+static bool load_res(farmdata *fd, const char *dir) {
+    static const char *const CATS[] = {"grezza", "prodotto", "cibo", "strumento", "consumabile", "oggetto", "ball"};
+    tsv t;
+    if (!tsv_open(&t, dir, "risorse.tsv")) return fail(fd, NULL, "risorse.tsv mancante");
+    while (tsv_next(&t)) {
+        if (t.n < 11) return tsv_close(&t), fail(fd, &t, "servono 11 colonne");
+        if (fd_res_find(fd, t.cols[0]) >= 0) return tsv_close(&t), fail(fd, &t, "chiave doppia %s", t.cols[0]);
+        if (!grow((void **)&fd->res, fd->res_count, sizeof(fd_res))) return tsv_close(&t), false;
+        fd_res *r = &fd->res[fd->res_count];
+        memset(r, 0, sizeof(*r));
+        copy_key(r->key, t.cols[0]);
+        int cat = -1;
+        for (int i = 0; i < 7; i++)
+            if (!strcmp(t.cols[1], CATS[i])) cat = i;
+        if (cat < 0) return tsv_close(&t), fail(fd, &t, "categoria %s", t.cols[1]);
+        r->cat = (fd_res_cat)cat;
+        r->price = (uint32_t)strtoul(t.cols[2], NULL, 10);
+        r->demand = (uint16_t)strtoul(t.cols[3], NULL, 10);
+        r->place = -1;
+        if (strcmp(t.cols[4], "-")) {
+            r->place = (int16_t)fd_place_find(fd, t.cols[4]);
+            if (r->place < 0 || fd->places[r->place].kind != PLACE_FIELD)
+                return tsv_close(&t), fail(fd, &t, "campo sconosciuto %s", t.cols[4]);
+        }
+        r->level = (uint8_t)atoi(t.cols[5]);
+        r->rate = strtof(t.cols[6], NULL);
+        if (r->cat == RES_RAW && (r->place < 0 || r->rate <= 0 || r->level < 1 || r->level > FD_MAX_LEVEL))
+            return tsv_close(&t), fail(fd, &t, "risorsa grezza senza campo, livello o resa");
+        r->flavor = flavor_from(t.cols[7]);
+        r->energy = (uint8_t)atoi(t.cols[8]);
+        copy_name(r->name[LANG_IT], t.cols[9]);
+        copy_name(r->name[LANG_EN], t.cols[10]);
+        fd->res_count++;
+    }
+    tsv_close(&t);
+    return fd->res_count > 0 || fail(fd, NULL, "risorse.tsv vuoto");
+}
+
+static bool load_recipes(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "ricette.tsv")) return fail(fd, NULL, "ricette.tsv mancante");
+    while (tsv_next(&t)) {
+        if (t.n < 6) return tsv_close(&t), fail(fd, &t, "servono 6 colonne");
+        if (!grow((void **)&fd->recipes, fd->recipe_count, sizeof(fd_recipe))) return tsv_close(&t), false;
+        fd_recipe *r = &fd->recipes[fd->recipe_count];
+        memset(r, 0, sizeof(*r));
+        r->product = (int16_t)fd_res_find(fd, t.cols[0]);
+        if (r->product < 0) return tsv_close(&t), fail(fd, &t, "prodotto sconosciuto %s", t.cols[0]);
+        r->qty = (uint8_t)atoi(t.cols[1]);
+        r->place = (int16_t)fd_place_find(fd, t.cols[2]);
+        if (r->place < 0 || fd->places[r->place].kind != PLACE_LAB)
+            return tsv_close(&t), fail(fd, &t, "laboratorio sconosciuto %s", t.cols[2]);
+        r->level = (uint8_t)atoi(t.cols[3]);
+        r->hours = strtof(t.cols[4], NULL);
+        if (r->qty < 1 || r->hours <= 0 || r->level < 1 || r->level > FD_MAX_LEVEL)
+            return tsv_close(&t), fail(fd, &t, "quantita', livello o ore non validi");
+        char buf[160];
+        snprintf(buf, sizeof(buf), "%s", t.cols[5]);
+        for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            char *colon = strchr(tok, ':');
+            if (!colon || r->n_in >= FD_RECIPE_IN) return tsv_close(&t), fail(fd, &t, "ingrediente %s", tok);
+            *colon = '\0';
+            int res = fd_res_find(fd, tok);
+            int qty = atoi(colon + 1);
+            if (res < 0 || qty < 1 || qty > 255) return tsv_close(&t), fail(fd, &t, "ingrediente %s", tok);
+            r->in[r->n_in].res = (int16_t)res;
+            r->in[r->n_in].qty = (uint8_t)qty;
+            r->n_in++;
+        }
+        if (!r->n_in) return tsv_close(&t), fail(fd, &t, "ricetta senza ingredienti");
+        fd->recipe_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+static bool load_talents(farmdata *fd, const char *dir, const gamedata *gd) {
+    tsv t;
+    if (!tsv_open(&t, dir, "talenti.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 4) return tsv_close(&t), fail(fd, &t, "servono 4 colonne");
+        int place = fd_place_find(fd, t.cols[1]);
+        int res = strcmp(t.cols[2], "*") ? fd_res_find(fd, t.cols[2]) : -1;
+        if (place < 0 || (strcmp(t.cols[2], "*") && res < 0)) return tsv_close(&t), fail(fd, &t, "luogo o risorsa");
+        float mult = strtof(t.cols[3], NULL);
+        if (!gd) continue;
+        // Una riga per ogni forma della specie (stesso nome, ID diversi).
+        for (unsigned id = 1; id < gd->species_count; id++) {
+            const char *name = gd->species[id].name;
+            if (!name || strcmp(name, t.cols[0])) continue;
+            if (!grow((void **)&fd->talents, fd->talent_count, sizeof(fd_talent))) return tsv_close(&t), false;
+            fd->talents[fd->talent_count++] = (fd_talent){(uint16_t)id, (int16_t)place, (int16_t)res, mult};
+        }
+    }
+    tsv_close(&t);
+    return true;
+}
+
+static bool load_seasons(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "stagioni.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 3) return tsv_close(&t), fail(fd, &t, "servono 3 colonne");
+        int res = fd_res_find(fd, t.cols[0]);
+        int place = res < 0 ? fd_place_find(fd, t.cols[0]) : -1;
+        int season = season_from(t.cols[1]);
+        if ((res < 0 && place < 0) || season < 0) return tsv_close(&t), fail(fd, &t, "voce o stagione");
+        if (!grow((void **)&fd->seasons, fd->season_count, sizeof(fd_season_fx))) return tsv_close(&t), false;
+        fd->seasons[fd->season_count++] =
+            (fd_season_fx){(int16_t)res, (int16_t)place, (fd_season)season, strtof(t.cols[2], NULL)};
+    }
+    tsv_close(&t);
+    return true;
+}
+
+bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
+    memset(fd, 0, sizeof(*fd));
+    bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
+              load_seasons(fd, dir);
+    // Ogni campo deve avere almeno una risorsa di livello 1.
+    for (unsigned p = 0; ok && p < fd->place_count; p++) {
+        if (fd->places[p].kind != PLACE_FIELD || !strcmp(fd->places[p].key, "serra")) continue;
+        bool found = false;
+        for (unsigned r = 0; r < fd->res_count; r++)
+            if (fd->res[r].place == (int)p && fd->res[r].level == 1) found = true;
+        if (!found) ok = fail(fd, NULL, "il campo %s non ha risorse di livello 1", fd->places[p].key);
+    }
+    if (!ok) {
+        char err[sizeof(fd->error)];
+        memcpy(err, fd->error, sizeof(err));
+        farmdata_free(fd);
+        memcpy(fd->error, err, sizeof(err));
+    }
+    return ok;
+}
+
+void farmdata_free(farmdata *fd) {
+    free(fd->places);
+    free(fd->res);
+    free(fd->recipes);
+    free(fd->talents);
+    free(fd->seasons);
+    memset(fd, 0, sizeof(*fd));
+}
+
+// --- Ricerca ------------------------------------------------------------------------
+
+int fd_place_find(const farmdata *fd, const char *key) {
+    for (unsigned i = 0; i < fd->place_count; i++)
+        if (!strncmp(fd->places[i].key, key, FD_KEY)) return (int)i;
+    return -1;
+}
+
+int fd_res_find(const farmdata *fd, const char *key) {
+    for (unsigned i = 0; i < fd->res_count; i++)
+        if (!strncmp(fd->res[i].key, key, FD_KEY)) return (int)i;
+    return -1;
+}
+
+int fd_recipe_find(const farmdata *fd, int place, int res) {
+    for (unsigned i = 0; i < fd->recipe_count; i++)
+        if (fd->recipes[i].place == place && fd->recipes[i].product == res) return (int)i;
+    return -1;
+}
+
+float fd_talent_mult(const farmdata *fd, unsigned species, int place, int res) {
+    for (unsigned i = 0; i < fd->talent_count; i++) {
+        const fd_talent *t = &fd->talents[i];
+        if (t->species == species && t->place == place && (t->res < 0 || t->res == res)) return t->mult;
+    }
+    return 1.0f;
+}
+
+float fd_season_mult(const farmdata *fd, fd_season s, int place, int res) {
+    float m = 1.0f;
+    for (unsigned i = 0; i < fd->season_count; i++) {
+        const fd_season_fx *e = &fd->seasons[i];
+        if (e->season != s) continue;
+        if ((e->res >= 0 && e->res == res) || (e->place >= 0 && e->place == place)) m *= e->mult;
+    }
+    return m;
+}
+
+// --- Potenziamenti ------------------------------------------------------------------
+
+static unsigned clamp_level(unsigned level) { return level < 1 ? 1 : level > FD_MAX_LEVEL ? FD_MAX_LEVEL : level; }
+
+unsigned fd_level_slots(unsigned level) {
+    static const unsigned V[FD_MAX_LEVEL] = {2, 3, 3, 4, 5};
+    return V[clamp_level(level) - 1];
+}
+
+unsigned fd_level_capacity(unsigned level) {
+    static const unsigned V[FD_MAX_LEVEL] = {24, 48, 96, 144, 240};
+    return V[clamp_level(level) - 1];
+}
+
+float fd_level_speed(unsigned level) {
+    static const float V[FD_MAX_LEVEL] = {1.0f, 1.15f, 1.3f, 1.45f, 1.6f};
+    return V[clamp_level(level) - 1];
+}
+
+const char *fd_season_name(fd_season s) {
+    static const char *const N[SEASON_COUNT] = {"primavera", "estate", "autunno", "inverno"};
+    return s < SEASON_COUNT ? N[s] : "?";
+}

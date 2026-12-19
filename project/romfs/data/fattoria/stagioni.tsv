@@ -1,0 +1,15 @@
+# Effetti delle stagioni (emisfero nord). Colonne separate da tab:
+# risorsa o luogo	stagione (primavera, estate, autunno, inverno)	moltiplicatore
+erbe	primavera	1.25
+miele	primavera	1.25
+bacche	estate	1.25
+alghe	estate	1.25
+legna	autunno	1.25
+frammenti	autunno	1.25
+lana	inverno	1.25
+latte	inverno	1.25
+bacche	inverno	0.8
+ghiacciaio	inverno	1.25
+ghiacciaio	estate	0.8
+prato	primavera	1.25
+frutteto	autunno	1.25

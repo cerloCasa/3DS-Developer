@@ -1,0 +1,69 @@
+# Risorse e prodotti della Pokefattoria. Colonne separate da tab:
+# chiave	categoria	prezzo base	domanda giornaliera	campo	livello	unita'/ora	sapore	energia	nome_it	nome_en
+# categoria: grezza, prodotto, cibo, strumento, consumabile, oggetto, ball
+# campo, livello e unita'/ora solo per le risorse grezze (le altre: - 0 0).
+# sapore (piccante, aspro, dolce, secco, amaro, neutro, scelto) ed energia solo per il cibo.
+# Prezzi provvisori: si fissano nel bilanciamento (fase 9).
+bacche	grezza	4	60	orto	1	2.0	-	0	Bacche	Berries
+erbe	grezza	10	30	orto	3	1.0	-	0	Erbe medicinali	Medicinal herbs
+latte	grezza	6	50	pascolo	1	1.5	-	0	Latte Mumu	Moomoo Milk
+lana	grezza	12	30	pascolo	3	1.0	-	0	Lana	Wool
+legna	grezza	5	60	bosco	1	2.0	-	0	Legna	Wood
+miele	grezza	16	25	bosco	3	0.8	-	0	Miele	Honey
+minerale	grezza	8	50	miniera	1	1.4	-	0	Minerale di ferro	Iron ore
+frammenti	grezza	15	30	miniera	3	1.0	-	0	Frammenti di pietra	Stone shards
+alghe	grezza	7	50	lago	1	1.8	-	0	Alghe	Seaweed
+perle	grezza	80	5	lago	3	0.2	-	0	Perle	Pearls
+fiori	grezza	6	50	prato	1	1.8	-	0	Fiori	Flowers
+nettare	grezza	18	20	prato	3	0.8	-	0	Nettare	Nectar
+ghicocche	grezza	8	40	frutteto	1	1.5	-	0	Ghicocche	Apricorns
+frutta	grezza	15	30	frutteto	3	1.0	-	0	Frutta dolce	Sweet fruit
+carbone	grezza	9	50	cratere	1	1.5	-	0	Carbone	Charcoal
+ossidiana	grezza	45	10	cratere	3	0.4	-	0	Ossidiana	Obsidian
+sabbia	grezza	6	60	dune	1	2.4	-	0	Sabbia	Sand
+fossile	grezza	150	3	dune	3	0.12	-	0	Fossile	Fossil
+minifunghi	grezza	10	40	grotta	1	1.5	-	0	Minifunghi	Tiny Mushrooms
+polvere	grezza	40	12	grotta	3	0.5	-	0	Polvere di stella	Stardust
+ghiaccio	grezza	11	40	ghiacciaio	1	1.5	-	0	Ghiaccio puro	Pure ice
+cristalli	grezza	70	6	ghiacciaio	3	0.3	-	0	Cristalli	Crystals
+energia	grezza	9	50	eolico	1	2.0	-	0	Energia	Energy
+calamite	grezza	50	10	eolico	3	0.45	-	0	Calamite	Magnets
+succo	cibo	22	30	-	0	0	aspro	20	Succo di bacche	Berry juice
+frullato	cibo	34	25	-	0	0	dolce	40	Frullato Mumu	Moomoo shake
+pokeblocco	cibo	68	15	-	0	0	scelto	50	PokéBlocco	Pokéblock
+torta	cibo	105	10	-	0	0	neutro	100	Torta di miele	Honey cake
+zuppa	cibo	62	15	-	0	0	amaro	40	Zuppa di funghi	Mushroom soup
+lavottino	cibo	70	15	-	0	0	piccante	60	Lavottino	Lava cookie
+formaggio	cibo	35	25	-	0	0	secco	30	Formaggio	Cheese
+gelato	cibo	42	20	-	0	0	dolce	40	Gelato	Ice cream
+stoffa	prodotto	55	20	-	0	0	-	0	Stoffa	Cloth
+lingotto	prodotto	46	25	-	0	0	-	0	Lingotto	Ingot
+tintura	prodotto	32	20	-	0	0	-	0	Tintura	Dye
+vetro	prodotto	36	25	-	0	0	-	0	Vetro	Glass
+fiala	prodotto	50	20	-	0	0	-	0	Fiala	Vial
+attrezzi	strumento	145	10	-	0	0	-	0	Attrezzi	Tools
+cesoie	strumento	76	10	-	0	0	-	0	Cesoie	Shears
+campanaccio	strumento	85	10	-	0	0	-	0	Campanaccio	Cowbell
+canna	strumento	96	10	-	0	0	-	0	Canna da pesca	Fishing rod
+lanterna	strumento	68	12	-	0	0	-	0	Lanterna	Lantern
+sciarpa	strumento	165	8	-	0	0	-	0	Sciarpa	Scarf
+sciarpacol	strumento	260	6	-	0	0	-	0	Sciarpa colorata	Colored scarf
+pozione	strumento	64	15	-	0	0	-	0	Pozione	Potion
+superpozione	strumento	200	8	-	0	0	-	0	Superpozione	Super Potion
+concime	consumabile	40	15	-	0	0	-	0	Concime	Fertilizer
+esca	consumabile	35	15	-	0	0	-	0	Esca	Bait
+repellente	consumabile	100	8	-	0	0	-	0	Repellente	Repel
+kit	consumabile	450	4	-	0	0	-	0	Kit di riparazione	Repair kit
+batteria	consumabile	115	8	-	0	0	-	0	Batteria	Battery
+filorosso	oggetto	330	4	-	0	0	-	0	Filo Rosso	Destiny Knot
+pietrastante	oggetto	195	4	-	0	0	-	0	Pietrastante	Everstone
+caramella	oggetto	280	4	-	0	0	-	0	Caramella Rara	Rare Candy
+pietrafocaia	oggetto	150	4	-	0	0	-	0	Pietrafocaia	Fire Stone
+pietraidrica	oggetto	310	4	-	0	0	-	0	Pietraidrica	Water Stone
+pietrafolgore	oggetto	160	4	-	0	0	-	0	Pietrafolgore	Thunder Stone
+pietrafoglia	oggetto	140	4	-	0	0	-	0	Pietrafoglia	Leaf Stone
+pietralunare	oggetto	270	4	-	0	0	-	0	Pietralunare	Moon Stone
+pokeball	ball	70	15	-	0	0	-	0	Poké Ball	Poké Ball
+megaball	ball	120	10	-	0	0	-	0	Mega Ball	Great Ball
+ultraball	ball	250	6	-	0	0	-	0	Ultra Ball	Ultra Ball
+chicball	ball	360	4	-	0	0	-	0	Chic Ball	Luxury Ball

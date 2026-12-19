@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fase 1 in corso** (ramo, nucleo copiato dalla Pokébanca, prototipo dei rischi in `project/source/main.c`).
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fase 1 completata, fase 2 in corso** (nucleo su PC: dati, partita e simulazione del tempo, con i test in `project/tests/farmtest.c`).
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -992,6 +992,22 @@ Il pennino può fare tutto quello che fanno i tasti. I comandi sono coerenti con
 | | UI: vista della fattoria, schede del touch, filtri delle liste |
 
 Il nucleo (`farm`, `sim`, `economy`, `roster`) si compila anche su PC, con test come nella Pokébanca: simulazione di settimane intere, orologio all'indietro, interruzioni a metà scrittura, coerenza con la Pokébanca su una copia di `banca.pkb`, e controllo che il cambio non crei monete.
+
+## Scelte della fase 2
+
+Il documento lasciava aperti alcuni dettagli. Il nucleo li fissa così, e il bilanciamento della fase 9 li può cambiare:
+
+- **Dati**: `romfs:/data/fattoria/` contiene `luoghi.tsv`, `risorse.tsv`, `ricette.tsv`, `talenti.tsv` e `stagioni.tsv`. Prezzi, domande, rese e ore delle ricette sono **provvisori**.
+- **Chiavi**: ogni luogo e risorsa ha una chiave breve (`orto`, `bacche`). La partita salva le chiavi, non le posizioni, quindi le righe nuove nei TSV non rompono i salvataggi.
+- **Ricette**: ogni ricetta ha le **ore di lavoro** per un Pokémon con resa ×1. Più Pokémon e più resa finiscono prima. Gli ingredienti si prendono dal magazzino all'inizio di ogni partita. Se si cambia ricetta a metà, gli ingredienti tornano indietro.
+- **Pokémon fermo** (deposito pieno o ingredienti finiti): **riposa** e recupera energia.
+- **Meteo**: tocca solo i luoghi all'aperto. I laboratori e i luoghi al chiuso lo ignorano, tranne il temporale sul Parco eolico.
+- **Stagioni** per mesi interi: primavera marzo–maggio, estate giugno–agosto, autunno settembre–novembre, inverno dicembre–febbraio.
+- **Mestiere**: il livello 1 vale ×1, poi +5% per livello, fino a +45% al 10. Le ore per salire sono 10, 25, 50, 90, 140, 200, 280, 380 e 500.
+- **Iniziali**: Bidoof Prudente, Roggenrola Decisa e Combee Schiva, con IV 15. Il PID è provvisorio e si fissa alla prima spedizione nella banca.
+- **Formato di `fattoria.pkf`**: intestazione con firma, versione e CRC32, poi sezioni etichettate (`FARM`, `PLAC`, `STOR`, `MONS`, `JOBS`). Una sezione sconosciuta si salta, così le fasi successive aggiungono dati senza cambiare versione. Energia e accumulatori si salvano bit per bit: salvare a metà simulazione non cambia il risultato.
+- **Determinismo**: avanzare in un colpo solo o a passi piccoli, anche con salvataggi in mezzo, dà lo stesso identico stato. I test lo controllano.
+- **Nota per il bilanciamento**: al livello 1 un deposito da 24 unità si riempie in poche ore. Nelle simulazioni con una raccolta al giorno è il deposito, non la resa, a limitare la produzione.
 
 ## Fasi
 

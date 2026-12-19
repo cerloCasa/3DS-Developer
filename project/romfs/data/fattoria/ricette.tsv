@@ -1,0 +1,43 @@
+# Ricette dei laboratori. Colonne separate da tab:
+# prodotto	quantita'	laboratorio	livello	ore	ingredienti (chiave:quantita', separati da virgole)
+# Le ore valgono per un Pokemon con resa x1: piu' Pokemon e piu' resa finiscono prima.
+# Le Ball speciali (livello 4) arrivano dopo il controllo delle Ball di Unbound 2.1.
+succo	1	cucina	1	1.0	bacche:3
+frullato	1	cucina	1	1.5	latte:2,bacche:2
+pokeblocco	1	cucina	2	2.0	miele:2,bacche:3
+torta	1	cucina	3	3.0	frullato:1,miele:2
+zuppa	1	cucina	2	2.0	minifunghi:3,erbe:1
+lavottino	1	cucina	3	3.0	frutta:2,carbone:1
+stoffa	1	telaio	1	1.5	lana:3
+sciarpa	1	telaio	2	3.0	stoffa:2,bacche:2
+filorosso	1	telaio	3	4.0	stoffa:3,perle:1
+canna	1	telaio	2	2.5	legna:2,stoffa:1
+lingotto	1	fucina	1	1.5	minerale:3,legna:1
+attrezzi	1	fucina	2	3.0	lingotto:2,legna:2
+pietrastante	1	fucina	3	4.0	frammenti:3,lingotto:2
+cesoie	1	fucina	1	2.0	lingotto:1,legna:1
+campanaccio	1	fucina	2	2.0	lingotto:1,lana:1
+kit	1	fucina	3	4.0	attrezzi:2,fiala:1
+pozione	1	erboristeria	1	1.5	erbe:2,succo:1
+superpozione	1	erboristeria	2	3.0	pozione:2,miele:1
+concime	1	erboristeria	1	1.5	alghe:2,erbe:1
+esca	1	erboristeria	2	2.0	bacche:2,minifunghi:1
+repellente	1	erboristeria	3	2.5	fiala:1,erbe:2
+formaggio	1	caseificio	1	2.0	latte:3
+gelato	1	caseificio	2	2.0	latte:2,ghiaccio:1
+tintura	1	tintoria	1	1.5	fiori:3
+sciarpacol	1	tintoria	2	2.0	sciarpa:1,tintura:1
+vetro	1	vetreria	1	1.5	sabbia:2,carbone:1
+fiala	1	vetreria	1	1.0	vetro:1
+lanterna	1	vetreria	2	2.0	vetro:1,carbone:1
+batteria	1	vetreria	3	3.0	energia:3,calamite:1
+caramella	1	ricerca	1	6.0	polvere:3,cristalli:1
+pietrafocaia	1	ricerca	2	6.0	frammenti:4,carbone:3
+pietraidrica	1	ricerca	2	6.0	frammenti:4,perle:2
+pietrafolgore	1	ricerca	2	6.0	frammenti:4,energia:4
+pietrafoglia	1	ricerca	2	6.0	frammenti:4,fiori:3
+pietralunare	1	ricerca	3	8.0	frammenti:4,polvere:3
+pokeball	1	officina	1	1.0	lingotto:1,legna:1
+megaball	1	officina	2	2.0	pokeball:1,ghicocche:2
+ultraball	1	officina	3	3.0	megaball:1,ghicocche:2,lingotto:1
+chicball	1	officina	3	3.0	pokeball:2,perle:1,stoffa:1

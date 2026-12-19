@@ -24,6 +24,7 @@ project/tests/edittest
 project/tests/eggdump
 project/tests/shoptest
 project/tests/searchtest
+project/tests/farmtest
 
 # Grafica estratta dalla ROM per il prototipo (resta in locale)
 project/prototype/*.local.*

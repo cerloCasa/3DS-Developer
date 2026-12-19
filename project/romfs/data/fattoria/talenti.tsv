@@ -1,0 +1,23 @@
+# Talenti di specie. Colonne separate da tab:
+# specie (nome inglese, come in species.tsv)	luogo	risorsa o ricetta (* = tutte)	moltiplicatore
+# Il nome vale per tutte le forme della specie.
+Miltank	pascolo	*	2.0
+Combee	bosco	miele	2.0
+Vespiquen	bosco	miele	2.0
+Machamp	miniera	*	1.8
+Chansey	erboristeria	*	1.5
+Blissey	erboristeria	*	1.5
+Mareep	pascolo	lana	1.5
+Wooloo	pascolo	lana	1.5
+Tauros	pascolo	latte	1.3
+Excadrill	miniera	*	1.5
+Conkeldurr	fucina	*	1.5
+Torkoal	cratere	*	1.5
+Magcargo	cratere	*	1.3
+Cutiefly	prato	nettare	1.5
+Ribombee	prato	nettare	1.8
+Tropius	frutteto	*	1.5
+Lapras	lago	*	1.3
+Mudsdale	dune	*	1.3
+Klefki	officina	*	1.5
+Sableye	grotta	*	1.3
