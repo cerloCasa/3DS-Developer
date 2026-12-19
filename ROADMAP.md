@@ -1300,6 +1300,27 @@ Scelte del blocco 1:
 - **Memoria**: la struttura della partita ora pesa circa 50 KB. Con l'interfaccia (fase 8) va tenuta in memoria statica o nell'heap, non sullo stack del 3DS.
 - **File**: nuove sezioni `STAT` (anello e totali, per chiave) e `REGI` (registro, targhe e obiettivi completati, per chiave); il valore del mese si aggiunge in coda al record dei Pokémon.
 
+Scelte del blocco 2:
+
+- **Guida a missioni** (`guida.tsv`, `core/guide.c`):
+  - 10 compiti in ordine, uno alla volta: metti un Pokémon nell'Orto, raccogli, vendi, nutri, compra il Pascolo, compra la Cucina e prepara un Succo, completa un ordine, assumi all'Agenzia, porta un Pokémon dalla banca, porta l'Orto al livello 2. Danno da 100 a 1.000 ₽;
+  - si controlla lo stato della partita (luoghi, livelli, ordini, produzione, ₽ del mercato) oppure un evento segnato dall'azione: raccolta, cibo, assunzione, arrivo dalla banca. Un'azione fatta prima vale quando si arriva al suo compito;
+  - si controlla a ogni ora piena della simulazione; l'interfaccia chiama `guide_check` dopo le azioni. Si può saltare;
+  - finché non è finita o saltata, gli ordini normali sono facili: un prodotto, metà valore, senza stelle.
+- **Incarichi del giorno**:
+  - 3 incarichi di tipo diverso fra cinque: produci una risorsa che la fattoria sa fare (20–40 grezze o 2–5 prodotti), vendi 10–30 unità, raccogli da un campo comprato, dai 1–3 cibi, completa un ordine;
+  - `tasks_refresh` li prepara all'apertura dell'app, mai la simulazione: un giorno senza apertura non ha incarichi e non si recupera. Contano le azioni e la produzione simulata del giorno degli incarichi, compresa la Bancarella;
+  - ogni incarico paga subito 150–250 ₽ + 50 per livello di reputazione; tutti e 3 danno 500 ₽ + 100 per livello e un consumabile (Concime, Batteria, Esca, Semi rari, Repellente o Kit).
+- **Feste stagionali** (`core/festival.c`), alle date della tabella:
+  - Festa dei fiori: Fiori e Nettare ×1,5; metà degli ordini chiede Tinture e Sciarpe colorate, se si sanno fare;
+  - Sagra del raccolto: tutti i lavoratori di Orto e Frutteto ×1,5; cibo ×1,3 al mercato;
+  - Notte delle lanterne: Grotta sempre "di notte"; Lanterne con domanda ×3 e prezzo ×1,3; il 24 ottobre alle 9 arriva la Viaggiatrice, oltre a quella del mese, se lo spazio del leggendario è libero;
+  - Mercatino della neve: Gelato e Sciarpe ×1,5 al mercato; gli ordini normali che arrivano danno reputazione doppia;
+  - durante ogni festa la fattoria didattica conta +2 punti per Pokémon al lavoro, prima del tetto.
+- **Obiettivi e ricordi**: un obiettivo per festa (`festa` in `obiettivi.tsv`). Contano i prodotti della festa fatti durante la festa: 200 Fiori o Nettare, 300 grezze di Orto e Frutteto, 5 Lanterne, 10 fra Gelati e Sciarpe. Il premio è 3.000 ₽ e una decorazione ricordo (`ric_fiori`, `ric_raccolto`, `ric_lanterne`, `ric_neve`, 4 punti di attrattiva) che non si compra.
+- **Nei test** anche la guida è spenta, tranne che nel suo test, perché rende facili gli ordini.
+- **File**: nuova sezione `GUID` (guida e incarichi, per chiave); in `STAT` i contatori delle feste.
+
 ## Fasi
 
 1. **Ramo e base**: `app/pokefattoria` da `main`, copia del nucleo della Pokébanca, nuovo ID con `tools/uniqueid.py`, questo documento come `ROADMAP`. Prototipo dei rischi: notifiche `news`, accelerometro, microfono e lettura del profilo (`CFGU`) da `.cia` con Luma3DS.

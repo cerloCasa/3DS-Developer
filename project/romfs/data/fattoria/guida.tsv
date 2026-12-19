@@ -1,0 +1,14 @@
+# Guida a missioni del vecchio fattore: un compito alla volta, in ordine. Colonne separate da tab:
+# chiave	condizione	parametro (luogo o risorsa, - = nessuno)	quantita'	premio in ₽	testo_it	testo_en
+# Condizioni: assegna (luogo), raccogli, vendi, nutri, compra (luogo), produci (risorsa), ordine, agenzia,
+# banca, livello (luogo; quantita' = livello).
+assegna	assegna	orto	1	100	Metti un Pokémon al lavoro nell'Orto	Put a Pokémon to work in the Garden
+raccogli	raccogli	-	1	100	Raccogli le Bacche dal deposito	Collect the Berries from the storage
+vendi	vendi	-	1	150	Vendi qualcosa al mercato	Sell something at the market
+nutri	nutri	-	1	100	Dai da mangiare a un Pokémon stanco	Feed a tired Pokémon
+pascolo	compra	pascolo	1	200	Compra il Pascolo	Buy the Pasture
+succo	produci	succo	1	300	Compra la Cucina e prepara un Succo	Buy the Kitchen and make a Juice
+ordine	ordine	-	1	400	Completa l'ordine di un cliente	Complete a customer's order
+agenzia	agenzia	-	1	400	Assumi un Pokémon all'Agenzia	Hire a Pokémon at the Agency
+banca	banca	-	1	500	Porta un Pokémon dalla banca	Bring a Pokémon from the bank
+orto2	livello	orto	2	1000	Porta l'Orto al livello 2	Upgrade the Garden to level 2

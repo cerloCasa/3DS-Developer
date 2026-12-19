@@ -484,6 +484,7 @@ typedef struct {
     uint32_t stars3;        // unita' prodotte a 3 stelle
     uint32_t batches, hatched, fossils, trips, rescues, chased, levelups;
     bool shiny;             // ha avuto almeno un cromatico
+    uint32_t festival[4];   // prodotti della festa fatti durante la festa (fest_kind)
 } farm_stats;
 
 // Registro dei mestieri: una voce per specie che ha lavorato in fattoria.
@@ -507,6 +508,39 @@ typedef struct {
 } farm_plaque;
 
 #define FARM_GOALS_MAX 64       // obiettivi del Diario (obiettivi.tsv)
+
+// --- Fase 7, blocco 2: guida, incarichi del giorno, feste --------------------------------
+
+// Eventi della guida a missioni: azioni che non lasciano traccia nello stato.
+enum {
+    GUIDE_EV_COLLECT = 1 << 0,  // raccolto da un deposito
+    GUIDE_EV_FEED = 1 << 1,     // dato un cibo
+    GUIDE_EV_HIRE = 1 << 2,     // assunto all'Agenzia
+    GUIDE_EV_BANK = 1 << 3,     // arrivato un Pokemon dalla banca
+};
+typedef struct {
+    uint8_t step;           // compito in corso (indice di farmdata.guide); = numero di compiti: finita
+    bool skipped;           // saltata dal fattore
+    uint32_t events;        // GUIDE_EV_*
+} farm_guide;
+
+#define FARM_TASKS 3
+typedef enum { TASK_PRODUCE = 0, TASK_SELL, TASK_COLLECT, TASK_FEED, TASK_ORDER, TASK_KIND_COUNT } farm_task_kind;
+typedef struct {
+    uint8_t kind;           // farm_task_kind
+    int16_t param;          // TASK_PRODUCE: risorsa; TASK_COLLECT: luogo; -1 = nessuno
+    uint16_t target, progress;
+    bool done;
+    uint32_t money;         // premio
+} farm_task;
+typedef struct {
+    int32_t day;            // giorno degli incarichi (minuti / 1440), 0 = nessuno
+    farm_task t[FARM_TASKS];
+    bool bonus;             // premio dei 3 incarichi gia' dato
+    uint32_t bonus_money;
+    int16_t bonus_res;      // risorsa del premio dei 3 incarichi, -1 = nessuna
+    uint32_t done_total;    // incarichi completati in tutto
+} farm_tasks;
 
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
@@ -604,6 +638,9 @@ typedef struct {
     farm_plaque plaques[FARM_PLAQUES];
     unsigned plaque_count;
     uint64_t goals_done;    // bit = obiettivo completato (indice di farmdata.goals)
+    // Fase 7, blocco 2.
+    farm_guide guide;
+    farm_tasks tasks;
 } farm;
 
 typedef enum {

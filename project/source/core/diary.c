@@ -48,6 +48,7 @@ uint64_t diary_progress(const farm *f, const farmdata *fd, unsigned k) {
     case GOAL_SECRETS: return popcount16(f->secrets_known);
     case GOAL_GOLDS: return f->medals[0];
     case GOAL_MONTHS: return f->plaque_count;
+    case GOAL_FESTIVAL: return g->param >= 0 && g->param < 4 ? f->stats.festival[g->param] : 0;
     default: return 0;
     }
 }

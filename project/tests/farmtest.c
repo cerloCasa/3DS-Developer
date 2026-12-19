@@ -26,6 +26,8 @@
 #include "incident.h"
 #include "diary.h"
 #include "stats.h"
+#include "guide.h"
+#include "festival.h"
 #include "summary.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -58,6 +60,7 @@ static gamedata GD;
 static char TMP[256];
 static uint8_t INC_CHANCE; // probabilita' degli imprevisti di fattoria.ini (nei test sono spenti)
 static unsigned GOAL_COUNT; // obiettivi di obiettivi.tsv (spenti tranne nel test del Diario)
+static unsigned GUIDE_COUNT; // compiti di guida.tsv (spenti: con la guida gli ordini sono facili e danno ₽)
 
 static int P(const char *key) {
     int i = fd_place_find(&FD, key);
@@ -145,7 +148,8 @@ static void test_data(void) {
     for (unsigned i = 0; i < FD.res_count; i++) {
         if (FD.res[i].cat == RES_RAW || !strcmp(FD.res[i].key, "semi")) continue;
         const fd_decor *dec = fd_decor_of(&FD, (int)i);
-        if (dec && dec->price) continue; // decorazioni del Falegname
+        if (dec && dec->price) continue;                     // decorazioni del Falegname
+        if (dec && !strncmp(FD.res[i].key, "ric_", 4)) continue; // ricordi delle feste (premi del Diario)
         bool made = false;
         for (unsigned k = 0; k < FD.recipe_count; k++) made |= FD.recipes[k].product == (int)i;
         CHECK(made, "%s non ha una ricetta", FD.res[i].key);
@@ -3690,7 +3694,7 @@ static void test_lab_queue(void) {
 
 static void test_decor(void) {
     printf("Falegname e decorazioni\n");
-    CHECK(FD.decor_count == 7 && fd_decor_of(&FD, R("lampione"))->fx == DECOR_FX_LAMP, "decorazioni.tsv");
+    CHECK(FD.decor_count == 11 && fd_decor_of(&FD, R("lampione"))->fx == DECOR_FX_LAMP, "decorazioni.tsv");
     CHECK(!market_sells(&FD, R("panchina")), "il mercato non le compra");
     farm f;
     farm_new(&f, &FD, &GD, T0);
@@ -4123,7 +4127,7 @@ static void advance_long(farm *f, int64_t end, sim_report *total) {
 
 static void test_diary(void) {
     printf("Diario, statistiche e Pokemon del mese\n");
-    CHECK(GOAL_COUNT == 36, "%u obiettivi", GOAL_COUNT);
+    CHECK(GOAL_COUNT == 40, "%u obiettivi", GOAL_COUNT);
     FD.goal_count = GOAL_COUNT;
     int g_bacche = fd_goal_find(&FD, "bacche100"), g_orto = fd_goal_find(&FD, "orto5");
     CHECK(g_bacche >= 0 && FD.goals[g_bacche].type == GOAL_PRODUCE && FD.goals[g_bacche].param == R("bacche") &&
@@ -4191,9 +4195,9 @@ static void test_diary(void) {
     farm_new(&f, &FD, &GD, T0);
     unsigned mails = f.mail_count;
     CHECK(diary_check(&f, &FD, T0) == 0, "nessun obiettivo all'inizio");
-    stats_produced(&f, R("bacche"), 99, T0);
+    stats_produced(&f, &FD, R("bacche"), 99, T0);
     CHECK(diary_check(&f, &FD, T0) == 0 && diary_progress(&f, &FD, (unsigned)g_bacche) == 99, "99 Bacche");
-    stats_produced(&f, R("bacche"), 1, T0);
+    stats_produced(&f, &FD, R("bacche"), 1, T0);
     int64_t money = f.money;
     CHECK(diary_check(&f, &FD, T0) == 1 && diary_done(&f, (unsigned)g_bacche) && f.mail_count == mails + 1 &&
           f.mail[mails].kind == MAIL_GOAL && f.mail[mails].param == g_bacche && f.mail[mails].money == 300,
@@ -4283,6 +4287,265 @@ static void test_diary(void) {
     FD.goal_count = 0;
 }
 
+static void test_guide(void) {
+    printf("guida a missioni e incarichi del giorno\n");
+    CHECK(GUIDE_COUNT == 10, "%u compiti", GUIDE_COUNT);
+    FD.guide_count = GUIDE_COUNT;
+    CHECK(FD.guide[0].cond == GUIDE_ASSIGN && FD.guide[0].param == P("orto") && FD.guide[9].cond == GUIDE_LEVEL &&
+          FD.guide[9].qty == 2 && FD.guide[5].param == R("succo"), "guida.tsv");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(!guide_done(&f, &FD), "guida da fare");
+    int64_t money = f.money;
+    uint32_t paid = 0;
+    // Uno alla volta: un ordine gia' fatto non salta i compiti prima.
+    f.orders_done = 1;
+    unsigned n = guide_check(&f, &FD, T0);
+    paid += FD.guide[0].money;
+    CHECK(n == 1 && f.guide.step == 1 && f.money == money + paid, "primo compito: i Pokemon iniziali sono nell'Orto");
+    sim_advance(&f, &FD, &GD, T0 + 120, NULL);
+    farm_collect_all(&f);
+    uint64_t got;
+    market_sell(&f, &FD, R("bacche"), 1, 1, f.last_seen, &got);
+    farm_stock_add(&f.stock, R("succo"), 1, 1);
+    CHECK(farm_feed(&f, &FD, 0, R("succo")) == ACT_OK, "nutrito");
+    money = f.money;
+    paid = FD.guide[1].money + FD.guide[2].money + FD.guide[3].money;
+    CHECK(guide_check(&f, &FD, f.last_seen) == 3 && f.guide.step == 4 && f.money == money + paid,
+          "raccogli, vendi, nutri (anche fatti prima)");
+    f.money = 100000;
+    build_buy(&f, &FD, P("pascolo"));
+    build_buy(&f, &FD, P("cucina"));
+    stats_produced(&f, &FD, R("succo"), 1, f.last_seen);
+    CHECK(guide_check(&f, &FD, f.last_seen) == 3 && f.guide.step == 7, "Pascolo, Succo, ordine");
+    guide_event(&f, GUIDE_EV_HIRE | GUIDE_EV_BANK);
+    CHECK(guide_check(&f, &FD, f.last_seen) == 2 && f.guide.step == 9 && !guide_done(&f, &FD), "Agenzia e banca");
+    f.places[P("orto")].level = 2;
+    CHECK(guide_check(&f, &FD, f.last_seen) == 1 && guide_done(&f, &FD) && guide_check(&f, &FD, f.last_seen) == 0,
+          "guida finita");
+    farm_free(&f);
+
+    // Ordini facili finche' la guida non e' finita.
+    farm g;
+    farm_new(&f, &FD, &GD, T0);
+    farm_new(&g, &FD, &GD, T0);
+    for (farm *x = &f; x; x = x == &f ? &g : NULL) {
+        x->reputation = 4;
+        x->money = 1000000;
+        build_buy(x, &FD, P("cucina"));
+        build_buy(x, &FD, P("pascolo"));
+    }
+    guide_skip(&g);
+    unsigned easy_multi = 0, easy_n = 0, hard_multi = 0;
+    for (unsigned day = 0; day < 12; day++) {
+        for (farm *x = &f; x; x = x == &f ? &g : NULL) {
+            sim_advance(x, &FD, &GD, T0 + (int64_t)(day + 1) * SIM_MINUTES_PER_DAY, NULL);
+            for (unsigned k = 0; k < FARM_ORDERS; k++) {
+                const farm_order *o = &x->orders[k];
+                if (o->kind != ORDER_NORMAL) continue;
+                if (x == &f) {
+                    easy_n++;
+                    easy_multi += o->n > 1 || o->stars[0] > 1;
+                } else {
+                    hard_multi += o->n > 1;
+                }
+                memset(&x->orders[k], 0, sizeof(x->orders[k])); // posto libero per il prossimo
+            }
+        }
+    }
+    CHECK(easy_n > 5 && easy_multi == 0 && hard_multi > 0, "ordini facili: %u su %u; con la guida saltata %u piu' grandi",
+          easy_n - easy_multi, easy_n, hard_multi);
+    farm_free(&g);
+    farm_free(&f);
+
+    // Incarichi del giorno.
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(tasks_refresh(&f, &FD, T0) && !tasks_refresh(&f, &FD, T0 + 600), "incarichi del giorno, una volta");
+    const farm_tasks *k = &f.tasks;
+    CHECK(k->t[0].kind != k->t[1].kind && k->t[1].kind != k->t[2].kind && k->t[0].kind != k->t[2].kind &&
+          k->t[0].target && k->t[1].target && k->t[2].target && k->bonus_res >= 0, "3 incarichi diversi");
+    unsigned kinds[TASK_KIND_COUNT] = {0};
+    for (unsigned d = 0; d < 200; d++) {
+        farm h;
+        farm_new(&h, &FD, &GD, T0);
+        tasks_refresh(&h, &FD, T0 + (int64_t)d * SIM_MINUTES_PER_DAY);
+        for (unsigned j = 0; j < FARM_TASKS; j++) kinds[h.tasks.t[j].kind]++;
+        farm_free(&h);
+    }
+    for (unsigned t = 0; t < TASK_KIND_COUNT; t++) CHECK(kinds[t] > 40, "tipo %u: %u volte", t, kinds[t]);
+    // Un giorno diverso non conta.
+    farm_task t0 = k->t[0];
+    tasks_note(&f, (farm_task_kind)t0.kind, t0.param, t0.target, T0 - SIM_MINUTES_PER_DAY);
+    CHECK(k->t[0].progress == 0, "ieri non conta");
+    int64_t before = f.money;
+    uint32_t sum = 0;
+    for (unsigned j = 0; j < FARM_TASKS; j++) {
+        const farm_task *x = &k->t[j];
+        sum += x->money;
+        if (x->target > 1) {
+            tasks_note(&f, (farm_task_kind)x->kind, x->param, x->target - 1u, T0);
+            CHECK(!x->done && x->progress == x->target - 1u, "a meta'");
+        }
+        tasks_note(&f, (farm_task_kind)x->kind, x->param, 5, T0);
+        CHECK(x->done && x->progress == x->target, "incarico %u fatto", j);
+    }
+    CHECK(k->bonus && f.money == before + sum + k->bonus_money && farm_stock_count(&f.stock, k->bonus_res) == 1 &&
+          k->done_total == 3, "tutti e 3: premio in piu'");
+    // Domani si riparte; i giorni persi non si recuperano.
+    CHECK(tasks_refresh(&f, &FD, T0 + 3 * SIM_MINUTES_PER_DAY) && !k->bonus && tasks_done_today(&f) == 0 &&
+          k->done_total == 3, "nuovi incarichi");
+    // Le azioni contano: raccolta, cibo, vendita, ordini e produzione simulata del giorno.
+    farm_free(&f);
+    farm_new(&f, &FD, &GD, T0);
+    tasks_refresh(&f, &FD, T0);
+    f.tasks.t[0] = (farm_task){TASK_PRODUCE, (int16_t)R("bacche"), 1000, 0, false, 100};
+    f.tasks.t[1] = (farm_task){TASK_COLLECT, (int16_t)P("orto"), 1, 0, false, 100};
+    f.tasks.t[2] = (farm_task){TASK_FEED, -1, 2, 0, false, 100};
+    sim_advance(&f, &FD, &GD, T0 + 120, NULL);
+    unsigned made = f.tasks.t[0].progress;
+    CHECK(made > 0 && made == f.stats.produced[R("bacche")], "produzione del giorno: %u", made);
+    farm_collect_all(&f);
+    farm_stock_add(&f.stock, R("succo"), 1, 2);
+    farm_feed(&f, &FD, 0, R("succo"));
+    CHECK(f.tasks.t[1].done && f.tasks.t[2].progress == 1, "raccolta e cibo");
+    int64_t next_day = sim_minutes_from_date(2026, 6, 11, 2, 0);
+    sim_advance(&f, &FD, &GD, next_day, NULL);
+    unsigned after = f.tasks.t[0].progress;
+    CHECK(after >= made && f.stats.produced[R("bacche")] > after, "il giorno dopo non conta (%u)", after);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/guida.pkf", TMP);
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g) &&
+          g.tasks.t[0].param == R("bacche") && g.tasks.t[1].param == P("orto") && g.tasks.t[1].done &&
+          g.tasks.bonus_res == f.tasks.bonus_res && g.guide.step == f.guide.step, "file");
+    farm_free(&g);
+    farm_free(&f);
+    FD.guide_count = 0;
+}
+
+static void test_festivals(void) {
+    printf("feste stagionali\n");
+    struct {
+        int m, d;
+        fest_kind k;
+    } days[] = {{3, 19, FEST_NONE},  {3, 20, FEST_FLOWERS}, {4, 3, FEST_FLOWERS},   {4, 4, FEST_NONE},
+                {9, 22, FEST_HARVEST}, {10, 6, FEST_HARVEST}, {10, 24, FEST_LANTERNS}, {10, 31, FEST_LANTERNS},
+                {12, 10, FEST_SNOW},  {12, 26, FEST_SNOW},   {12, 27, FEST_NONE},     {1, 1, FEST_NONE}};
+    for (unsigned k = 0; k < sizeof(days) / sizeof(days[0]); k++) {
+        sim_date d = {2026, days[k].m, days[k].d, 12, 0, 0};
+        CHECK(festival_on(&d) == days[k].k, "%d/%d", days[k].d, days[k].m);
+    }
+    CHECK(festival_prod_mult(&FD, FEST_FLOWERS, P("prato"), R("fiori")) == 1.5f &&
+          festival_prod_mult(&FD, FEST_HARVEST, P("frutteto"), R("frutta")) == 1.5f &&
+          festival_prod_mult(&FD, FEST_HARVEST, P("lago"), R("alghe")) == 1.0f &&
+          festival_prod_mult(&FD, FEST_NONE, P("prato"), R("fiori")) == 1.0f, "resa delle feste");
+    CHECK(festival_price_mult(&FD, FEST_HARVEST, R("formaggio")) == 1.3f &&
+          festival_price_mult(&FD, FEST_SNOW, R("sciarpa")) == 1.5f &&
+          festival_price_mult(&FD, FEST_LANTERNS, R("lanterna")) == 1.3f &&
+          festival_price_mult(&FD, FEST_SNOW, R("formaggio")) == 1.0f, "prezzi delle feste");
+    CHECK(festival_night(&FD, FEST_LANTERNS, P("grotta")) && !festival_night(&FD, FEST_SNOW, P("grotta")),
+          "Grotta al buio");
+    int16_t fr[4];
+    CHECK(festival_order_res(&FD, FEST_FLOWERS, fr, 4) == 2 && festival_order_res(&FD, FEST_SNOW, fr, 4) == 0,
+          "ordini della Festa dei fiori");
+
+    farm f;
+    int64_t lantern = festival_start(FEST_LANTERNS, 2026);
+    farm_new(&f, &FD, &GD, lantern - 600);
+    // Notte delle lanterne: domanda delle Lanterne x3, Grotta sempre di notte.
+    CHECK(town_market_demand(&f, &FD, R("lanterna"), lantern + 600) ==
+              (unsigned)((float)FD.res[R("lanterna")].demand * 3.0f + 0.5f) &&
+          town_market_demand(&f, &FD, R("lanterna"), lantern - 600) == FD.res[R("lanterna")].demand,
+          "domanda delle Lanterne");
+    f.money = 10000000;
+    int grotta = P("grotta");
+    build_buy(&f, &FD, grotta);
+    int bid = mon_by_name(&f, "Bidoof");
+    farm_assign(&f, &FD, (unsigned)bid, grotta, 0);
+    farm_set_choice(&f, &FD, grotta, R("minifunghi"));
+    int64_t noon_fest = lantern + 3 * SIM_MINUTES_PER_DAY + 12 * 60;
+    int64_t noon_after = sim_minutes_from_date(2026, 11, 3, 12, 0);
+    float a = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, noon_fest), b = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, noon_after);
+    CHECK(a != b, "a mezzogiorno la Grotta e' di notte durante la festa (%f / %f)", a, b);
+    // Un cliente speciale in piu' il primo giorno, alle 9.
+    int sc = -1;
+    for (unsigned c = 0; c < FD.client_count; c++)
+        if (FD.clients[c].special) sc = (int)c;
+    f.reputation = FD.clients[sc].reputation;
+    sim_date dd;
+    sim_date_from_minutes(lantern, &dd);
+    f.legend_month = dd.year * 12 + dd.month - 1; // il cliente del mese e' gia' passato
+    f.last_seen = lantern + 8 * 60;
+    sim_advance(&f, &FD, &GD, lantern + 9 * 60 + 1, NULL);
+    CHECK(f.orders[FARM_SLOT_LEGEND].kind == ORDER_LEGEND && f.orders[FARM_SLOT_LEGEND].posted == lantern + 9 * 60,
+          "la Viaggiatrice alla Notte delle lanterne");
+    farm_free(&f);
+
+    // Mercatino della neve: ordini con reputazione doppia.
+    int64_t snow = festival_start(FEST_SNOW, 2026);
+    farm_new(&f, &FD, &GD, snow);
+    f.reputation = 3;
+    unsigned seen = 0, even = 0;
+    for (unsigned day = 0; day < 10; day++) {
+        sim_advance(&f, &FD, &GD, snow + (int64_t)(day + 1) * SIM_MINUTES_PER_DAY, NULL);
+        for (unsigned k = 0; k < FARM_ORDERS; k++) {
+            const farm_order *o = &f.orders[k];
+            if (o->kind != ORDER_NORMAL) continue;
+            seen++;
+            unsigned base = o->n;
+            for (unsigned j = 0; j < o->n; j++)
+                if (o->stars[j] > 1) {
+                    base++;
+                    break;
+                }
+            even += o->rep == base * 2;
+            memset(&f.orders[k], 0, sizeof(f.orders[k]));
+        }
+    }
+    CHECK(seen > 3 && even == seen, "reputazione doppia: %u ordini su %u", even, seen);
+    farm_free(&f);
+
+    // Fattoria didattica: +2 per Pokemon al lavoro durante una festa.
+    int64_t hv = festival_start(FEST_HARVEST, 2026);
+    unsigned pts[2];
+    for (unsigned k = 0; k < 2; k++) {
+        int64_t at = (k == 0 ? hv : hv - 2 * SIM_MINUTES_PER_DAY) + 10 * 60 + 59;
+        farm_new(&f, &FD, &GD, at);
+        f.places[P("biglietteria")].owned = true;
+        f.places[P("biglietteria")].level = 1;
+        sim_advance(&f, &FD, &GD, at + 1, NULL);
+        pts[k] = f.town.visit_points;
+        farm_free(&f);
+    }
+    unsigned workers = 0;
+    farm_new(&f, &FD, &GD, T0);
+    for (unsigned i = 0; i < f.mon_count; i++) workers += town_mon_points(&f, &FD, i) > 0;
+    farm_free(&f);
+    CHECK(pts[0] == pts[1] + FEST_ATTRACTION * workers, "attrattiva: %u alla Sagra, %u prima", pts[0], pts[1]);
+
+    // Obiettivi delle feste: contano solo i prodotti fatti durante la festa.
+    FD.goal_count = GOAL_COUNT;
+    farm_new(&f, &FD, &GD, T0);
+    int64_t fl = festival_start(FEST_FLOWERS, 2027);
+    stats_produced(&f, &FD, R("fiori"), 150, fl - 60);
+    stats_produced(&f, &FD, R("fiori"), 199, fl + 60);
+    stats_produced(&f, &FD, R("bacche"), 50, fl + 60);
+    int gk = fd_goal_find(&FD, "festa_fiori");
+    CHECK(gk >= 0 && f.stats.festival[FEST_FLOWERS] == 199 && !diary_check(&f, &FD, fl + 60), "199 fiori della festa");
+    stats_produced(&f, &FD, R("nettare"), 1, fl + 120);
+    unsigned mails = f.mail_count;
+    CHECK(diary_check(&f, &FD, fl + 120) >= 1 && diary_done(&f, (unsigned)gk), "obiettivo della Festa dei fiori");
+    bool keepsake = false;
+    for (unsigned m = mails; m < f.mail_count; m++)
+        keepsake |= f.mail[m].param == gk && f.mail[m].res == R("ric_fiori") && f.mail[m].qty == 1;
+    CHECK(keepsake && fd_decor_of(&FD, R("ric_fiori")), "decorazione ricordo per posta");
+    farm g;
+    copy_farm(&g, &f);
+    CHECK(same_state(&f, &g) && g.stats.festival[FEST_FLOWERS] == 200, "file");
+    farm_free(&g);
+    farm_free(&f);
+    FD.goal_count = 0;
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -4301,6 +4564,8 @@ int main(int argc, char **argv) {
     FD.cfg.inc_chance = 0;
     GOAL_COUNT = FD.goal_count;
     FD.goal_count = 0;
+    GUIDE_COUNT = FD.guide_count;
+    FD.guide_count = 0;
 
     test_data();
     test_calendar();
@@ -4356,6 +4621,8 @@ int main(int argc, char **argv) {
     test_decor();
     test_incidents();
     test_diary();
+    test_guide();
+    test_festivals();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

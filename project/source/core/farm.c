@@ -1,5 +1,7 @@
 #include "farm.h"
 
+#include "guide.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +132,10 @@ uint32_t farm_collect(farm *f, int place) {
         d->v[i].qty = 0;
     }
     stock_compact(d);
+    if (moved) {
+        guide_event(f, GUIDE_EV_COLLECT);
+        tasks_note(f, TASK_COLLECT, place, 1, f->last_seen);
+    }
     return moved;
 }
 
@@ -206,6 +212,7 @@ int farm_add_bank(farm *f, const gamedata *gd, uint8_t format, const uint8_t raw
     snprintf(m->nickname, sizeof(m->nickname), "%s", pm.nickname[0] ? pm.nickname : sp->name);
     m->energy = FARM_ENERGY_MAX;
     if (pm.hidden_ability) m->flags |= FARM_MON_HIDDEN;
+    guide_event(f, GUIDE_EV_BANK);
     return (int)(f->mon_count - 1);
 }
 
@@ -590,6 +597,8 @@ farm_action farm_feed(farm *f, const farmdata *fd, unsigned mon, int res) {
     if (key_is(fd, res, "pokeblocco")) m->buff_block = 60;
     // Il cibo preferito fa tornare il buonumore.
     if (liked && m->mood_place >= 0) m->mood_since = f->last_seen;
+    guide_event(f, GUIDE_EV_FEED);
+    tasks_note(f, TASK_FEED, -1, 1, f->last_seen);
     return ACT_OK;
 }
 
@@ -680,6 +689,7 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->town.level = 1;
     f->town.work = -1;
     farm_services_reset(&f->sv);
+    f->tasks.bonus_res = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1338,6 +1348,9 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w32(&b, st->chased);
         w32(&b, st->levelups);
         w8(&b, st->shiny);
+        // Fase 7, blocco 2.
+        w8(&b, 4);
+        for (unsigned k = 0; k < 4; k++) w32(&b, st->festival[k]);
     }
     sec_end(&b, s);
 
@@ -1368,6 +1381,33 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w32(&b, ng);
         for (unsigned k = 0; k < fd->goal_count && k < FARM_GOALS_MAX; k++)
             if (f->goals_done >> k & 1) wkey(&b, fd->goals[k].key);
+    }
+    sec_end(&b, s);
+
+    // Guida a missioni e incarichi del giorno (risorse e luoghi per chiave).
+    s = sec_begin(&b, "GUID");
+    {
+        w8(&b, f->guide.step);
+        w8(&b, f->guide.skipped);
+        w32(&b, f->guide.events);
+        const farm_tasks *k = &f->tasks;
+        w32(&b, (uint32_t)k->day);
+        w8(&b, FARM_TASKS);
+        for (unsigned j = 0; j < FARM_TASKS; j++) {
+            const farm_task *x = &k->t[j];
+            w8(&b, x->kind);
+            const char *key = "";
+            if (x->param >= 0) key = x->kind == TASK_COLLECT ? place_key(fd, x->param) : res_key(fd, x->param);
+            wkey(&b, key);
+            w16(&b, x->target);
+            w16(&b, x->progress);
+            w8(&b, x->done);
+            w32(&b, x->money);
+        }
+        w8(&b, k->bonus);
+        w32(&b, k->bonus_money);
+        wkey(&b, k->bonus_res >= 0 ? res_key(fd, k->bonus_res) : "");
+        w32(&b, k->done_total);
     }
     sec_end(&b, s);
 
@@ -2073,6 +2113,13 @@ static bool r_stats(rbuf *b, farm *f, const farmdata *fd) {
     st->chased = r32(b);
     st->levelups = r32(b);
     st->shiny = r8(b) != 0;
+    if (b->at < b->n) {
+        unsigned nf = r8(b);
+        for (unsigned k = 0; k < nf && !b->err; k++) {
+            uint32_t v = r32(b);
+            if (k < 4) st->festival[k] = v;
+        }
+    }
     return !b->err;
 }
 
@@ -2112,6 +2159,40 @@ static bool r_registry(rbuf *b, farm *f, const farmdata *fd) {
         int g = fd_goal_find(fd, key);
         if (g >= 0 && g < FARM_GOALS_MAX) f->goals_done |= 1ull << g;
     }
+    return !b->err;
+}
+
+// Un incarico con una risorsa o un luogo spariti dai TSV si chiude senza premio.
+static bool r_guide(rbuf *b, farm *f, const farmdata *fd) {
+    f->guide.step = r8(b);
+    f->guide.skipped = r8(b) != 0;
+    f->guide.events = r32(b);
+    farm_tasks *k = &f->tasks;
+    k->day = (int32_t)r32(b);
+    unsigned n = r8(b);
+    for (unsigned j = 0; j < n && !b->err; j++) {
+        farm_task x;
+        char key[FD_KEY];
+        x.kind = r8(b);
+        rkey(b, key);
+        x.target = r16(b);
+        x.progress = r16(b);
+        x.done = r8(b) != 0;
+        x.money = r32(b);
+        x.param = -1;
+        if (key[0]) {
+            x.param = (int16_t)(x.kind == TASK_COLLECT ? key_place(fd, key) : key_res(fd, key));
+            if (x.param < 0) x.done = true;
+        }
+        if (x.kind >= TASK_KIND_COUNT) x.done = true, x.kind = TASK_SELL;
+        if (j < FARM_TASKS) k->t[j] = x;
+    }
+    k->bonus = r8(b) != 0;
+    k->bonus_money = r32(b);
+    char key[FD_KEY];
+    rkey(b, key);
+    k->bonus_res = (int16_t)key_res(fd, key);
+    k->done_total = r32(b);
     return !b->err;
 }
 
@@ -2360,6 +2441,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->town.level = 1; // file senza sezione TOWN (prima del blocco 4 della fase 5)
     f->town.work = -1;
     farm_services_reset(&f->sv);
+    f->tasks.bonus_res = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -2415,6 +2497,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "INCD", 4)) ok = r_incidents(&s, f, fd);
         else if (!memcmp(tag, "STAT", 4)) ok = r_stats(&s, f, fd);
         else if (!memcmp(tag, "REGI", 4)) ok = r_registry(&s, f, fd);
+        else if (!memcmp(tag, "GUID", 4)) ok = r_guide(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

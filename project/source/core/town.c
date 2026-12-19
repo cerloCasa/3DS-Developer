@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "decor.h"
+#include "festival.h"
 #include "farmrom.h"
 #include "mail.h"
 #include "market.h"
@@ -173,7 +174,7 @@ unsigned town_market_boosted(const farmdata *fd, int64_t now, int16_t out[TOWN_M
 }
 
 unsigned town_market_demand(const farm *f, const farmdata *fd, int res, int64_t now) {
-    unsigned demand = fd->res[res].demand;
+    unsigned demand = (unsigned)((float)fd->res[res].demand * festival_demand_mult(fd, festival_at(now), res) + 0.5f);
     if (town_level(f, fd) < 3) return demand;
     int16_t b[TOWN_MARKET_BOOSTED];
     unsigned n = town_market_boosted(fd, now, b);
@@ -245,6 +246,8 @@ void town_minute(farm *f, const farmdata *fd, int64_t t, sim_report *rep) {
     if (d.hour >= TOWN_OPEN_HOUR && d.hour < TOWN_CLOSE_HOUR) {
         if (f->town.visit_day != day) f->town.visit_day = day, f->town.visit_points = 0;
         unsigned a = town_attraction(f, fd), cap = town_attraction_cap(lvl);
+        if (festival_on(&d) != FEST_NONE) // durante le feste: +2 per Pokemon al lavoro
+            for (unsigned i = 0; i < f->mon_count; i++) a += town_mon_points(f, fd, i) ? FEST_ATTRACTION : 0;
         f->town.visit_points += a < cap ? a : cap;
     } else if (d.hour == TOWN_CLOSE_HOUR && f->town.visit_day == day && f->town.ticket_day != day) {
         unsigned percent = town_level(f, fd) >= 4 ? TOWN_STATION_PERCENT : 100;

@@ -7,6 +7,7 @@
 #include "aura.h"
 #include "farmrom.h"
 #include "sim.h"
+#include "guide.h"
 #include "stats.h"
 
 // --- Fasce ------------------------------------------------------------------------------
@@ -167,6 +168,7 @@ roster_hire_result roster_hire(farm *f, const farmdata *fd, const gamedata *gd, 
     if (o->shiny) f->mons[m].flags |= FARM_MON_SHINY;
     f->money -= o->price;
     o->taken = true;
+    guide_event(f, GUIDE_EV_HIRE);
     if (mon) *mon = m;
     return HIRE_OK;
 }

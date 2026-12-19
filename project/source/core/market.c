@@ -1,6 +1,8 @@
 #include "market.h"
 
 #include "town.h"
+#include "festival.h"
+#include "guide.h"
 #include "stats.h"
 
 #include <stdlib.h>
@@ -48,6 +50,7 @@ float market_factor(const farmdata *fd, int res, const sim_date *d) {
     float f = MARKET_DAY_MIN + (MARKET_DAY_MAX - MARKET_DAY_MIN) * (float)roll / 1000.0f;
     if (market_offer(fd, d) == res) f *= MARKET_OFFER;
     if (sim_is_fair_day(d)) f *= MARKET_FAIR;
+    f *= festival_price_mult(fd, festival_on(d), res);
     return f;
 }
 
@@ -121,6 +124,7 @@ market_status market_sell(farm *f, const farmdata *fd, int res, unsigned stars, 
     f->sold[res] = (uint16_t)(s > UINT16_MAX ? UINT16_MAX : s);
     f->money += (int64_t)got;
     stats_income(f, INCOME_MARKET, got, now);
+    tasks_note(f, TASK_SELL, res, qty, now);
     if (earned) *earned = got;
     return MARKET_OK;
 }

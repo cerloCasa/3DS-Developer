@@ -237,6 +237,7 @@ typedef enum {
     GOAL_SECRETS,       // N ricette segrete scoperte
     GOAL_GOLDS,         // N ori ai concorsi
     GOAL_MONTHS,        // N targhe del Pokemon del mese
+    GOAL_FESTIVAL,      // N prodotti della festa (param: festa) fatti durante la festa
     GOAL_TYPE_COUNT
 } fd_goal_type;
 typedef struct {
@@ -251,6 +252,30 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_goal;
 #define FD_GOALS_MAX 64
+
+// Compito della guida a missioni del vecchio fattore (guida.tsv).
+typedef enum {
+    GUIDE_ASSIGN = 0,   // un Pokemon al lavoro nel luogo (param)
+    GUIDE_COLLECT,      // raccogli da un deposito
+    GUIDE_SELL,         // vendi al mercato
+    GUIDE_FEED,         // dai un cibo
+    GUIDE_BUY,          // compra il luogo (param)
+    GUIDE_PRODUCE,      // produci la risorsa (param)
+    GUIDE_ORDER,        // completa un ordine
+    GUIDE_HIRE,         // assumi all'Agenzia
+    GUIDE_BANK,         // porta un Pokemon dalla banca
+    GUIDE_LEVEL,        // porta il luogo (param) al livello qty
+    GUIDE_COND_COUNT
+} fd_guide_cond;
+#define FD_GUIDE_MAX 16
+typedef struct {
+    char key[FD_KEY];
+    uint8_t cond;       // fd_guide_cond
+    int16_t param;      // luogo o risorsa, -1 = nessuno
+    uint16_t qty;
+    uint32_t money;
+    char text[LANG_COUNT][FD_TEXT];
+} fd_guide_step;
 
 // Selvatico di un campo (selvatici.tsv), per gli imprevisti.
 typedef struct {
@@ -313,6 +338,8 @@ typedef struct {
     unsigned wild_count;
     fd_goal *goals;
     unsigned goal_count;
+    fd_guide_step guide[FD_GUIDE_MAX];
+    unsigned guide_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;

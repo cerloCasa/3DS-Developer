@@ -1,7 +1,8 @@
 # Obiettivi del Diario. Colonne separate da tab:
 # chiave	tipo	parametro (risorsa o luogo, - = nessuno)	quantita'	premio in ₽	reputazione	risorsa in premio (chiave:quantita' o -)	nome_it	nome_en
 # Tipi: produci (risorsa), stelle3, partite, ordini, schiuse, livello (luogo o -), luoghi, reputazione,
-# guadagno, leggendari, cromatico, bestiario, museo, registro, viaggi, segrete, ori, mese.
+# guadagno, leggendari, cromatico, bestiario, museo, registro, viaggi, segrete, ori, mese,
+# festa (fiori, raccolto, lanterne, neve: prodotti della festa fatti durante la festa).
 # Un obiettivo completato da' subito la reputazione; ₽ e risorse arrivano per posta.
 bacche100	produci	bacche	100	300	0	-	Primo raccolto	First harvest
 bacche1000	produci	bacche	1000	1500	1	concime:3	Mille Bacche	A thousand Berries
@@ -39,3 +40,7 @@ viaggi20	viaggi	-	20	6000	1	-	Esploratore	Explorer
 segrete5	segrete	-	5	10000	1	-	Ricettario segreto	Secret cookbook
 ori3	ori	-	3	10000	1	-	Campione	Champion
 mese3	mese	-	3	6000	1	-	Lavoratore del mese	Worker of the month
+festa_fiori	festa	fiori	200	3000	1	ric_fiori:1	Festa dei fiori	Flower festival
+festa_raccolto	festa	raccolto	300	3000	1	ric_raccolto:1	Sagra del raccolto	Harvest fair
+festa_lanterne	festa	lanterne	5	3000	1	ric_lanterne:1	Notte delle lanterne	Lantern night
+festa_neve	festa	neve	10	3000	1	ric_neve:1	Mercatino della neve	Snow market

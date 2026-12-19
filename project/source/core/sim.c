@@ -4,6 +4,7 @@
 #include "away.h"
 #include "build.h"
 #include "decor.h"
+#include "festival.h"
 #include "incident.h"
 #include "lab.h"
 #include "nursery.h"
@@ -233,6 +234,7 @@ typedef struct {
     sim_weather w;
     fd_season season;
     bool night;
+    fest_kind fest;     // festa in corso, FEST_NONE se nessuna
 } tctx;
 
 static void tctx_set(tctx *c, int64_t t, bool new_day) {
@@ -241,6 +243,7 @@ static void tctx_set(tctx *c, int64_t t, bool new_day) {
     if (new_day) c->w = sim_weather_for(c->d.year, c->d.month, c->d.day);
     c->season = sim_season(&c->d);
     c->night = sim_is_night(c->d.hour);
+    c->fest = festival_on(&c->d);
 }
 
 // Esiste un modo di dare a ogni Pokemon un tipo favorito diverso? (al massimo 8 Pokemon)
@@ -372,8 +375,9 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
     sim_weather w = c->w;
     if (p->outdoor && S->au.weather >= 0) w = (sim_weather)S->au.weather;
     if (calm && w == WEATHER_STORM) w = WEATHER_CLOUDY;
-    bool night = c->night || (m->place < 64 && (S->au.night_places >> m->place & 1));
-    float r = 1.0f;
+    bool night = c->night || (m->place < 64 && (S->au.night_places >> m->place & 1)) ||
+                 festival_night(S->fd, c->fest, m->place); // Notte delle lanterne: la Grotta resta al buio
+    float r = festival_prod_mult(S->fd, c->fest, m->place, place_output(S->f, S->fd, m->place));
     if (p->kind == PLACE_FIELD && !p->greenhouse && !(m->place < 64 && (S->season_free >> m->place & 1)))
         r *= fd_season_mult(S->fd, c->season, m->place, place_output(S->f, S->fd, m->place));
     if (p->outdoor) {
@@ -820,14 +824,14 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     unsigned k = unit++;
                     unsigned st = field_stars(star_roll(&c, t, p, k), q2, q3);
                     farm_stock_add(&fp->deposit, fp->choice, st, 1);
-                    stats_produced(f, fp->choice, 1, t);
+                    stats_produced(f, fd, fp->choice, 1, t);
                     if (st > 1) rep->stars[st - 2]++;
                     if (fp->choice < 128) rep->produced[fp->choice]++;
                     if (qr > 0.0f && star_roll(&c, t, p, k | 0x10000u) < qr) {
                         int rr = rare_pick(pd, star_roll(&c, t, p, k | 0x20000u));
                         if (rr >= 0) {
                             farm_stock_add(&fp->deposit, rr, st, 1);
-                            stats_produced(f, rr, 1, t);
+                            stats_produced(f, fd, rr, 1, t);
                             if (rr < 128) rep->produced[rr]++;
                             rep->rares++;
                         }
@@ -858,7 +862,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     unsigned st = fp->batch_stars ? fp->batch_stars : 1;
                     if (st < 3 && star_roll(&c, t, p, 0) < q2) st++;
                     farm_stock_add(&fp->deposit, r->product, st, r->qty);
-                    stats_produced(f, r->product, r->qty, t);
+                    stats_produced(f, fd, r->product, r->qty, t);
                     if (st > 1) rep->stars[st - 2] += r->qty;
                     fp->batch_stars = 0;
                     if (r->product < 128) rep->produced[r->product] += r->qty;

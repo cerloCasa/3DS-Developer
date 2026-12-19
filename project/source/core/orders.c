@@ -7,6 +7,8 @@
 
 #include "mail.h"
 #include "market.h"
+#include "festival.h"
+#include "guide.h"
 #include "stats.h"
 
 #define SALT_ORDER 0x4F524452u
@@ -136,20 +138,34 @@ static bool new_normal(farm *f, const farmdata *fd, int64_t t, farm_order *o) {
     if (!nc) return false;
     int client = nf ? free_cand[next(&s) % nf] : cand[next(&s) % nc];
     unsigned np = makeable_prefs(f, fd, client, prefs);
+    // Festa dei fiori: meta' degli ordini chiede Tinture e Sciarpe colorate, se si sanno fare.
+    fest_kind fk = festival_at(t);
+    int16_t fest_res[4];
+    unsigned nfr = festival_order_res(fd, fk, fest_res, 4), mk = 0;
+    for (unsigned k = 0; k < nfr; k++)
+        if (orders_can_make(f, fd, fest_res[k])) fest_res[mk++] = fest_res[k];
+    if (mk && next(&s) % 2 == 0) {
+        memcpy(prefs, fest_res, mk * sizeof(prefs[0]));
+        np = mk;
+    }
     memset(o, 0, sizeof(*o));
     o->kind = ORDER_NORMAL;
     o->client = (int8_t)client;
     float value = order_value(f) * (float)(70 + next(&s) % 61) / 100.0f;
     unsigned chance = 20 + 5u * f->reputation;
     if (chance > 50) chance = 50;
-    fill_items(o, prefs, np, 1 + next(&s) % 3, value, chance, 1, fd, &s);
-    if (f->reputation >= 5 && next(&s) % 100 < 10) o->stars[0] = 3;
+    // Con la guida in corso: ordini facili (un prodotto, meta' valore, senza stelle).
+    bool easy = !guide_done(f, fd);
+    unsigned items = 1 + next(&s) % 3;
+    fill_items(o, prefs, np, easy ? 1 : items, easy ? value * 0.5f : value, easy ? 0 : chance, 1, fd, &s);
+    if (!easy && f->reputation >= 5 && next(&s) % 100 < 10) o->stars[0] = 3;
     // Paga da x2 a x3, piu' il bonus dei cuori: sempre sotto il prezzo d'acquisto (x3,5).
     float mult = 2.0f + (float)(next(&s) % 101) / 100.0f + ORDERS_HEART_BONUS * (float)orders_hearts(f, client);
     o->money = (uint32_t)round_pos((float)items_value(o, fd) * mult);
     bool starred = false;
     for (unsigned k = 0; k < o->n; k++) starred |= o->stars[k] > 1;
     o->rep = (uint8_t)(o->n + (starred ? 1 : 0));
+    if (fk == FEST_SNOW) o->rep = (uint8_t)(o->rep * 2); // ordini regalo del Mercatino della neve
     o->posted = t;
     o->expires = t + (int64_t)(24 + next(&s) % 49) * 60;
     return true;
@@ -392,6 +408,7 @@ orders_status orders_deliver(farm *f, const farmdata *fd, unsigned slot, int64_t
     out->rep = o->rep;
     out->levels_up = farm_rep_add(f, o->rep);
     f->orders_done++;
+    tasks_note(f, TASK_ORDER, -1, 1, now);
     if (o->kind == ORDER_LEGEND) {
         if (!legend_got(f, o->species) && f->legends_got_n < FARM_LEGENDS_GOT)
             f->legends_got[f->legends_got_n++] = o->species;
@@ -447,6 +464,10 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
             if (new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND])) rep->orders_new++;
         }
     }
+    // Notte delle lanterne: un cliente speciale in piu' il primo giorno.
+    if (sc >= 0 && d.hour == 9 && d.month == 10 && d.day == 24 && f->reputation >= fd->clients[sc].reputation &&
+        !f->orders[FARM_SLOT_LEGEND].kind && new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND]))
+        rep->orders_new++;
     // Citta' (livello 5): una seconda visita nell'altra meta' del mese.
     if (sc >= 0 && d.hour == 9 && f->reputation >= fd->clients[sc].reputation && f->town.legend2_month != ym &&
         !f->orders[FARM_SLOT_LEGEND].kind && town_level(f, fd) >= 5 &&

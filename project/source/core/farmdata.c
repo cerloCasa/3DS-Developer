@@ -645,7 +645,8 @@ static bool load_decors(farmdata *fd, const char *dir) {
 
 static const char *const GOAL_TYPES[GOAL_TYPE_COUNT] = {
     "produci", "stelle3", "partite", "ordini", "schiuse", "livello", "luoghi", "reputazione", "guadagno",
-    "leggendari", "cromatico", "bestiario", "museo", "registro", "viaggi", "segrete", "ori", "mese"};
+    "leggendari", "cromatico", "bestiario", "museo", "registro", "viaggi", "segrete", "ori", "mese", "festa"};
+static const char *const FESTIVAL_KEYS[4] = {"fiori", "raccolto", "lanterne", "neve"};
 
 // Obiettivi: chiave, tipo, parametro (risorsa o luogo, - = nessuno), quantita', ₽, reputazione,
 // risorsa in premio (chiave:quantita' o -), nome_it, nome_en.
@@ -668,10 +669,12 @@ static bool load_goals(farmdata *fd, const char *dir) {
         g->param = -1;
         if (strcmp(t.cols[2], "-")) {
             int p = type == GOAL_PRODUCE ? fd_res_find(fd, t.cols[2]) : type == GOAL_LEVEL ? fd_place_find(fd, t.cols[2]) : -1;
+            for (unsigned k = 0; k < 4 && type == GOAL_FESTIVAL; k++)
+                if (!strcmp(t.cols[2], FESTIVAL_KEYS[k])) p = (int)k;
             if (p < 0) return tsv_close(&t), fail(fd, &t, "parametro %s", t.cols[2]);
             g->param = (int16_t)p;
-        } else if (type == GOAL_PRODUCE) {
-            return tsv_close(&t), fail(fd, &t, "manca la risorsa");
+        } else if (type == GOAL_PRODUCE || type == GOAL_FESTIVAL) {
+            return tsv_close(&t), fail(fd, &t, "manca il parametro");
         }
         g->target = (uint32_t)strtoul(t.cols[3], NULL, 10);
         g->money = (uint32_t)strtoul(t.cols[4], NULL, 10);
@@ -692,6 +695,42 @@ static bool load_goals(farmdata *fd, const char *dir) {
         snprintf(g->name[LANG_IT], FD_NAME, "%s", t.cols[7]);
         snprintf(g->name[LANG_EN], FD_NAME, "%s", t.cols[8]);
         fd->goal_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+// Guida: chiave, condizione, parametro (luogo o risorsa, - = nessuno), quantita', ₽, testo_it, testo_en.
+static bool load_guide(farmdata *fd, const char *dir) {
+    static const char *const CONDS[GUIDE_COND_COUNT] = {"assegna", "raccogli", "vendi", "nutri",   "compra",
+                                                        "produci", "ordine",   "agenzia", "banca", "livello"};
+    tsv t;
+    if (!tsv_open(&t, dir, "guida.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 7) return tsv_close(&t), fail(fd, &t, "servono 7 colonne");
+        if (fd->guide_count >= FD_GUIDE_MAX) return tsv_close(&t), fail(fd, &t, "troppi compiti");
+        fd_guide_step *g = &fd->guide[fd->guide_count];
+        memset(g, 0, sizeof(*g));
+        snprintf(g->key, sizeof(g->key), "%s", t.cols[0]);
+        int c = -1;
+        for (unsigned k = 0; k < GUIDE_COND_COUNT; k++)
+            if (!strcmp(t.cols[1], CONDS[k])) c = (int)k;
+        if (c < 0) return tsv_close(&t), fail(fd, &t, "condizione %s", t.cols[1]);
+        g->cond = (uint8_t)c;
+        g->param = -1;
+        bool place = c == GUIDE_ASSIGN || c == GUIDE_BUY || c == GUIDE_LEVEL, res = c == GUIDE_PRODUCE;
+        if (place || res) {
+            int p = place ? fd_place_find(fd, t.cols[2]) : fd_res_find(fd, t.cols[2]);
+            if (p < 0) return tsv_close(&t), fail(fd, &t, "parametro %s", t.cols[2]);
+            g->param = (int16_t)p;
+        }
+        int q = atoi(t.cols[3]);
+        if (q < 1 || q > 999) return tsv_close(&t), fail(fd, &t, "quantita' %s", t.cols[3]);
+        g->qty = (uint16_t)q;
+        g->money = (uint32_t)strtoul(t.cols[4], NULL, 10);
+        snprintf(g->text[LANG_IT], FD_TEXT, "%s", t.cols[5]);
+        snprintf(g->text[LANG_EN], FD_TEXT, "%s", t.cols[6]);
+        fd->guide_count++;
     }
     tsv_close(&t);
     return true;
@@ -821,7 +860,7 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
               load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir) &&
-              load_wilds(fd, dir, gd) && load_goals(fd, dir);
+              load_wilds(fd, dir, gd) && load_goals(fd, dir) && load_guide(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.

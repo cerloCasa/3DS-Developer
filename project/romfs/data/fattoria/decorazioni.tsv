@@ -11,3 +11,8 @@ spaventapasseri	1	spaventapasseri	500
 lampione	2	lampione	0
 fontana	6	-	0
 statua	10	-	4000
+# Ricordi delle feste: premio dei loro obiettivi del Diario, non si comprano.
+ric_fiori	4	-	0
+ric_raccolto	4	-	0
+ric_lanterne	4	-	0
+ric_neve	4	-	0

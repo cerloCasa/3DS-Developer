@@ -28,7 +28,7 @@ const farm_day *stats_day_get(const farm *f, int64_t t, unsigned days_ago);
 
 void stats_income(farm *f, farm_income src, uint64_t money, int64_t t);
 void stats_move_income(farm *f, farm_income from, farm_income to, uint64_t money, int64_t t);
-void stats_produced(farm *f, int res, uint32_t qty, int64_t t);
+void stats_produced(farm *f, const farmdata *fd, int res, uint32_t qty, int64_t t); // conta anche per la festa
 void stats_coins(farm *f, int coins, int64_t t); // > 0 comprate, < 0 vendute
 void stats_work(farm *f, int place, int64_t t);  // un minuto di lavoro
 // Totali di sempre dai contatori del sim_report (fine di sim_advance).

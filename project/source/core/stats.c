@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "diary.h"
+#include "festival.h"
+#include "guide.h"
 #include "mail.h"
 
 static int32_t day_of(int64_t t) { return (int32_t)(t >= 0 ? t / SIM_MINUTES_PER_DAY : (t - SIM_MINUTES_PER_DAY + 1) / SIM_MINUTES_PER_DAY); }
@@ -54,11 +56,14 @@ void stats_move_income(farm *f, farm_income from, farm_income to, uint64_t money
     f->stats.income[to] += m;
 }
 
-void stats_produced(farm *f, int res, uint32_t qty, int64_t t) {
+void stats_produced(farm *f, const farmdata *fd, int res, uint32_t qty, int64_t t) {
     if (res < 0 || res >= FARM_STATS_RES || !qty) return;
+    fest_kind fk = festival_at(t);
+    if (fk != FEST_NONE && festival_product(fd, fk, res)) f->stats.festival[fk] += qty;
     farm_day *d = stats_day(f, t);
     d->produced[res] = add32(d->produced[res], qty);
     f->stats.produced[res] += qty;
+    tasks_note(f, TASK_PRODUCE, res, qty, t);
 }
 
 void stats_coins(farm *f, int coins, int64_t t) {
@@ -140,7 +145,10 @@ int stats_main_place(const farm *f, const farm_mon *m) {
 
 void stats_minute(farm *f, const farmdata *fd, int64_t t, sim_report *rep) {
     (void)rep;
-    if (t % 60 == 0) diary_check(f, fd, t); // obiettivi a ogni ora piena
+    if (t % 60 == 0) {
+        guide_check(f, fd, t); // guida e obiettivi a ogni ora piena
+        diary_check(f, fd, t);
+    }
     if (t % SIM_MINUTES_PER_DAY) return;
     sim_date d;
     sim_date_from_minutes(t, &d);
