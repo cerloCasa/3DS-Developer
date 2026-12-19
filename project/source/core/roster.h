@@ -56,6 +56,7 @@ typedef enum {
     HIRE_TAKEN,         // gia' assunto oggi
     HIRE_NO_MONEY,
     HIRE_NO_BED,        // Dormitorio pieno
+    HIRE_CLOSED,        // sfide "Senza Agenzia" e "Solo banca"
 } roster_hire_result;
 
 // Assume l'offerta: paga, occupa un letto e aggiunge il Pokemon interno.

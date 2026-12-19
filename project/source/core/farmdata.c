@@ -736,6 +736,59 @@ static bool load_guide(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool load_perks(farmdata *fd, const char *dir) {
+    static const char *const FX[PERK_COUNT] = {"deposito",    "rare",   "energia", "selvatici",   "posto",
+                                               "ingredienti", "guasti", "stelle",  "lavorazioni", "coda",
+                                               "ordine",      "domanda", "molo",   "agenzia",     "bancarella"};
+    static const char *const BRANCH[BRANCH_COUNT] = {"campi", "laboratori", "commercio"};
+    tsv t;
+    if (!tsv_open(&t, dir, "migliorie.tsv")) return true; // facoltativo
+    uint32_t seen = 0;
+    unsigned tiers[BRANCH_COUNT] = {0};
+    char buf[256];
+    while (tsv_next(&t)) {
+        if (t.n < 6) return tsv_close(&t), fail(fd, &t, "servono 6 colonne");
+        int fx = -1, br = -1;
+        for (unsigned k = 0; k < PERK_COUNT; k++)
+            if (!strcmp(t.cols[0], FX[k])) fx = (int)k;
+        for (unsigned k = 0; k < BRANCH_COUNT; k++)
+            if (!strcmp(t.cols[1], BRANCH[k])) br = (int)k;
+        if (fx < 0 || (seen >> fx & 1)) return tsv_close(&t), fail(fd, &t, "miglioria %s", t.cols[0]);
+        if (br < 0) return tsv_close(&t), fail(fd, &t, "ramo %s", t.cols[1]);
+        seen |= 1u << fx;
+        fd_perk *p = &fd->perks[fd->perk_count];
+        memset(p, 0, sizeof(*p));
+        snprintf(p->key, sizeof(p->key), "%s", t.cols[0]);
+        p->fx = (uint8_t)fx;
+        p->branch = (uint8_t)br;
+        p->tier = (uint8_t)tiers[br]++;
+        p->money = (uint32_t)strtoul(t.cols[2], NULL, 10);
+        snprintf(buf, sizeof(buf), "%s", t.cols[3]);
+        if (strcmp(buf, "-"))
+            for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                char *colon = strchr(tok, ':');
+                if (!colon || p->n >= FD_PERK_NEEDS) return tsv_close(&t), fail(fd, &t, "materiale %s", tok);
+                *colon = '\0';
+                int res = fd_res_find(fd, tok);
+                int qty = atoi(colon + 1);
+                if (res < 0 || qty <= 0 || qty > 60000) return tsv_close(&t), fail(fd, &t, "materiale %s", tok);
+                p->res[p->n] = (int16_t)res;
+                p->qty[p->n++] = (uint16_t)qty;
+            }
+        copy_name(p->name[LANG_IT], t.cols[4]);
+        copy_name(p->name[LANG_EN], t.cols[5]);
+        fd->perk_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+int fd_perk_of(const farmdata *fd, unsigned fx) {
+    for (unsigned k = 0; k < fd->perk_count; k++)
+        if (fd->perks[k].fx == fx) return (int)k;
+    return -1;
+}
+
 int fd_goal_find(const farmdata *fd, const char *key) {
     for (unsigned k = 0; k < fd->goal_count; k++)
         if (!strcmp(fd->goals[k].key, key)) return (int)k;
@@ -860,7 +913,8 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
               load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir) &&
-              load_wilds(fd, dir, gd) && load_goals(fd, dir) && load_guide(fd, dir);
+              load_wilds(fd, dir, gd) && load_goals(fd, dir) && load_guide(fd, dir) &&
+              load_perks(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.

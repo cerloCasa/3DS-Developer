@@ -3,6 +3,7 @@
 #include "town.h"
 #include "festival.h"
 #include "guide.h"
+#include "legacy.h"
 #include "stats.h"
 
 #include <stdlib.h>
@@ -79,6 +80,7 @@ static uint64_t quote_from(const farm *f, const farmdata *fd, int res, unsigned 
     sim_date d;
     sim_date_from_minutes(now, &d);
     float full = (float)fd->res[res].price * market_factor(fd, res, &d) * market_star_mult(stars);
+    if (farm_challenge(f, CHAL_HALF_MARKET)) full *= LEGACY_HALF_MARKET; // sfida "Mercato a meta'"
     unsigned demand = town_market_demand(f, fd, res, now); // mercato coperto del paese
     uint64_t total = 0;
     for (uint32_t k = 0; k < qty; k++) {

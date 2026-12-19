@@ -118,6 +118,7 @@ unsigned farm_capacity(const farm *f, const farmdata *fd, int place) {
         int silo = fd_place_find(fd, "silo");
         if (silo >= 0 && (unsigned)silo < f->place_count && f->places[silo].owned)
             cap += cap * 25u * f->places[silo].level / 100u;
+        if (farm_perk(f, PERK_DEPOSIT)) cap += cap / 10u; // miglioria "Depositi capienti"
     }
     return cap;
 }
@@ -169,6 +170,7 @@ static farm_mon *mon_append(farm *f) {
 
 int farm_add_internal(farm *f, const gamedata *gd, uint16_t species, uint8_t level, uint32_t pid,
                       const uint8_t ivs[6]) {
+    if (farm_challenge(f, CHAL_BANK_ONLY)) return -1; // sfida "Solo banca": niente Pokemon interni nuovi
     farm_mon *m = mon_append(f);
     if (!m) return -1;
     m->id = f->next_mon_id++;
@@ -334,7 +336,8 @@ unsigned farm_place_slots(const farm *f, const farmdata *fd, int place) {
     default: break;
     }
     if (fd->places[place].kind == PLACE_SERVICE) return 0;
-    return fd_level_slots(lvl);
+    // Miglioria "Campi piu' larghi": un posto in piu' in ogni campo.
+    return fd_level_slots(lvl) + (fd->places[place].kind == PLACE_FIELD && farm_perk(f, PERK_FIELD_SLOT));
 }
 
 bool farm_guard_ok(const farm *f, const farmdata *fd, int place) {
@@ -401,6 +404,8 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
         const fd_recipe *r = &fd->recipes[choice];
         if (r->place != place || r->level > p->level) return false;
         if (r->secret >= 0 && !(f->secrets_known >> r->secret & 1)) return false; // segreta, non ancora scoperta
+        if (!strcmp(fd->res[r->product].key, "amuleto") && (!f->legacy.refounds || f->legacy.charm))
+            return false; // Amuleto cromatico: dopo la prima Rifondazione, uno solo
         if (p->choice != choice && p->batch && p->choice >= 0) {
             // Ricetta cambiata a meta': gli ingredienti tornano in magazzino.
             const fd_recipe *old = &fd->recipes[p->choice];
@@ -1411,6 +1416,17 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    // Migliorie (bit dell'effetto, fissati nel codice), Rifondazione, Semi d'oro, sfide.
+    s = sec_begin(&b, "LGCY");
+    w16(&b, f->legacy.perks);
+    w16(&b, f->legacy.refounds);
+    w8(&b, f->legacy.seeds_bonus);
+    w8(&b, f->legacy.challenges);
+    w8(&b, f->legacy.quit);
+    w8(&b, f->legacy.charm);
+    w64(&b, f->legacy.founded);
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1728,7 +1744,11 @@ static bool r_orders(rbuf *b, farm *f, const farmdata *fd) {
         o.expires = r64(b);
         if (o.client < 0 && o.kind != ORDER_FAIR) lost = true; // cliente sparito
         if (lost) memset(&o, 0, sizeof(o));
-        if (k < FARM_ORDER_SLOTS && !b->err) f->orders[k] = o;
+        // Gli ultimi 3 posti sono fiera, cuore e leggendario: i file scritti con meno posti
+        // normali (3 prima della miglioria "ordine") si leggono spostandoli in coda.
+        uint32_t normal = n >= 3 ? n - 3 : n, slot = k < normal ? k : FARM_ORDERS + (k - normal);
+        if (k < normal && k >= FARM_ORDERS) continue;
+        if (slot < FARM_ORDER_SLOTS && !b->err) f->orders[slot] = o;
     }
     return !b->err;
 }
@@ -2163,6 +2183,19 @@ static bool r_registry(rbuf *b, farm *f, const farmdata *fd) {
 }
 
 // Un incarico con una risorsa o un luogo spariti dai TSV si chiude senza premio.
+static bool r_legacy(rbuf *b, farm *f) {
+    farm_legacy *l = &f->legacy;
+    l->perks = (uint16_t)(r16(b) & ((1u << PERK_COUNT) - 1u));
+    l->refounds = r16(b);
+    l->seeds_bonus = r8(b);
+    if (l->seeds_bonus > FARM_SEEDS_MAX) l->seeds_bonus = FARM_SEEDS_MAX;
+    l->challenges = r8(b) & CHAL_ALL;
+    l->quit = r8(b) & CHAL_ALL;
+    l->charm = r8(b) != 0;
+    l->founded = (int64_t)r64(b);
+    return !b->err;
+}
+
 static bool r_guide(rbuf *b, farm *f, const farmdata *fd) {
     f->guide.step = r8(b);
     f->guide.skipped = r8(b) != 0;
@@ -2498,6 +2531,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "STAT", 4)) ok = r_stats(&s, f, fd);
         else if (!memcmp(tag, "REGI", 4)) ok = r_registry(&s, f, fd);
         else if (!memcmp(tag, "GUID", 4)) ok = r_guide(&s, f, fd);
+        else if (!memcmp(tag, "LGCY", 4)) ok = r_legacy(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

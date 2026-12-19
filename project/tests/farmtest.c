@@ -27,6 +27,7 @@
 #include "diary.h"
 #include "stats.h"
 #include "guide.h"
+#include "legacy.h"
 #include "festival.h"
 #include "summary.h"
 #include "gamedata.h"
@@ -2407,7 +2408,7 @@ static void test_orders(void) {
         CHECK(o->expires - o->posted >= 24 * 60 && o->expires - o->posted <= 72 * 60, "scadenza");
     }
     // Primo ordine dopo un'ora, poi ogni 4-8 ore: in un giorno si riempiono i 3 posti.
-    CHECK(open == FARM_ORDERS && rep.orders_new + 1u >= open, "%u ordini aperti", open);
+    CHECK(open == FARM_ORDERS_BASE && rep.orders_new + 1u >= open, "%u ordini aperti", open);
     // Con solo l'Orto chiede le Bacche alla Signora Rosa.
     CHECK(f.orders[0].client == C("rosa") && f.orders[0].res[0] == R("bacche"), "Bacche per Rosa");
 
@@ -3769,7 +3770,7 @@ static void inc_off(void) {
 static int64_t inc_next(int64_t from) {
     for (int64_t w = from - from % INCIDENT_WINDOW;; w += INCIDENT_WINDOW) {
         int64_t at;
-        if (incident_planned(&FD, w, NULL, &at) && at >= from) return at;
+        if (incident_planned(NULL, &FD, w, NULL, &at) && at >= from) return at;
     }
 }
 
@@ -3790,7 +3791,7 @@ static void test_incidents(void) {
     for (int64_t w = T0 - T0 % INCIDENT_WINDOW, k = 0; k < 2000; k++, w += INCIDENT_WINDOW) {
         incident_type ty;
         int64_t at;
-        if (!incident_planned(&FD, w, &ty, &at)) continue;
+        if (!incident_planned(NULL, &FD, w, &ty, &at)) continue;
         CHECK(at >= w && at < w + INCIDENT_WINDOW, "minuto nella mezza giornata");
         planned++;
         types[ty]++;
@@ -4546,6 +4547,267 @@ static void test_festivals(void) {
     FD.goal_count = 0;
 }
 
+static int recipe_of(const char *product) {
+    int r = R(product);
+    for (unsigned k = 0; k < FD.recipe_count; k++)
+        if (FD.recipes[k].product == r) return (int)k;
+    return -1;
+}
+
+// Fattoria pronta a rifondare: reputazione 10 e tutti i campi al livello 5.
+static void ready_to_refound(farm *f) {
+    f->reputation = FARM_REP_MAX;
+    for (unsigned p = 0; p < FD.place_count; p++)
+        if (FD.places[p].kind == PLACE_FIELD) f->places[p].owned = true, f->places[p].level = FD_MAX_LEVEL;
+}
+
+static void test_legacy(void) {
+    printf("migliorie, Rifondazione, Semi d'oro e sfide\n");
+    // Dati: 15 migliorie, 5 per ramo, in ordine.
+    unsigned per[BRANCH_COUNT] = {0};
+    for (unsigned k = 0; k < FD.perk_count; k++) {
+        CHECK(FD.perks[k].tier == per[FD.perks[k].branch], "%s: posto nel ramo", FD.perks[k].key);
+        per[FD.perks[k].branch]++;
+        CHECK(FD.perks[k].money > 0 && FD.perks[k].n > 0, "%s: costo", FD.perks[k].key);
+    }
+    CHECK(FD.perk_count == PERK_COUNT && per[0] == 5 && per[1] == 5 && per[2] == 5, "%u migliorie", FD.perk_count);
+
+    farm f;
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    int dep = fd_perk_of(&FD, PERK_DEPOSIT), slot = fd_perk_of(&FD, PERK_FIELD_SLOT);
+    CHECK(dep >= 0 && slot >= 0, "migliorie dei campi");
+    // Acquisto: in ordine, con ₽ e materiali.
+    CHECK(perk_buy(&f, &FD, (unsigned)fd_perk_of(&FD, PERK_RARE)) == PERK_LOCKED, "serve quella prima");
+    f.money = 0;
+    CHECK(perk_buy(&f, &FD, (unsigned)dep) == PERK_NO_MONEY, "senza ₽");
+    f.money = 1000000;
+    CHECK(perk_buy(&f, &FD, (unsigned)dep) == PERK_NO_STOCK, "senza materiali");
+    for (unsigned k = 0; k < FD.perk_count; k++)
+        for (unsigned i = 0; i < FD.perks[k].n; i++) farm_stock_add(&f.stock, FD.perks[k].res[i], 1, FD.perks[k].qty[i]);
+    int orto = P("orto");
+    unsigned cap0 = farm_capacity(&f, &FD, orto), slots0 = farm_place_slots(&f, &FD, orto);
+    int64_t money0 = f.money;
+    uint32_t mat0 = farm_stock_count(&f.stock, FD.perks[dep].res[0]);
+    CHECK(perk_buy(&f, &FD, (unsigned)dep) == PERK_OK && f.money == money0 - (int64_t)FD.perks[dep].money &&
+              farm_stock_count(&f.stock, FD.perks[dep].res[0]) == mat0 - FD.perks[dep].qty[0],
+          "comprata");
+    CHECK(perk_buy(&f, &FD, (unsigned)dep) == PERK_OWNED, "una volta sola");
+    CHECK(farm_capacity(&f, &FD, orto) == cap0 + cap0 / 10, "depositi +10%%: %u", farm_capacity(&f, &FD, orto));
+    CHECK(farm_capacity(&f, &FD, P("cucina")) == fd_level_capacity(1), "i laboratori no");
+    // Tutte le altre, ramo per ramo.
+    for (unsigned tier = 0; tier < 5; tier++)
+        for (unsigned k = 0; k < FD.perk_count; k++)
+            if (FD.perks[k].tier == tier && (int)k != dep) CHECK(perk_buy(&f, &FD, k) == PERK_OK, "%s", FD.perks[k].key);
+    CHECK(perk_owned(&f) == PERK_COUNT, "tutte");
+    CHECK(farm_place_slots(&f, &FD, orto) == slots0 + 1, "un posto in piu' nei campi");
+    CHECK(legacy_lab_queue(&f) == 4 && legacy_orders(&f) == 4, "coda e ordini");
+    f.places[P("bancarella")].owned = true;
+    f.places[P("molo")].owned = true;
+    CHECK(services_stall_slots(&f, &FD) == 2 && services_ships_week(&f, &FD) == 2, "Bancarella e Molo");
+    CHECK(services_stall_set(&f, &FD, 1, R("bacche"), 0) == SERV_OK, "secondo posto della Bancarella");
+    unsigned d0 = town_market_demand(&f, &FD, R("legna"), T0);
+    CHECK(d0 == (unsigned)(FD.res[R("legna")].demand * 1.2f + 0.5f), "domanda +20%%: %u", d0);
+    // Quarto posto della coda e quarto ordine si salvano.
+    int cucina = P("cucina");
+    f.places[cucina].owned = true;
+    int succo = recipe_of("succo");
+    for (unsigned k = 0; k < 4; k++) CHECK(lab_queue_add(&f, &FD, cucina, succo) == LAB_OK, "coda %u", k);
+    CHECK(lab_queue_add(&f, &FD, cucina, succo) == LAB_ERR_FULL, "coda piena a 4");
+    f.orders[3] = (farm_order){.kind = ORDER_NORMAL, .client = 0, .n = 1, .res = {R("bacche")}, .qty = {5},
+                               .stars = {1}, .money = 50, .posted = T0, .expires = T0 + 600};
+    f.orders[FARM_SLOT_FAIR] = (farm_order){.kind = ORDER_FAIR, .client = -1, .n = 1, .res = {R("latte")}, .qty = {3},
+                                            .stars = {1}, .money = 70, .posted = T0, .expires = T0 + 600};
+    f.legacy.refounds = 2;
+    f.legacy.seeds_bonus = 3;
+    f.legacy.challenges = CHAL_HARD_YEAR;
+    f.legacy.quit = CHAL_NO_AGENCY;
+    f.legacy.charm = true;
+    f.legacy.founded = T0 - 100;
+    farm g;
+    copy_farm(&g, &f);
+    CHECK(same_state(&f, &g) && g.legacy.perks == f.legacy.perks && g.places[cucina].queue[3] == succo &&
+              g.orders[3].kind == ORDER_NORMAL && g.orders[FARM_SLOT_FAIR].kind == ORDER_FAIR,
+          "salvataggio");
+    farm_free(&g);
+    farm_free(&f);
+
+    // --- Rifondazione ---
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    CHECK(refound_check(&f, &FD) == REFOUND_REP, "serve la reputazione 10");
+    f.reputation = FARM_REP_MAX;
+    CHECK(refound_check(&f, &FD) == REFOUND_FIELDS, "servono i campi al livello 5");
+    ready_to_refound(&f);
+    f.places[P("serra")].level = 4;
+    CHECK(refound_check(&f, &FD) == REFOUND_FIELDS, "anche la Serra");
+    ready_to_refound(&f);
+    CHECK(refound_check(&f, &FD) == REFOUND_OK, "si puo' rifondare");
+    // Cio' che si perde e cio' che resta.
+    uint8_t iv[6] = {31, 31, 31, 31, 31, 31};
+    int a = farm_add_internal(&f, &GD, 25, 30, 0x12345678u, iv), b = farm_add_internal(&f, &GD, 133, 20, 0x2468ACE0u, iv);
+    CHECK(a >= 0 && b >= 0, "due Pokemon interni");
+    farm_assign(&f, &FD, (unsigned)a, orto, 1);
+    uint32_t keep[2] = {f.mons[a].id, f.mons[b].id};
+    farm_job_add(&f, f.mons[a].pid, f.mons[a].otid, orto, 5000);
+    f.money = 99999;
+    farm_stock_add(&f.stock, R("legna"), 1, 500);
+    f.legacy.perks = 1u << PERK_DEPOSIT;
+    f.goals_done = 5;
+    f.stats.produced[0] = 777;
+    f.legends_got[0] = 150, f.legends_got_n = 1;
+    f.secrets_known = 3;
+    f.exchange_seq = 42;
+    f.legacy.challenges = CHAL_NO_AGENCY | CHAL_HALF_MARKET;
+    f.legacy.quit = CHAL_HARD_YEAR;
+    uint32_t next_id = f.next_mon_id, starter_pid = f.mons[0].pid;
+    uint32_t bad[1] = {9999};
+    CHECK(refound(&f, &FD, &GD, bad, 1, 0, NULL) == REFOUND_KEEP && f.money == 99999, "Pokemon da tenere inesistente");
+    uint32_t seven[7] = {0};
+    CHECK(refound(&f, &FD, &GD, seven, 7, 0, NULL) == REFOUND_KEEP, "al massimo 6");
+    uint32_t twice[2] = {keep[0], keep[0]};
+    CHECK(refound(&f, &FD, &GD, twice, 2, 0, NULL) == REFOUND_KEEP, "niente doppioni");
+    refound_info info;
+    CHECK(refound(&f, &FD, &GD, keep, 2, CHAL_HARD_YEAR, &info) == REFOUND_OK, "rifondata");
+    CHECK(info.kept == 2 && info.completed == (CHAL_NO_AGENCY | CHAL_HALF_MARKET) && info.seeds_won == 2,
+          "sfide completate: %u semi", info.seeds_won);
+    CHECK(f.money == 0 && f.reputation == 0 && farm_stock_count(&f.stock, R("legna")) == 0, "₽, reputazione e magazzino");
+    CHECK(!f.places[P("pascolo")].owned && f.places[orto].owned && f.places[orto].level == 1, "luoghi e livelli");
+    CHECK(f.mon_count == 5 && f.mons[3].id == keep[0] && f.mons[4].id == keep[1] && f.mons[3].place < 0 &&
+              f.mons[3].species == 25,
+          "3 lavoratori nuovi e i 2 tenuti, a riposo");
+    CHECK(f.mons[0].id == next_id && f.mons[0].pid != starter_pid && f.mons[0].pid % 25 == starter_pid % 25 &&
+              f.next_mon_id == next_id + 3,
+          "lavoratori nuovi con id e PID nuovi, stessa natura");
+    CHECK(f.mons[0].place >= 0, "lavoratori nuovi al lavoro");
+    CHECK(farm_job_points(&f, f.mons[3].pid, f.mons[3].otid, orto) >= 5000, "mestieri tenuti");
+    CHECK(f.legacy.perks == 1u << PERK_DEPOSIT && f.goals_done == 5 && f.stats.produced[0] == 777 &&
+              f.legends_got_n == 1 && f.secrets_known == 3 && f.exchange_seq == 42,
+          "migliorie, obiettivi, statistiche, collezioni, cambio");
+    CHECK(f.legacy.refounds == 1 && f.legacy.seeds_bonus == 2 && legacy_seeds(&f) == 3 &&
+              f.legacy.challenges == CHAL_HARD_YEAR && !f.legacy.quit && f.legacy.founded == T0,
+          "Semi d'oro: %u", legacy_seeds(&f));
+    CHECK(fabsf(legacy_seed_mult(&f) - 1.3f) < 1e-5f, "produzione +30%%");
+    {
+        farm g2;
+        copy_farm(&g2, &f);
+        CHECK(same_state(&f, &g2) && g2.legacy.challenges == CHAL_HARD_YEAR && g2.legacy.refounds == 1, "salvata");
+        farm_free(&g2);
+    }
+    // I Semi aumentano la resa (stesso Pokemon e minuto, senza Semi).
+    {
+        float with = sim_mon_rate(&f, &FD, &GD, 0, T0 + 60);
+        uint16_t r0 = f.legacy.refounds;
+        uint8_t b0 = f.legacy.seeds_bonus;
+        f.legacy.refounds = 0, f.legacy.seeds_bonus = 0;
+        float without = sim_mon_rate(&f, &FD, &GD, 0, T0 + 60);
+        f.legacy.refounds = r0, f.legacy.seeds_bonus = b0;
+        CHECK(without > 0.0f && fabsf(with / without - 1.3f) < 1e-3f, "resa con i Semi: %.3f / %.3f", with, without);
+    }
+    // Limite: 5 dalle rifondazioni, 10 in tutto.
+    f.legacy.refounds = 9, f.legacy.seeds_bonus = 0;
+    CHECK(legacy_seeds(&f) == 5, "5 dalle rifondazioni");
+    f.legacy.seeds_bonus = 9;
+    CHECK(legacy_seeds(&f) == FARM_SEEDS_MAX, "10 in tutto");
+    f.legacy.refounds = 1, f.legacy.seeds_bonus = 2;
+
+    // Sfide: Anno difficile.
+    FD.cfg.inc_chance = (uint8_t)INC_CHANCE;
+    CHECK(legacy_inc_chance(&f, &FD) == (INC_CHANCE * 2 > 100 ? 100u : INC_CHANCE * 2u) &&
+              legacy_inc_chance(NULL, &FD) == INC_CHANCE,
+          "imprevisti x2: %u", legacy_inc_chance(&f, &FD));
+    FD.cfg.inc_chance = 0;
+    f.places[P("torre")].owned = true;
+    CHECK(services_forecast_days(&f, &FD) == 0, "niente Torre meteo");
+    CHECK(legacy_challenge_quit(&f, CHAL_HARD_YEAR) && !f.legacy.challenges && f.legacy.quit == CHAL_HARD_YEAR &&
+              services_forecast_days(&f, &FD) == 1 && !legacy_challenge_quit(&f, CHAL_HARD_YEAR),
+          "sfida abbandonata");
+    // Senza Agenzia.
+    f.legacy.challenges = CHAL_NO_AGENCY;
+    CHECK(roster_hire(&f, &FD, &GD, 0, NULL) == HIRE_CLOSED, "Agenzia chiusa");
+    // Mercato a meta'.
+    f.legacy.challenges = 0;
+    uint64_t full = market_quote(&f, &FD, R("lingotto"), 1, 10, T0);
+    f.legacy.challenges = CHAL_HALF_MARKET;
+    uint64_t half = market_quote(&f, &FD, R("lingotto"), 1, 10, T0);
+    CHECK(half * 2 + 10 >= full && half * 2 <= full + 10 && half < full, "mercato a meta': %llu / %llu",
+          (unsigned long long)half, (unsigned long long)full);
+    // Senza recupero: al massimo un giorno offline.
+    f.legacy.challenges = CHAL_NO_RECOVERY;
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, f.last_seen + 3 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(rep.lost == 2 * SIM_MINUTES_PER_DAY && rep.simulated == SIM_MINUTES_PER_DAY, "un giorno offline: %lld persi",
+          (long long)rep.lost);
+    // Solo banca: niente interni nuovi; i tenuti prendono il posto dei lavoratori iniziali.
+    f.legacy.challenges = CHAL_BANK_ONLY;
+    CHECK(farm_add_internal(&f, &GD, 25, 5, 1, iv) < 0, "niente Pokemon interni nuovi");
+    f.legacy.challenges = 0;
+    ready_to_refound(&f);
+    uint32_t four[4] = {f.mons[0].id, f.mons[1].id, f.mons[3].id, f.mons[4].id};
+    CHECK(refound(&f, &FD, &GD, four, 4, CHAL_BANK_ONLY, NULL) == REFOUND_KEEP, "Solo banca: al massimo 3 tenuti");
+    CHECK(refound(&f, &FD, &GD, four + 2, 2, CHAL_BANK_ONLY, &info) == REFOUND_OK && f.mon_count == 3 &&
+              f.mons[1].id == four[2] && f.mons[2].id == four[3] && !info.seeds_won && legacy_seeds(&f) == 4,
+          "Solo banca: un lavoratore nuovo e i 2 tenuti");
+    // Arrivando alla prossima con la sfida: +2 Semi.
+    ready_to_refound(&f);
+    CHECK(refound(&f, &FD, &GD, NULL, 0, 0, &info) == REFOUND_OK && info.seeds_won == 2 && legacy_seeds(&f) == 7,
+          "Solo banca completata: %u semi", legacy_seeds(&f));
+    // Un Pokemon della banca in fattoria ferma la Rifondazione.
+    ready_to_refound(&f);
+    f.mons[0].origin = MON_BANK;
+    CHECK(refound_check(&f, &FD) == REFOUND_BANK, "Pokemon della banca da rimandare");
+    f.mons[0].origin = MON_INTERNAL;
+    farm_free(&f);
+
+    // --- Amuleto cromatico ---
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    int ric = P("ricerca"), am = recipe_of("amuleto");
+    CHECK(am >= 0 && FD.recipes[am].level == 5 && !market_sells(&FD, R("amuleto")), "ricetta dell'Amuleto");
+    f.places[ric].owned = true, f.places[ric].level = 5;
+    CHECK(!farm_set_choice(&f, &FD, ric, am) && lab_queue_add(&f, &FD, ric, am) == LAB_ERR_RECIPE,
+          "prima della Rifondazione no");
+    f.legacy.refounds = 1;
+    CHECK(farm_set_choice(&f, &FD, ric, am), "dopo si'");
+    for (unsigned i = 0; i < FD.recipes[am].n_in; i++) farm_stock_add(&f.stock, FD.recipes[am].in[i].res, 1, 1000);
+    // Tre Pokemon nel Laboratorio di ricerca finche' non e' pronto.
+    for (unsigned i = 0; i < 3; i++) {
+        f.mons[i].level = 100;
+        farm_unassign(&f, i);
+        farm_assign(&f, &FD, i, ric, i);
+    }
+    for (unsigned d = 0; d < 30 && !f.legacy.charm; d++) {
+        for (unsigned i = 0; i < 3; i++) f.mons[i].energy = FARM_ENERGY_MAX;
+        sim_advance(&f, &FD, &GD, f.last_seen + SIM_MINUTES_PER_DAY, NULL);
+    }
+    CHECK(f.legacy.charm && legacy_shiny_mult(&f) == 3 && farm_stock_count(&f.places[ric].deposit, R("amuleto")) == 0,
+          "Amuleto pronto: non va in deposito");
+    CHECK(lab_queue_add(&f, &FD, ric, am) == LAB_ERR_RECIPE, "uno solo");
+    farm_free(&f);
+
+    // --- Mani attente: ingredienti risparmiati ---
+    for (unsigned with = 0; with < 2; with++) {
+        CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+        if (with) f.legacy.perks = 1u << PERK_INGREDIENTS;
+        f.places[cucina].owned = true;
+        CHECK(farm_set_choice(&f, &FD, cucina, succo), "succo");
+        farm_stock_add(&f.stock, R("bacche"), 1, 100000);
+        for (unsigned i = 0; i < 3; i++) {
+            f.mons[i].level = 100;
+            farm_unassign(&f, i);
+            farm_assign(&f, &FD, i, cucina, i);
+        }
+        for (unsigned d = 0; d < 10; d++) {
+            for (unsigned i = 0; i < 3; i++) f.mons[i].energy = FARM_ENERGY_MAX;
+            sim_advance(&f, &FD, &GD, f.last_seen + SIM_MINUTES_PER_DAY, NULL);
+            farm_collect(&f, cucina);
+        }
+        uint32_t used = 100000 - farm_stock_count(&f.stock, R("bacche"));
+        uint64_t made = f.stats.produced[R("succo")];
+        float per = made ? (float)used / (float)made : 0.0f;
+        if (with) CHECK(made > 50 && per > 2.6f && per < 2.8f, "con la miglioria: %.2f bacche per Succo", per);
+        else CHECK(made > 50 && per > 2.9f && per <= 3.01f, "senza: %.2f bacche per Succo", per);
+        farm_free(&f);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -4623,6 +4885,7 @@ int main(int argc, char **argv) {
     test_diary();
     test_guide();
     test_festivals();
+    test_legacy();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

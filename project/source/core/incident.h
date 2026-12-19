@@ -52,7 +52,7 @@ void incident_minute(farm *f, const farmdata *fd, const gamedata *gd, const farm
                      sim_report *rep);
 
 // Tipo dell'imprevisto della mezza giornata che contiene `t` e il suo minuto (false = nessuno).
-bool incident_planned(const farmdata *fd, int64_t t, incident_type *type, int64_t *at);
+bool incident_planned(const farm *f, const farmdata *fd, int64_t t, incident_type *type, int64_t *at);
 
 // --- Guasti ---------------------------------------------------------------------------
 

@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "legacy.h"
 #include "mail.h"
 
 const char *lab_result_str(lab_result r) {
@@ -125,12 +126,13 @@ static bool recipe_ok(const farm *f, const farmdata *fd, int place, int recipe) 
     if (recipe < 0 || (unsigned)recipe >= fd->recipe_count) return false;
     const fd_recipe *r = &fd->recipes[recipe];
     if (r->place != place || r->level > f->places[place].level) return false;
+    if (!legacy_charm_allowed(f, fd, r->product)) return false; // Amuleto cromatico
     return r->secret < 0 || lab_secret_known(f, (unsigned)r->secret);
 }
 
 unsigned lab_queue_len(const farm *f, int place) {
     unsigned n = 0;
-    while (n < FARM_LAB_QUEUE && f->places[place].queue[n] >= 0) n++;
+    while (n < FARM_LAB_QUEUE && f->places[place].queue[n] >= 0) n++; // anche oltre i posti usabili
     return n;
 }
 
@@ -139,7 +141,7 @@ lab_result lab_queue_add(farm *f, const farmdata *fd, int place, int recipe) {
     if (!f->places[place].owned) return LAB_ERR_NOT_OWNED;
     if (!recipe_ok(f, fd, place, recipe)) return LAB_ERR_RECIPE;
     unsigned n = lab_queue_len(f, place);
-    if (n >= FARM_LAB_QUEUE) return LAB_ERR_FULL;
+    if (n >= legacy_lab_queue(f)) return LAB_ERR_FULL; // 4 con la miglioria "Lavagna dei turni"
     f->places[place].queue[n] = (int16_t)recipe;
     return LAB_OK;
 }

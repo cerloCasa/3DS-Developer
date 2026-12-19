@@ -4,6 +4,7 @@
 
 #include "away.h"
 #include "decor.h"
+#include "legacy.h"
 #include "mail.h"
 #include "roster.h"
 #include "stats.h"
@@ -94,11 +95,13 @@ repair_result incident_repair(farm *f, const farmdata *fd, int place) {
 
 // --- Pianificazione ---------------------------------------------------------------------
 
-static bool plan_of(const farmdata *fd, const sim_date *d, unsigned half, incident_type *type, unsigned *offset) {
+// f = NULL: senza le sfide della partita.
+static bool plan_of(const farm *f, const farmdata *fd, const sim_date *d, unsigned half, incident_type *type,
+                    unsigned *offset) {
     const fd_cfg *c = &fd->cfg;
     unsigned wsum = c->inc_weight[0] + c->inc_weight[1] + c->inc_weight[2];
     uint32_t h = sim_day_seed(d->year, d->month, d->day, SALT_PLAN ^ half);
-    if (!wsum || h % 100 >= c->inc_chance) return false;
+    if (!wsum || h % 100 >= legacy_inc_chance(f, fd)) return false; // x2 con "Anno difficile"
     *offset = (h >> 8) % INCIDENT_WINDOW;
     unsigned roll = (h >> 20) % wsum, k = 0;
     while (roll >= c->inc_weight[k]) roll -= c->inc_weight[k++];
@@ -106,12 +109,12 @@ static bool plan_of(const farmdata *fd, const sim_date *d, unsigned half, incide
     return true;
 }
 
-bool incident_planned(const farmdata *fd, int64_t t, incident_type *type, int64_t *at) {
+bool incident_planned(const farm *f, const farmdata *fd, int64_t t, incident_type *type, int64_t *at) {
     sim_date d;
     sim_date_from_minutes(t, &d);
     unsigned half = d.hour >= 12, offset;
     incident_type ty;
-    if (!plan_of(fd, &d, half, &ty, &offset)) return false;
+    if (!plan_of(f, fd, &d, half, &ty, &offset)) return false;
     if (type) *type = ty;
     if (at) *at = sim_minutes_from_date(d.year, d.month, d.day, 0, 0) + half * INCIDENT_WINDOW + offset;
     return true;
@@ -221,6 +224,7 @@ static void breakdown_incident(farm *f, const farmdata *fd, uint32_t *s, int64_t
     // Probabilita' (5 - livello) / 4: certo al livello 1, mai al 5.
     unsigned lvl = f->places[place].level;
     if (next(s) % 4 >= FD_MAX_LEVEL - lvl) return;
+    if (farm_perk(f, PERK_BREAKDOWN) && next(s) % 100u < LEGACY_BREAK_SKIP) return; // miglioria "Manutenzione"
     f->places[place].broken = true;
     sim_incident x = {.kind = INC_BREAKDOWN, .place = (int16_t)place, .res = -1, .t = t};
     log_incident(rep, &x);
@@ -295,10 +299,14 @@ void incident_minute(farm *f, const farmdata *fd, const gamedata *gd, const farm
     sim_date_from_minutes(t, &d);
     unsigned minute_of_day = (unsigned)(d.hour * 60 + d.minute), half = d.hour >= 12, offset;
     incident_type type;
-    if (plan_of(fd, &d, half, &type, &offset) && minute_of_day % INCIDENT_WINDOW == offset) {
+    if (plan_of(f, fd, &d, half, &type, &offset) && minute_of_day % INCIDENT_WINDOW == offset) {
         uint32_t s = sim_day_seed(d.year, d.month, d.day, SALT_WHAT ^ half);
-        if (type == INCIDENT_WILD) wild_incident(f, fd, &s, t, rep);
-        else if (type == INCIDENT_BREAKDOWN) breakdown_incident(f, fd, &s, t, rep);
+        // Miglioria "Recinti robusti": il 20% dei selvatici non arriva (numero a parte, per
+        // non cambiare quale campo tocca a quelli che arrivano).
+        bool fenced = farm_perk(f, PERK_WILD) && (s >> 7) % 100u < LEGACY_WILD_SKIP;
+        if (type == INCIDENT_WILD) {
+            if (!fenced) wild_incident(f, fd, &s, t, rep);
+        } else if (type == INCIDENT_BREAKDOWN) breakdown_incident(f, fd, &s, t, rep);
         else surprise(f, fd, gd, &s, t, rep);
     }
     // Aura di Jirachi: una sorpresa al giorno, fra le 8 e le 20.

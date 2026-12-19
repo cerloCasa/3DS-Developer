@@ -1246,7 +1246,7 @@ Scelte del blocco 3:
   - ogni scoperta arriva con una lettera, senza premi. Le ricette scoperte restano per sempre.
 - **Coda dei laboratori**:
   - fino a 3 ricette dopo quella in corso. Finita una partita, la prima della coda diventa la ricetta del laboratorio e parte quando ci sono gli ingredienti; a coda vuota l'ultima si ripete come prima;
-  - le ricette non più valide (livello, ricetta sparita) si saltano. La miglioria "una ricetta in coda in più" arriva con la fase 7.
+  - le ricette non più valide (livello, ricetta sparita) si saltano. La miglioria "una ricetta in coda in più" porta la coda a 4 (fase 7).
 - **Falegname e decorazioni** (`decorazioni.tsv`, `core/decor.c`):
   - le decorazioni sono una categoria nuova di risorse, che il mercato non compra;
   - il Falegname apre con il Villaggio (paese di livello 2) e vende Staccionata, Aiuola, Panchina, Spaventapasseri e Statua di Pokémon; il Lampione si costruisce in Fucina, la Fontana in Vetreria;
@@ -1271,7 +1271,7 @@ Scelte del blocco 4:
   - l'aura di Jirachi aggiunge una sorpresa garantita al giorno, fra le 8 e le 20, fuori dal limite delle 12 ore.
 - **Bestiario**: ogni specie incontrata (imprevisti ed esplorazioni) con le volte vista, cacciata e tenuta. Una specie nuova dà 100 ₽ subito; a 10, 25 e 50 specie arriva una lettera con 2, 5 e 10 Caramelle Rare. La pagina del Diario arriva con la fase 7.
 - **Riepilogo "Mentre eri via…"** (`core/summary.c`): righe pronte dal `sim_report` con il tempo passato, la produzione (le 3 risorse principali), i laboratori, i Pokémon, i viaggi, l'economia e un registro dei primi 24 imprevisti. Si mostra dopo almeno 30 minuti di assenza, o se c'è stato un imprevisto. Lo disegna l'interfaccia della fase 8.
-- **Rimandati**: "Guasti −30%" e "Selvatici −20%" con le migliorie, "Anno difficile" con la Rifondazione (fase 7); Spegni l'incendio con i minigiochi (fase 8).
+- **Rimandati**: "Guasti −30%" e "Selvatici −20%" con le migliorie, "Anno difficile" con la Rifondazione (fatti nella fase 7, blocco 3); Spegni l'incendio con i minigiochi (fase 8).
 - **File**: nuova sezione `INCD`, con i laboratori guasti (per chiave) e il Bestiario.
 
 ## Scelte della fase 7
@@ -1320,6 +1320,43 @@ Scelte del blocco 2:
 - **Obiettivi e ricordi**: un obiettivo per festa (`festa` in `obiettivi.tsv`). Contano i prodotti della festa fatti durante la festa: 200 Fiori o Nettare, 300 grezze di Orto e Frutteto, 5 Lanterne, 10 fra Gelati e Sciarpe. Il premio è 3.000 ₽ e una decorazione ricordo (`ric_fiori`, `ric_raccolto`, `ric_lanterne`, `ric_neve`, 4 punti di attrattiva) che non si compra.
 - **Nei test** anche la guida è spenta, tranne che nel suo test, perché rende facili gli ordini.
 - **File**: nuova sezione `GUID` (guida e incarichi, per chiave); in `STAT` i contatori delle feste.
+
+Scelte del blocco 3:
+
+- **Albero delle migliorie** (`migliorie.tsv`, `core/legacy.c`):
+  - 15 migliorie, 5 per ramo, da comprare in ordine nel ramo. Costano 5.000, 12.000, 25.000, 50.000 e 100.000 ₽, più 2 materiali del ramo;
+  - l'effetto è legato alla chiave, mentre prezzi e materiali stanno nel TSV. Nel file si salvano come bit dell'effetto, fissati nel codice;
+  - valori scelti:
+
+    | Ramo | Effetti |
+    |---|---|
+    | Campi | depositi dei campi +10% · risorse rare ×1,25 · fatica −10% · un selvatico su 5 non arriva · un posto in più in ogni campo, Serra compresa |
+    | Laboratori | ogni unità di ingrediente ha il 10% di essere risparmiata (almeno una resta) · un guasto su 3 evitato · +5 punti di probabilità delle 2 stelle · lavorazioni +10% · una ricetta in coda in più (4) |
+    | Commercio | un ordine normale aperto in più (4) · domanda del mercato +20% (anche per la Bancarella) · una spedizione del Molo in più a settimana · un'offerta dell'Agenzia in più · un posto della Bancarella in più |
+
+  - i posti degli ordini normali sono diventati 4: un file vecchio con 3 posti si legge spostando fiera, cuore e leggendario in coda.
+- **Rifondazione**:
+  - condizioni: reputazione 10 e tutti i 13 campi, Serra compresa, al livello 5;
+  - i Pokémon della banca vanno rimandati prima, uno per uno con lo scambio normale: con uno di loro in fattoria non si parte. I prestiti tornano dal proprietario;
+  - si tengono fino a 6 Pokémon interni, anche uova, ma non quelli in viaggio. Arrivano a riposo e con l'energia piena;
+  - si ricomincia con 3 lavoratori iniziali nuovi: stessa natura, PID e id diversi da quelli delle partite prima, così mestieri e coppie non si confondono;
+  - restano anche clienti e cuori, posta, opere del paese, ricette segrete, Museo (le vetrine; il luogo va ricomprato), Bestiario, targhe, medaglie, mestieri e coppie, guida e incarichi, il registro dei cambi con le Monete;
+  - si perdono anche decorazioni, ordini, contratti, asta, viaggi, pensione, piani di turno, Bancarella e spedizioni in corso.
+- **Semi d'oro**:
+  - uno per rifondazione, fino a 5, più quelli delle sfide, fino a 10 in tutto;
+  - ogni Seme dà +10% alla resa di ogni lavoratore, sia nei campi sia nei laboratori.
+- **Sfide**, scelte alla rifondazione:
+  - Senza Agenzia: niente offerte e niente assunzioni;
+  - Solo banca: niente Pokémon interni nuovi (Agenzia, uova, fossili, regali, prestiti, leggendari della posta). Si tengono al massimo 3 Pokémon, che prendono il posto dei lavoratori iniziali;
+  - Mercato a metà: mercato, Bancarella e Molo al 50%;
+  - Anno difficile: la probabilità di imprevisto raddoppia (al massimo 100%) e la Torre meteo non dà previsioni;
+  - Senza recupero: il tempo offline conta al massimo 1 giorno;
+  - una sfida abbandonata smette di valere e non dà Semi. Le sfide ancora attive alla rifondazione successiva danno i loro Semi.
+- **Amuleto cromatico**:
+  - si prepara nel Laboratorio di ricerca al livello 5, in 48 ore, con 30 Cristalli, 20 Perle e 30 Polvere;
+  - si può preparare solo dopo la prima Rifondazione e una volta sola. Non va in deposito: diventa un oggetto permanente;
+  - triplica la probabilità di cromatico delle uova della pensione e delle offerte dell'Agenzia.
+- **File**: nuova sezione `LGCY` (migliorie, rifondazioni, Semi, sfide, Amuleto).
 
 ## Fasi
 

@@ -7,6 +7,7 @@
 #include "festival.h"
 #include "incident.h"
 #include "lab.h"
+#include "legacy.h"
 #include "nursery.h"
 #include "orders.h"
 #include "town.h"
@@ -478,6 +479,7 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
     if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place] * S->tw.prod[m->place];
     r *= build_boost(S->f, S->fd, m->place, c->t); // Concime e Batteria
     if (m->place < 64 && (S->au.local_boost >> m->place & 1)) r *= AURA_LOCAL_BONUS;
+    r *= legacy_seed_mult(S->f); // Semi d'oro
     return r;
 }
 
@@ -516,6 +518,7 @@ static void star_chances(const sim_state *S, unsigned i, float *p2, float *p3) {
         unsigned nat = farm_mon_nature(m), up = nat / 5, down = nat % 5;
         if (up != down && up == (unsigned)(p->stat - PK_ATK)) two += 0.05f, three += 0.05f;
     }
+    if (farm_perk(S->f, PERK_STARS)) two += LEGACY_STARS_BONUS; // miglioria "Tocco d'artista"
     *p2 = two;
     *p3 = three;
 }
@@ -558,15 +561,25 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     } else if (farm_stock_total(&fp->deposit) + r->qty > farm_capacity(f, fd, place)) {
         return false;
     }
+    if (!legacy_charm_allowed(f, fd, r->product)) return false; // Amuleto: uno solo, dopo la Rifondazione
     for (unsigned i = 0; i < r->n_in; i++)
         if (farm_stock_count(&f->stock, r->in[i].res) < r->in[i].qty) return false;
     // Il prodotto parte dalla media delle stelle degli ingredienti, arrotondata per difetto.
     uint32_t stars = 0, units = 0;
     for (unsigned i = 0; i < r->n_in; i++) {
-        uint32_t sum;
-        farm_stock_take_ex(&f->stock, r->in[i].res, r->in[i].qty, &sum);
+        uint32_t sum, qty = r->in[i].qty;
+        if (farm_perk(f, PERK_INGREDIENTS)) {
+            // Miglioria "Mani attente": ogni unita' ha il 10% di essere risparmiata. Il numero
+            // dipende dalle unita' del prodotto gia' fatte: in media si risparmia il 10% esatto.
+            uint32_t made = r->product < FARM_STATS_RES ? (uint32_t)f->stats.produced[r->product] : 0u;
+            uint32_t h = (made + 1u) * 2654435761u ^ (uint32_t)place * 40503u ^ i * 97u;
+            uint32_t save = qty * LEGACY_INGREDIENT_SAVE / 100u;
+            if ((h >> 8) % 100u < qty * LEGACY_INGREDIENT_SAVE % 100u) save++;
+            qty -= save < qty ? save : qty - 1u;
+        }
+        farm_stock_take_ex(&f->stock, r->in[i].res, qty, &sum);
         stars += sum;
-        units += r->in[i].qty;
+        units += qty;
     }
     fp->batch_stars = (uint8_t)(units ? stars / units : 1);
     if (fp->batch_stars < 1) fp->batch_stars = 1;
@@ -675,6 +688,7 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     if (mc->traits & TRAIT_GLUTTON) drain *= 1.1f;
     if (tool) drain *= tool->drain;
     if (farm_aura_on(&S->au, AURA_STAMINA)) drain *= AURA_STAMINA_MULT;
+    if (farm_perk(f, PERK_ENERGY)) drain *= LEGACY_ENERGY_MULT; // miglioria "Pause ben fatte"
     if (m->buff_icecream && c->season == SEASON_SUMMER) drain = 0.0f;
     unsigned job_pts = (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
     if (farm_mon_is_away(m)) {
@@ -746,7 +760,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         rep->clock_back = true;
         return;
     }
-    const int64_t max = (int64_t)SIM_MAX_OFFLINE_DAYS * SIM_MINUTES_PER_DAY;
+    const int64_t max = (int64_t)legacy_offline_days(f) * SIM_MINUTES_PER_DAY; // 1 con "Senza recupero"
     if (now - f->last_seen > max) {
         rep->lost = now - f->last_seen - max;
         f->last_seen = now - max;
@@ -815,6 +829,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             if (qr > 0.0f && sum > 0.0f) {
                 qr *= sumr / sum * build_rare_boost(f, fd, (int)p, t);
                 if (p < 64 && (S.au.rare_places >> p & 1)) qr *= 2.0f;
+                if (farm_perk(f, PERK_RARE)) qr *= LEGACY_RARE_MULT;
             }
             unsigned unit = 0;
             if (pd->kind == PLACE_FIELD) {
@@ -844,7 +859,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                 }
             } else {
                 const fd_recipe *r = &fd->recipes[fp->choice];
-                fp->progress += sum / 60.0f;
+                fp->progress += sum / 60.0f * (farm_perk(f, PERK_LAB_SPEED) ? LEGACY_LAB_SPEED : 1.0f);
                 if (makes_pokemon(fd, r)) {
                     // Fossile rianimato: serve un letto libero, altrimenti la partita aspetta.
                     if (fp->progress < r->hours) continue;
@@ -861,7 +876,8 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     // Puo' salire di una stella con la probabilita' del 2 stelle nei campi.
                     unsigned st = fp->batch_stars ? fp->batch_stars : 1;
                     if (st < 3 && star_roll(&c, t, p, 0) < q2) st++;
-                    farm_stock_add(&fp->deposit, r->product, st, r->qty);
+                    if (legacy_is_charm(fd, r->product)) f->legacy.charm = true; // l'Amuleto non va in deposito
+                    else farm_stock_add(&fp->deposit, r->product, st, r->qty);
                     stats_produced(f, fd, r->product, r->qty, t);
                     if (st > 1) rep->stars[st - 2] += r->qty;
                     fp->batch_stars = 0;

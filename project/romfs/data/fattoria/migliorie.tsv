@@ -1,0 +1,26 @@
+# Albero delle migliorie: 3 rami da 5, in ordine (ogni miglioria chiede quella prima del suo ramo).
+# Sono permanenti e restano dopo la Rifondazione. Colonne separate da tab:
+# chiave	ramo (campi, laboratori, commercio)	prezzo in ₽	materiali (risorsa:quantita', separati da virgola)	nome_it	nome_en
+# L'effetto e' legato alla chiave:
+#   deposito (depositi dei campi +10%), rare (risorse rare +25%), energia (fatica -10%),
+#   selvatici (selvatici -20%), posto (un posto in piu' in ogni campo),
+#   ingredienti (ogni unita' ha il 10% di essere risparmiata), guasti (guasti -30%),
+#   stelle (+5 punti di probabilita' delle 2 stelle), lavorazioni (laboratori +10%), coda (una ricetta in coda in piu'),
+#   ordine (un ordine aperto in piu'), domanda (domanda del mercato +20%), molo (una spedizione in piu' a settimana),
+#   agenzia (un'offerta in piu' al giorno), bancarella (un posto in piu').
+# Prezzi provvisori: si fissano nel bilanciamento (fase 9).
+deposito	campi	5000	legna:100,bacche:200	Depositi capienti	Roomy deposits
+rare	campi	12000	frammenti:60,perle:10	Occhio per le rarità	Eye for rarities
+energia	campi	25000	succo:40,frullato:20	Pause ben fatte	Proper breaks
+selvatici	campi	50000	lingotto:40,legna:300	Recinti robusti	Sturdy fences
+posto	campi	100000	attrezzi:10,lingotto:80	Campi più larghi	Wider fields
+ingredienti	laboratori	5000	vetro:20,minerale:100	Mani attente	Careful hands
+guasti	laboratori	12000	lingotto:30,energia:60	Manutenzione	Maintenance
+stelle	laboratori	25000	cristalli:10,fiala:20	Tocco d'artista	Artist's touch
+lavorazioni	laboratori	50000	attrezzi:8,calamite:20	Macchine nuove	New machines
+coda	laboratori	100000	lingotto:60,cristalli:20	Lavagna dei turni	Shift board
+ordine	commercio	5000	tintura:20,stoffa:10	Bacheca degli ordini	Order board
+domanda	commercio	12000	formaggio:40,miele:60	Insegna al mercato	Market sign
+molo	commercio	25000	legna:400,stoffa:30	Gru del Molo	Dock crane
+agenzia	commercio	50000	torta:20,pokeblocco:20	Amici all'Agenzia	Agency friends
+bancarella	commercio	100000	legna:300,tintura:40	Bancarella grande	Big stall

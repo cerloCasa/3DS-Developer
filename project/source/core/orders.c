@@ -9,6 +9,7 @@
 #include "market.h"
 #include "festival.h"
 #include "guide.h"
+#include "legacy.h"
 #include "stats.h"
 
 #define SALT_ORDER 0x4F524452u
@@ -438,7 +439,7 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
     }
     if (!f->next_order) f->next_order = t + 60; // primo ordine dopo un'ora
     if (t >= f->next_order) {
-        for (unsigned k = 0; k < FARM_ORDERS; k++) {
+        for (unsigned k = 0; k < legacy_orders(f); k++) { // 4 con la miglioria "Bacheca degli ordini"
             if (f->orders[k].kind) continue;
             if (new_normal(f, fd, t, &f->orders[k])) rep->orders_new++;
             break;

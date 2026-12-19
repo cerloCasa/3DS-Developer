@@ -71,6 +71,7 @@ bool services_museum_has(const farm *f, int res);
 serv_status services_museum_donate(farm *f, const farmdata *fd, int res, uint32_t qty, unsigned *rep);
 
 // Molo.
+unsigned services_stall_slots(const farm *f, const farmdata *fd);  // posti della Bancarella (0 = non comprata)
 unsigned services_ships_week(const farm *f, const farmdata *fd);   // spedizioni concesse a settimana
 unsigned services_ships_left(const farm *f, const farmdata *fd, int64_t now);
 uint32_t services_ship_cap(unsigned days);                          // unita' per 1, 2 o 3 giorni

@@ -6,6 +6,7 @@
 #include "orders.h"
 #include "aura.h"
 #include "farmrom.h"
+#include "legacy.h"
 #include "sim.h"
 #include "guide.h"
 #include "stats.h"
@@ -153,11 +154,26 @@ void roster_refresh(farm *f, const farmdata *fd, const roster_pool *pool) {
     farm_aura_state au;
     farm_auras(f, fd, &au);
     f->agency_day = today;
-    f->offer_count = ROSTER_OFFERS + (farm_aura_on(&au, AURA_AGENCY) ? 1 : 0);
+    if (farm_challenge(f, CHAL_NO_AGENCY)) {
+        f->offer_count = 0; // sfida "Senza Agenzia"
+        return;
+    }
+    f->offer_count = ROSTER_OFFERS + (farm_aura_on(&au, AURA_AGENCY) ? 1 : 0) + (farm_perk(f, PERK_AGENCY) ? 1 : 0);
     roster_offers_for_day(pool, d.year, d.month, d.day, f->reputation, f->offer_count, f->offers);
+    // Amuleto cromatico: probabilita' x3 (un secondo numero per le offerte non cromatiche).
+    unsigned extra = (legacy_shiny_mult(f) - 1u) * ROSTER_SHINY_PERMILLE;
+    for (unsigned k = 0; extra && k < f->offer_count; k++) {
+        farm_offer *o = &f->offers[k];
+        if (!o->species || o->shiny) continue;
+        if (sim_day_seed(d.year, d.month, d.day, SALT_AGENCY ^ 0x43484D00u ^ k) % 1000u < extra) {
+            o->shiny = true;
+            o->price = roster_price(roster_bst(pool, o->species), o->level, true);
+        }
+    }
 }
 
 roster_hire_result roster_hire(farm *f, const farmdata *fd, const gamedata *gd, unsigned offer, int *mon) {
+    if (farm_challenge(f, CHAL_NO_AGENCY) || farm_challenge(f, CHAL_BANK_ONLY)) return HIRE_CLOSED;
     if (offer >= f->offer_count || !f->offers[offer].species) return HIRE_BAD_OFFER;
     farm_offer *o = &f->offers[offer];
     if (o->taken) return HIRE_TAKEN;

@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "legacy.h"
+
 // --- Utilita' -------------------------------------------------------------------------
 
 static uint32_t mix(uint32_t x) {
@@ -164,7 +166,7 @@ static int lay_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned a, 
     unsigned inherit = holds(fd, &A, "filorosso") || holds(fd, &B, "filorosso") ? 5 : 3;
     for (unsigned k = 0; k < inherit; k++) ivs[idx[k]] = (next(&s) & 1 ? &A : &B)->ivs[idx[k]];
     bool hidden = farm_mon_has_hidden(mother) && next(&s) % 100 < NURSERY_HIDDEN_PERCENT;
-    bool shiny = next(&s) % NURSERY_SHINY_ODDS < nursery_chain_mult(chain);
+    bool shiny = next(&s) % NURSERY_SHINY_ODDS < nursery_chain_mult(chain) * legacy_shiny_mult(f); // Amuleto x3
 
     int m = farm_add_internal(f, gd, (uint16_t)sp, 1, pid, ivs);
     if (m < 0) return -1;

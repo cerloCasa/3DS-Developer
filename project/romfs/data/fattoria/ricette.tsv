@@ -37,6 +37,8 @@ pietraidrica	1	ricerca	2	6.0	frammenti:4,perle:2
 pietrafolgore	1	ricerca	2	6.0	frammenti:4,energia:4
 pietrafoglia	1	ricerca	2	6.0	frammenti:4,fiori:3
 pietralunare	1	ricerca	3	8.0	frammenti:4,polvere:3
+# Amuleto cromatico: solo dopo la prima Rifondazione, una volta; non va in deposito (legacy.h).
+amuleto	1	ricerca	5	48.0	cristalli:30,perle:20,polvere:30
 pokeball	1	officina	1	1.0	lingotto:1,legna:1
 megaball	1	officina	2	2.0	pokeball:1,ghicocche:2
 ultraball	1	officina	3	3.0	megaball:1,ghicocche:2,lingotto:1

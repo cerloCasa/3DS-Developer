@@ -44,7 +44,8 @@
 #define FARM_NICK_MAX 10            // caratteri del soprannome (Gen3)
 #define FARM_FRIEND_UNIT 2400u      // un punto di amicizia: 120 minuti x 20 (intero anche con x1,25 e x1,1)
 
-#define FARM_LAB_QUEUE 3        // ricette in coda in un laboratorio, oltre a quella in corso
+#define FARM_LAB_QUEUE 4        // posti della coda di un laboratorio, oltre alla ricetta in corso
+#define FARM_LAB_QUEUE_BASE 3   // quelli usabili senza la miglioria "coda"
 #define FARM_GUARD_SLOT 0xFF    // posto di guardia di un campo (dal livello 2): non produce
 #define FARM_GUARD_LEVEL 2
 #define FARM_BESTIARY_MAX 256   // specie del Bestiario
@@ -279,7 +280,8 @@ typedef struct {
     uint16_t species;       // ORDER_LEGEND: leggendario in premio
     int64_t posted, expires;
 } farm_order;
-#define FARM_ORDERS 3       // ordini normali aperti insieme
+#define FARM_ORDERS 4       // posti degli ordini normali
+#define FARM_ORDERS_BASE 3  // aperti insieme senza la miglioria "ordine"
 enum { FARM_SLOT_FAIR = FARM_ORDERS, FARM_SLOT_HEART, FARM_SLOT_LEGEND, FARM_ORDER_SLOTS };
 
 #define FARM_HEARTS 5
@@ -407,7 +409,7 @@ typedef struct {
 
 // --- Fase 6, blocco 2: servizi ----------------------------------------------------------
 
-#define FARM_STALLS 5           // posti della Bancarella (uno per livello)
+#define FARM_STALLS 6           // posti della Bancarella (uno per livello, +1 con la miglioria)
 #define FARM_SHIPS 8            // spedizioni del Molo in viaggio insieme
 #define FARM_MUSEUM_MAX 64      // vetrine del Museo
 typedef struct {
@@ -542,6 +544,30 @@ typedef struct {
     uint32_t done_total;    // incarichi completati in tutto
 } farm_tasks;
 
+// --- Fase 7, blocco 3: migliorie, Rifondazione, Semi d'oro, sfide ------------------------
+
+enum {
+    CHAL_NO_AGENCY = 1 << 0,    // Senza Agenzia: chiusa per tutta la partita
+    CHAL_BANK_ONLY = 1 << 1,    // Solo banca: niente Pokemon interni nuovi
+    CHAL_HALF_MARKET = 1 << 2,  // Mercato a meta': vendite al 50%
+    CHAL_HARD_YEAR = 1 << 3,    // Anno difficile: imprevisti x2, niente Torre meteo
+    CHAL_NO_RECOVERY = 1 << 4,  // Senza recupero: il tempo offline conta al massimo 1 giorno
+    CHAL_ALL = 0x1F
+};
+#define FARM_CHALLENGES 5
+#define FARM_KEEP_MAX 6         // Pokemon interni che restano dopo la Rifondazione
+#define FARM_SEEDS_BASE 5       // Semi d'oro dalle rifondazioni
+#define FARM_SEEDS_MAX 10       // con quelli delle sfide
+typedef struct {
+    uint16_t perks;         // bit = miglioria comprata (fd_perk_fx)
+    uint16_t refounds;      // rifondazioni fatte
+    uint8_t seeds_bonus;    // Semi d'oro guadagnati con le sfide
+    uint8_t challenges;     // sfide della partita in corso (CHAL_*)
+    uint8_t quit;           // sfide abbandonate in questa partita: niente premio
+    bool charm;             // Amuleto cromatico
+    int64_t founded;        // minuto dell'ultima rifondazione (0 = mai)
+} farm_legacy;
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -641,6 +667,8 @@ typedef struct {
     // Fase 7, blocco 2.
     farm_guide guide;
     farm_tasks tasks;
+    // Fase 7, blocco 3.
+    farm_legacy legacy;
 } farm;
 
 typedef enum {
@@ -652,6 +680,10 @@ typedef enum {
 } farm_status;
 
 const char *farm_status_str(farm_status s);
+
+// Migliorie e sfide della partita (legacy.h per comprarle e scegliere).
+static inline bool farm_perk(const farm *f, unsigned fx) { return (f->legacy.perks >> fx & 1) != 0; }
+static inline bool farm_challenge(const farm *f, unsigned bit) { return (f->legacy.challenges & bit) != 0; }
 
 // Partita nuova: Orto e Dormitorio, 3 lavoratori iniziali di livello 5.
 // `gd` serve per trovare le specie e la loro EXP (NULL = specie per ID fisso).

@@ -5,6 +5,7 @@
 
 #include "decor.h"
 #include "festival.h"
+#include "legacy.h"
 #include "farmrom.h"
 #include "mail.h"
 #include "market.h"
@@ -174,7 +175,9 @@ unsigned town_market_boosted(const farmdata *fd, int64_t now, int16_t out[TOWN_M
 }
 
 unsigned town_market_demand(const farm *f, const farmdata *fd, int res, int64_t now) {
-    unsigned demand = (unsigned)((float)fd->res[res].demand * festival_demand_mult(fd, festival_at(now), res) + 0.5f);
+    float mult = festival_demand_mult(fd, festival_at(now), res);
+    if (farm_perk(f, PERK_DEMAND)) mult *= LEGACY_DEMAND_MULT; // miglioria "Insegna al mercato"
+    unsigned demand = (unsigned)((float)fd->res[res].demand * mult + 0.5f);
     if (town_level(f, fd) < 3) return demand;
     int16_t b[TOWN_MARKET_BOOSTED];
     unsigned n = town_market_boosted(fd, now, b);

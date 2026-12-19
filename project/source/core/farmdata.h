@@ -277,6 +277,39 @@ typedef struct {
     char text[LANG_COUNT][FD_TEXT];
 } fd_guide_step;
 
+// Miglioria permanente (migliorie.tsv): l'effetto e' legato alla chiave.
+typedef enum {
+    PERK_DEPOSIT = 0,   // depositi dei campi +10%
+    PERK_RARE,          // risorse rare +25%
+    PERK_ENERGY,        // fatica -10%
+    PERK_WILD,          // selvatici -20%
+    PERK_FIELD_SLOT,    // un posto in piu' in ogni campo
+    PERK_INGREDIENTS,   // ogni unita' di ingrediente ha il 10% di essere risparmiata
+    PERK_BREAKDOWN,     // guasti -30%
+    PERK_STARS,         // +5 punti di probabilita' delle 2 stelle
+    PERK_LAB_SPEED,     // laboratori +10%
+    PERK_QUEUE,         // una ricetta in coda in piu'
+    PERK_ORDER,         // un ordine normale aperto in piu'
+    PERK_DEMAND,        // domanda del mercato +20%
+    PERK_SHIP,          // una spedizione del Molo in piu' a settimana
+    PERK_AGENCY,        // un'offerta dell'Agenzia in piu' al giorno
+    PERK_STALL,         // un posto della Bancarella in piu'
+    PERK_COUNT
+} fd_perk_fx;
+typedef enum { BRANCH_FIELDS = 0, BRANCH_LABS, BRANCH_TRADE, BRANCH_COUNT } fd_branch;
+#define FD_PERK_NEEDS 3
+typedef struct {
+    char key[FD_KEY];
+    uint8_t fx;         // fd_perk_fx
+    uint8_t branch;     // fd_branch
+    uint8_t tier;       // posizione nel ramo (0 = la prima)
+    uint32_t money;
+    uint8_t n;
+    int16_t res[FD_PERK_NEEDS];
+    uint16_t qty[FD_PERK_NEEDS];
+    char name[LANG_COUNT][FD_NAME];
+} fd_perk;
+
 // Selvatico di un campo (selvatici.tsv), per gli imprevisti.
 typedef struct {
     int16_t place;
@@ -340,6 +373,8 @@ typedef struct {
     unsigned goal_count;
     fd_guide_step guide[FD_GUIDE_MAX];
     unsigned guide_count;
+    fd_perk perks[PERK_COUNT];  // in ordine di file
+    unsigned perk_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -359,6 +394,7 @@ int fd_client_find(const farmdata *fd, const char *key);
 int fd_work_find(const farmdata *fd, const char *key);
 const fd_decor *fd_decor_of(const farmdata *fd, int res); // NULL se non e' una decorazione
 int fd_goal_find(const farmdata *fd, const char *key);
+int fd_perk_of(const farmdata *fd, unsigned fx); // indice della miglioria con quell'effetto, -1 = assente
 // Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
 int fd_recipe_find(const farmdata *fd, int place, int res);
 

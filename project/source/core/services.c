@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "legacy.h"
 #include "market.h"
 #include "orders.h"
 #include "town.h"
@@ -35,6 +36,7 @@ unsigned services_level(const farm *f, const farmdata *fd, const char *key) {
 }
 
 unsigned services_forecast_days(const farm *f, const farmdata *fd) {
+    if (farm_challenge(f, CHAL_HARD_YEAR)) return 0; // "Anno difficile": niente Torre meteo
     unsigned l = services_level(f, fd, "torre");
     return l > 3 ? 3 : l;
 }
@@ -86,7 +88,7 @@ serv_status services_school_set(farm *f, const farmdata *fd, unsigned pair, int 
 }
 
 serv_status services_stall_set(farm *f, const farmdata *fd, unsigned k, int res, uint32_t keep) {
-    unsigned lvl = services_level(f, fd, "bancarella");
+    unsigned lvl = services_stall_slots(f, fd);
     if (!lvl) return SERV_NOT_OWNED;
     if (k >= lvl || k >= FARM_STALLS) return SERV_ARGS;
     if (res >= 0 && (!valid_res(fd, res) || !market_sells(fd, res))) return SERV_NOT_ALLOWED;
@@ -95,9 +97,14 @@ serv_status services_stall_set(farm *f, const farmdata *fd, unsigned k, int res,
     return SERV_OK;
 }
 
+unsigned services_stall_slots(const farm *f, const farmdata *fd) {
+    unsigned lvl = services_level(f, fd, "bancarella");
+    return lvl ? lvl + (farm_perk(f, PERK_STALL) ? 1u : 0u) : 0u; // miglioria "Bancarella grande"
+}
+
 // Vende una parte della domanda rimasta: le ore che restano fino alla chiusura se la dividono.
 static void stall_hour(farm *f, const farmdata *fd, int64_t t, int hour, sim_report *rep) {
-    unsigned lvl = services_level(f, fd, "bancarella");
+    unsigned lvl = services_stall_slots(f, fd);
     for (unsigned k = 0; k < lvl && k < FARM_STALLS; k++) {
         const farm_stall *st = &f->sv.stalls[k];
         if (st->res < 0 || !market_sells(fd, st->res)) continue;
@@ -166,7 +173,7 @@ unsigned services_ships_week(const farm *f, const farmdata *fd) {
     if (!lvl) return 0;
     town_fx fx;
     town_effects(f, fd, &fx);
-    return lvl + fx.dock;
+    return lvl + fx.dock + (farm_perk(f, PERK_SHIP) ? 1u : 0u); // miglioria "Gru del Molo"
 }
 
 unsigned services_ships_left(const farm *f, const farmdata *fd, int64_t now) {
@@ -197,8 +204,9 @@ serv_status services_ship(farm *f, const farmdata *fd, int res, unsigned stars, 
     int32_t week = orders_week(now);
     if (f->sv.ship_week != week) f->sv.ship_week = week, f->sv.ships_week_n = 0;
     f->sv.ships_week_n++;
-    f->sv.ships[slot] = (farm_ship){(int16_t)res, (uint8_t)stars, (uint16_t)qty, services_ship_pay(fd, res, stars, qty),
-                                    now, now + (int64_t)days * SIM_MINUTES_PER_DAY};
+    uint32_t pay = services_ship_pay(fd, res, stars, qty);
+    if (farm_challenge(f, CHAL_HALF_MARKET)) pay = (uint32_t)((float)pay * LEGACY_HALF_MARKET + 0.5f);
+    f->sv.ships[slot] = (farm_ship){(int16_t)res, (uint8_t)stars, (uint16_t)qty, pay, now, now + (int64_t)days * SIM_MINUTES_PER_DAY};
     return SERV_OK;
 }
 
