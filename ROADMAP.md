@@ -1,6 +1,6 @@
-# Pokéfattoria — progetto
+# Pokéfattoria — ROADMAP
 
-> Bozza di progetto, 18/12/2026. App separata per 3DS, compagna della Pokébanca.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fase 1 in corso** (ramo, nucleo copiato dalla Pokébanca, prototipo dei rischi in `project/source/main.c`).
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 

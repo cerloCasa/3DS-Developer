@@ -1,0 +1,41 @@
+# Build per PC del nucleo della Pokebanca (gcc dell'immagine Docker).
+#
+#   make -C tests            compila pkdump, romdump, libtest, banktest, edittest
+#   banktest <file.sav> <cartella>   prova banca e scritture su copie del salvataggio
+#   make -C tests clean
+
+CC      ?= gcc
+CFLAGS  := -std=c11 -Wall -Wextra -O2 -g -I../source/core
+CORE    := $(wildcard ../source/core/*.c)
+DEPS    := $(CORE) $(wildcard ../source/core/*.h)
+
+all: pkdump romdump libtest banktest edittest eggdump shoptest searchtest
+
+pkdump: pkdump.c $(DEPS)
+	$(CC) $(CFLAGS) -o $@ pkdump.c $(CORE)
+
+romdump: romdump.c $(DEPS)
+	$(CC) $(CFLAGS) -o $@ romdump.c $(CORE)
+
+libtest: libtest.c ../source/library.c ../source/library.h $(DEPS)
+	$(CC) $(CFLAGS) -I../source -o $@ libtest.c ../source/library.c $(CORE)
+
+banktest: banktest.c $(DEPS)
+	$(CC) $(CFLAGS) -o $@ banktest.c $(CORE)
+
+edittest: edittest.c ../source/library.c ../source/library.h $(DEPS)
+	$(CC) $(CFLAGS) -I../source -o $@ edittest.c ../source/library.c $(CORE)
+
+eggdump: eggdump.c ../source/library.c ../source/library.h $(DEPS)
+	$(CC) $(CFLAGS) -I../source -o $@ eggdump.c ../source/library.c $(CORE)
+
+clean:
+	rm -f pkdump romdump libtest banktest edittest eggdump shoptest searchtest
+
+.PHONY: all clean
+
+shoptest: shoptest.c $(DEPS)
+	$(CC) $(CFLAGS) -o $@ shoptest.c $(CORE)
+
+searchtest: searchtest.c ../source/library.c ../source/library.h $(DEPS)
+	$(CC) $(CFLAGS) -I../source -o $@ searchtest.c ../source/library.c $(CORE)

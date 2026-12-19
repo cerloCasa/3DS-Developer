@@ -1,20 +1,20 @@
 # Software-Manifest - informazioni sull'app
 
 # Nome dei file generati (hello3ds.3dsx, hello3ds.cia): niente spazi.
-NAME = hello3ds
+NAME = pokefattoria
 
 # Come compare l'app nel menu HOME e nell'Homebrew Launcher.
-TITLE = Hello 3DS
-DESCRIPTION = Esempio citro2d
-AUTHOR = 3DS-Developer
+TITLE = Pokéfattoria
+DESCRIPTION = Fattoria Pokémon, compagna della Pokébanca
+AUTHOR = Cerlo
 
 # Codice prodotto: CTR-H- seguito da 4 lettere o cifre.
-PRODUCT_CODE = CTR-H-HELO
+PRODUCT_CODE = CTR-H-PKFT
 
 # ID univoco dell'app, in esadecimale fra 0x00300 e 0xF7FFF.
 # Deve essere diverso da quello di ogni altra app installata,
 # altrimenti installando il .cia la sovrascrivi.
-UNIQUE_ID = 0xB3D5A
+UNIQUE_ID = 0xC40E5
 
 # Versione dell'app nel formato MAGGIORE.MINORE.PATCH (es. 1.2.0).
 # Limiti del .cia: MAGGIORE e MINORE fra 0 e 63, PATCH fra 0 e 15.

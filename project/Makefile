@@ -76,12 +76,12 @@ RSF             :=  meta/app.rsf
 # Cartelle
 #---------------------------------------------------------------------------------
 BUILD       :=  build
-SOURCES     :=  source
+SOURCES     :=  source source/core
 DATA        :=  data
-INCLUDES    :=  include
+INCLUDES    :=  include source/core
 GRAPHICS    :=  gfx
 GFXBUILD    :=  $(BUILD)
-#ROMFS      :=  romfs
+ROMFS       :=  romfs
 
 #---------------------------------------------------------------------------------
 # Opzioni di compilazione
