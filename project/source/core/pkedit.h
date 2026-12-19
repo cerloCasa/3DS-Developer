@@ -99,3 +99,30 @@ pke_egg_check pke_egg_species_ok(const gbarom *rom, unsigned species, bool has_p
 // gender: 'M', 'F' o 'N' (solo per le specie senza genere).
 pke_status pke_egg_build(uint8_t rec[58], const gamedata *gd, const gbarom *rom, const pke_trainer *t, unsigned species,
                          char gender, unsigned nature, uint32_t seed);
+
+// --- Pokefattoria: Pokemon creati, EXP ed evoluzioni ------------------------------------
+typedef struct {
+    uint16_t species;
+    uint8_t level;          // 1..100
+    uint32_t pid;           // punto di partenza: natura, genere e slot dell'abilita' restano
+    bool shiny;             // se vero e il PID non lo e' con questo allenatore, se ne cerca uno vicino
+    uint8_t ivs[6];         // PK_HP..PK_SPD, 0..31
+    bool hidden_ability;
+    uint16_t moves[4];      // tutte 0 = mosse iniziali del livello (dalla ROM)
+    uint8_t friendship;
+    const char *nickname;   // UTF-8, NULL o "" = nome della specie
+    uint8_t ball;           // numerazione del campo ball (0 = Poke Ball)
+    uint8_t met_level;      // 0 = schiuso da un uovo
+    uint8_t met_location;
+} pke_newmon;
+
+// Crea un record completo (non un uovo). PKE_NO_PID se il cromatico non si trova.
+pke_status pke_create_mon(uint8_t rec[58], const gamedata *gd, const gbarom *rom, const pke_trainer *t,
+                          const pke_newmon *n);
+// Aggiunge EXP (fino al livello 100) e impara le mosse dei livelli raggiunti negli
+// slot liberi, come pke_level_up. out->from == out->to se il livello non cambia.
+pke_status pke_add_exp(uint8_t *rec, const gamedata *gd, const gbarom *rom, uint32_t exp, pke_levelup *out);
+// Fa evolvere in `target`, che deve essere un'evoluzione diretta della specie.
+// Restano PID, IV, EV, amicizia e livello; il nome cambia solo se era quello della
+// specie; si imparano le mosse della nuova specie al livello attuale.
+pke_status pke_evolve(uint8_t *rec, const gamedata *gd, const gbarom *rom, unsigned target, pke_levelup *out);

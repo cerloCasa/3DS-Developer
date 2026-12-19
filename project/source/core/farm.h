@@ -92,11 +92,14 @@ typedef struct {
     int64_t last_cold;      // inizio dell'ultimo raffreddore (0 = mai)
     uint16_t exp_min;       // minuti di lavoro verso la prossima ora di EXP
     uint16_t friend_acc;    // verso il prossimo punto di amicizia, in FARM_FRIEND_UNIT
+    uint16_t egg_left;      // uova: minuti in un posto di lavoro che mancano alla schiusa
 } farm_mon;
 
 #define FARM_MON_FAVORITE 0x01
 #define FARM_MON_NICKNAMED 0x02 // soprannome scelto in fattoria (solo interni)
 #define FARM_MON_SHINY 0x04     // interno cromatico: il PID definitivo si sceglie alla prima spedizione
+#define FARM_MON_HIDDEN 0x08    // interno con l'abilita' nascosta
+#define FARM_MON_EGG 0x10       // uovo della pensione: occupa un letto e un posto, non lavora
 
 // Mestiere: punti guadagnati da un Pokemon (PID + ID allenatore) in un luogo,
 // FARM_JOB_POINTS_PER_MIN per minuto di lavoro (di piu' con lo Studioso).
@@ -163,6 +166,15 @@ typedef struct {
     uint32_t price;
 } farm_offer;
 
+// Pensione: ogni livello aggiunge una coppia di posti (posti 2k e 2k+1 = coppia k).
+#define FARM_DAYCARE_MAX 5
+typedef struct {
+    bool active;            // la coppia c'era al minuto precedente
+    uint32_t mon[2];        // id dei genitori: se cambiano, la catena riparte
+    int64_t next_egg;       // minuto del prossimo uovo
+    uint16_t chain;         // uova della stessa coppia (catena delle schiuse)
+} farm_daycare;
+
 // Piano di turno: le assegnazioni di tutta la fattoria, con un orario facoltativo.
 #define FARM_PLANS 4
 #define FARM_PLAN_NAME 16
@@ -200,6 +212,7 @@ typedef struct {
     unsigned offer_count;
     farm_offer offers[FARM_OFFERS_MAX];
     farm_plan plans[FARM_PLANS];
+    farm_daycare daycare[FARM_DAYCARE_MAX];
 } farm;
 
 typedef enum {
@@ -256,7 +269,13 @@ typedef enum {
     ASSIGN_NO_SLOT,     // posto oltre quelli del livello
     ASSIGN_TAKEN,       // posto occupato
     ASSIGN_NOT_WORK,    // luogo di servizio
+    ASSIGN_NO_ROM,      // la pensione serve i dati della ROM
+    ASSIGN_NOT_HERE,    // uova e prestiti non vanno in pensione
 } farm_assign_result;
+
+// La pensione e' l'unico luogo di servizio con dei posti (2 per livello).
+bool farm_is_daycare(const farmdata *fd, int place);
+unsigned farm_place_slots(const farm *f, const farmdata *fd, int place);
 
 farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int place, unsigned slot);
 void farm_unassign(farm *f, unsigned mon);
@@ -272,6 +291,7 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice);
 // Mestiere: punti in un luogo e livello corrispondente (1..10).
 uint32_t farm_job_points(const farm *f, uint32_t pid, uint32_t otid, int place);
 unsigned farm_job_level(uint32_t points);
+uint32_t farm_job_points_for(unsigned level); // punti minimi del livello
 // Indice della voce di mestiere (la crea se manca e create e' vero), -1 se assente.
 int farm_job_index(farm *f, uint32_t pid, uint32_t otid, int place, bool create);
 // Punti aggiunti al mestiere (crea la voce se manca).
@@ -295,6 +315,9 @@ unsigned farm_beds_used(const farm *f);
 fd_flavor farm_liked_flavor(const farm_mon *m);
 fd_flavor farm_disliked_flavor(const farm_mon *m);
 
+static inline bool farm_mon_is_egg(const farm_mon *m) { return (m->flags & FARM_MON_EGG) != 0; }
+bool farm_mon_has_hidden(const farm_mon *m); // abilita' nascosta (interni: flag; banca: record)
+char farm_mon_gender(const farm_mon *m, const gamedata *gd); // 'M', 'F', 'N'
 bool farm_mon_is_cold(const farm_mon *m, int64_t now);
 bool farm_mon_is_veteran(const farm_mon *m);
 // Malus dell'umore in percentuale (0, 5, 10, 15) per chi lavora nel suo luogo da troppi giorni.
@@ -307,6 +330,10 @@ typedef enum {
     ACT_NOT_WORKING,    // gli strumenti si danno solo ai Pokemon al lavoro
     ACT_NOT_INTERNAL,   // i Pokemon della banca non si rinominano
     ACT_BAD_NAME,       // caratteri fuori dal set Gen3 o piu' di 10
+    ACT_EGG,            // un uovo non mangia, non tiene strumenti e non si rinomina
+    ACT_NO_ROM,         // servono i dati della ROM
+    ACT_MAX_LEVEL,      // gia' al livello 100
+    ACT_NO_EFFECT,      // la pietra non fa evolvere questo Pokemon
 } farm_action;
 
 // Dà un cibo dal magazzino (energia, amicizia, effetti e gusti), all'ora f->last_seen.

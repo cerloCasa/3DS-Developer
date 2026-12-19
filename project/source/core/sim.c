@@ -1,5 +1,7 @@
 #include "sim.h"
 
+#include "nursery.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -192,6 +194,8 @@ typedef struct {
     unsigned *wn;
     near_pair *near;
     unsigned near_count;
+    unsigned mon_count; // Pokemon all'inizio dello stato (quelli nuovi entrano dal minuto dopo)
+    bool dirty;         // assegnazioni, uova o mosse cambiate: lo stato va rifatto
     unsigned *far;      // coppie di amici con il compagno in un altro luogo (o via)
     unsigned far_count;
 } sim_state;
@@ -220,6 +224,11 @@ static bool distinct_types(const uint32_t *fav, unsigned n, unsigned k, uint32_t
     return false;
 }
 
+// Lavora davvero: in un campo o in un laboratorio, e non e' un uovo.
+static bool is_worker(const farmdata *fd, const farm_mon *m) {
+    return m->place >= 0 && fd->places[m->place].kind != PLACE_SERVICE && !farm_mon_is_egg(m);
+}
+
 static void state_free(sim_state *S) {
     free(S->mc);
     free(S->wk);
@@ -234,6 +243,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
     S->f = f;
     S->fd = fd;
     S->gd = gd;
+    S->mon_count = f->mon_count;
     unsigned nm = f->mon_count ? f->mon_count : 1, np = f->place_count ? f->place_count : 1;
     S->mc = calloc(nm, sizeof(*S->mc));
     S->wk = calloc(np, sizeof(*S->wk));
@@ -245,7 +255,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
     for (unsigned slot = 0; slot < MAX_WORKERS; slot++)
         for (unsigned i = 0; i < f->mon_count; i++) {
             const farm_mon *m = &f->mons[i];
-            if (m->place >= 0 && m->slot == slot && S->wn[m->place] < MAX_WORKERS)
+            if (is_worker(fd, m) && m->slot == slot && S->wn[m->place] < MAX_WORKERS)
                 S->wk[m->place][S->wn[m->place]++] = i;
         }
     for (unsigned i = 0; i < f->mon_count; i++) {
@@ -254,7 +264,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
         c->types = mon_types(gd, m->species);
         c->traits = farm_traits(m->pid);
         c->job = -1;
-        if (m->place < 0) continue;
+        if (!is_worker(fd, m)) continue;
         c->fixed = sim_mon_static(f, fd, gd, i);
         c->job = farm_job_index(f, m->pid, m->otid, m->place, create);
     }
@@ -408,7 +418,7 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
 }
 
 float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int64_t minute) {
-    if (mon >= f->mon_count || f->mons[mon].place < 0) return 0.0f;
+    if (mon >= f->mon_count || !is_worker(fd, &f->mons[mon])) return 0.0f;
     sim_state S;
     if (!state_init(&S, (farm *)f, fd, gd, false)) return 0.0f;
     tctx c;
@@ -425,11 +435,17 @@ float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsign
 #define EXP_PER_HOUR_PER_LEVEL 8u
 #define SALT_COLD 0x434F4C44u
 
+static bool makes_pokemon(const farmdata *fd, const fd_recipe *r) { return fd->res[r->product].cat == RES_POKEMON; }
+
 static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     farm_place *fp = &f->places[place];
     if (fp->batch || fp->choice < 0) return fp->batch;
     const fd_recipe *r = &fd->recipes[fp->choice];
-    if (farm_stock_total(&fp->deposit) + r->qty > farm_capacity(f, place)) return false;
+    if (makes_pokemon(fd, r)) {
+        if (!fd->rom || !fd->fossil_count) return false; // Laboratorio fossili chiuso senza ROM
+    } else if (farm_stock_total(&fp->deposit) + r->qty > farm_capacity(f, place)) {
+        return false;
+    }
     for (unsigned i = 0; i < r->n_in; i++)
         if (farm_stock_count(&f->stock, r->in[i].res) < r->in[i].qty) return false;
     for (unsigned i = 0; i < r->n_in; i++) farm_stock_take(&f->stock, r->in[i].res, r->in[i].qty);
@@ -443,7 +459,7 @@ static void health_roll(farm *f, const farmdata *fd, const mon_cache *mc, const 
     int glacier = fd_place_find(fd, "ghiacciaio");
     for (unsigned i = 0; i < f->mon_count; i++) {
         farm_mon *m = &f->mons[i];
-        if (m->origin == MON_LOAN || farm_mon_is_cold(m, c->t)) continue;
+        if (m->origin == MON_LOAN || farm_mon_is_egg(m) || farm_mon_is_cold(m, c->t)) continue;
         if (m->last_cold && c->t - m->last_cold < 7 * SIM_MINUTES_PER_DAY) continue;
         unsigned chance = 15; // per mille
         if (c->w == WEATHER_RAIN || c->w == WEATHER_SNOW) chance += 10;
@@ -477,26 +493,35 @@ static void pairs_update(sim_state *S, const tctx *c) {
     }
 }
 
-static void gain_exp(farm *f, const farmdata *fd, const gamedata *gd, farm_mon *m, sim_report *rep) {
-    if (m->origin == MON_LOAN || ++m->exp_min < 60) return;
+// true se ha imparato mosse nuove (la resa delle mosse da lavoro puo' cambiare).
+static bool gain_exp(farm *f, const farmdata *fd, const gamedata *gd, farm_mon *m, sim_report *rep) {
+    if (m->origin == MON_LOAN || ++m->exp_min < 60) return false;
     m->exp_min = 0;
     const gd_species *sp = gd ? gd_species_get(gd, m->species) : NULL;
     uint32_t max = sp ? gd_exp_for_level(sp->growth, 100) : UINT32_MAX;
     uint32_t add = EXP_PER_HOUR_PER_LEVEL * f->places[m->place].level;
     m->exp = m->exp > max - add ? max : m->exp + add;
-    (void)fd;
-    if (!sp) return;
+    if (!sp) return false;
     uint8_t lvl = gd_level_from_exp(sp->growth, m->exp);
-    if (lvl > m->level) {
-        m->level = lvl;
-        rep->levelups++;
-    }
+    if (lvl <= m->level) return false;
+    unsigned from = m->level;
+    m->level = lvl;
+    rep->levelups++;
+    // I Pokemon interni imparano subito le mosse (negli slot liberi); quelli della
+    // banca le imparano al rientro, con pke_add_exp.
+    unsigned learned = nursery_learn(m, fd, from, NULL);
+    rep->moves_learned += learned;
+    return learned > 0;
 }
 
 static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep) {
     farm *f = S->f;
     farm_mon *m = &f->mons[i];
     const mon_cache *mc = &S->mc[i];
+    if (farm_mon_is_egg(m)) {
+        if (nursery_egg_minute(f, S->fd, S->gd, i, rep)) S->dirty = true;
+        return;
+    }
     // Gli effetti del cibo durano ore vere.
     if (m->buff_soup) m->buff_soup--;
     if (m->buff_icecream) m->buff_icecream--;
@@ -517,7 +542,7 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     m->work_min++;
     if (mc->job >= 0 && !farm_mon_is_cold(m, c->t))
         f->jobs[mc->job].points += (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
-    gain_exp(f, S->fd, S->gd, m, rep);
+    if (gain_exp(f, S->fd, S->gd, m, rep)) S->dirty = true;
     // +1 ogni 2 ore: 20 unita' al minuto, di piu' con Sciarpa colorata e Chic Ball.
     m->friend_acc += (uint16_t)(20.0f * (tool ? tool->friend : 1.0f) + 0.5f);
     if (m->friend_acc >= FARM_FRIEND_UNIT) {
@@ -585,7 +610,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             }
         }
 
-        for (unsigned i = 0; i < f->mon_count; i++) S.mc[i].working = false;
+        for (unsigned i = 0; i < S.mon_count; i++) S.mc[i].working = false;
         for (unsigned p = 0; p < f->place_count; p++) {
             farm_place *fp = &f->places[p];
             const fd_place *pd = &fd->places[p];
@@ -615,7 +640,18 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             } else {
                 const fd_recipe *r = &fd->recipes[fp->choice];
                 fp->progress += sum / 60.0f;
-                if (fp->progress >= r->hours) {
+                if (makes_pokemon(fd, r)) {
+                    // Fossile rianimato: serve un letto libero, altrimenti la partita aspetta.
+                    if (fp->progress < r->hours) continue;
+                    fp->progress = r->hours;
+                    uint32_t seed = sim_day_seed(c.d.year, c.d.month, c.d.day, 0x464F5353u ^ (uint32_t)t ^ p);
+                    if (nursery_fossil(f, fd, gd, seed) < 0) continue;
+                    rep->fossils++;
+                    rep->batches++;
+                    fp->batch = false;
+                    fp->progress = 0.0f;
+                    S.dirty = true;
+                } else if (fp->progress >= r->hours) {
                     farm_stock_add(&fp->deposit, r->product, 1, r->qty);
                     if (r->product < 128) rep->produced[r->product] += r->qty;
                     rep->batches++;
@@ -626,8 +662,16 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             }
         }
         pairs_update(&S, &c);
-        for (unsigned i = 0; i < f->mon_count; i++) mon_minute(&S, i, &c, rep);
+        for (unsigned i = 0; i < S.mon_count; i++) mon_minute(&S, i, &c, rep);
+        if (nursery_daycare_minute(f, fd, gd, t, rep)) S.dirty = true;
         rep->simulated++;
+        if (S.dirty) {
+            state_free(&S);
+            if (!state_init(&S, f, fd, gd, true)) {
+                f->last_seen = t;
+                return;
+            }
+        }
     }
     f->last_seen = now;
     state_free(&S);

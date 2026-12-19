@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "gen3text.h"
 #include "pk.h"
 #include "unbound.h"
 
@@ -189,6 +190,9 @@ static bool knows(const uint16_t m[4], uint16_t move) {
     return false;
 }
 
+static void learn_range(uint8_t *rec, const gbarom *rom, unsigned species, unsigned lv, unsigned to,
+                        pke_levelup *out);
+
 pke_status pke_level_up(uint8_t *rec, const gamedata *gd, const gbarom *rom, unsigned levels, pke_levelup *out) {
     memset(out, 0, sizeof(*out));
     if (!levels) return PKE_BAD_ARGS;
@@ -201,13 +205,19 @@ pke_status pke_level_up(uint8_t *rec, const gamedata *gd, const gbarom *rom, uns
     out->from = lv;
     out->to = to;
     wr32(rec + R_EXP, gd_exp_for_level(s->growth, to));
+    learn_range(rec, rom, rd16(rec + R_SPECIES), lv, to, out);
+    return PKE_OK;
+}
 
+// Mosse dei livelli (lv, to] negli slot liberi; le altre si contano come saltate.
+static void learn_range(uint8_t *rec, const gbarom *rom, unsigned species, unsigned lv, unsigned to,
+                        pke_levelup *out) {
     gbarom_learn ls[128];
-    unsigned n = rom ? gbarom_learnset(rom, rd16(rec + R_SPECIES), ls, 128) : 0;
+    unsigned n = rom ? gbarom_learnset(rom, species, ls, 128) : 0;
     uint16_t m[4];
     pke_moves(rec, m);
     for (unsigned i = 0; i < n; i++) {
-        if (ls[i].level <= lv || ls[i].level > to || knows(m, ls[i].move)) continue;
+        if (!ls[i].move || ls[i].level <= lv || ls[i].level > to || knows(m, ls[i].move)) continue;
         int free_slot = -1;
         for (int k = 0; k < 4 && free_slot < 0; k++)
             if (!m[k]) free_slot = k;
@@ -219,7 +229,6 @@ pke_status pke_level_up(uint8_t *rec, const gamedata *gd, const gbarom *rom, uns
         }
     }
     set_moves(rec, m);
-    return PKE_OK;
 }
 
 unsigned pke_learnable(const uint8_t *rec, const gbarom *rom, uint16_t *out, unsigned max) {
@@ -345,5 +354,112 @@ pke_status pke_egg_build(uint8_t rec[58], const gamedata *gd, const gbarom *rom,
 
     uint32_t ivs = xorshift(&rng) & 0x3FFFFFFFu; // 6 x 5 bit casuali
     wr32(rec + R_IVS, ivs | IV_EGG_BIT);         // abilita' nascosta: no
+    return PKE_OK;
+}
+
+// --- Pokefattoria ------------------------------------------------------------------
+
+static bool encode_name(const char *utf8, uint8_t out[10]) {
+    memset(out, 0xFF, 10);
+    return utf8 && utf8[0] && gen3_text_encode(utf8, out, 10);
+}
+
+pke_status pke_create_mon(uint8_t rec[58], const gamedata *gd, const gbarom *rom, const pke_trainer *t,
+                          const pke_newmon *n) {
+    const gd_species *s = gd_species_get(gd, n->species);
+    if (!s || !t) return PKE_NO_DATA;
+    if (n->level < 1 || n->level > 100) return PKE_BAD_ARGS;
+    for (int k = 0; k < 6; k++)
+        if (n->ivs[k] > 31) return PKE_BAD_ARGS;
+    uint8_t nick[10];
+    bool named = n->nickname && n->nickname[0] ? encode_name(n->nickname, nick) : encode_name(s->name, nick);
+    if (!named) return PKE_BAD_ARGS;
+
+    uint32_t pid = n->pid;
+    if (n->shiny && shiny_value(t->otid, pid) >= SHINY_THRESHOLD) {
+        char g = gender_of(pid, s->gender);
+        if (!pke_find_pid(pid, t->otid, pid % 25, true, g, s->gender, (int)(pid & 1), &pid)) return PKE_NO_PID;
+    }
+
+    memset(rec, 0, 58);
+    wr32(rec + R_PID, pid);
+    wr32(rec + R_OTID, t->otid);
+    memcpy(rec + R_NICK, nick, 10);
+    rec[R_LANG] = t->language;
+    rec[R_FLAGS] = FLAG_HAS_SPECIES;
+    memcpy(rec + R_OTNAME, t->ot_name, 7);
+    wr16(rec + R_SPECIES, n->species);
+    wr32(rec + R_EXP, gd_exp_for_level(s->growth, n->level));
+    rec[R_FRIEND] = n->friendship;
+    rec[R_BALL] = n->ball ? n->ball : BALL_POKE;
+    rec[R_METLOC] = n->met_location;
+    wr16(rec + R_ORIGINS,
+         (uint16_t)((n->met_level & 0x7F) | ((t->game & 0xF) << 7) | ((t->ot_gender & 1) << 15)));
+
+    uint16_t m[4];
+    memcpy(m, n->moves, sizeof(m));
+    if (!m[0] && !m[1] && !m[2] && !m[3]) {
+        gbarom_learn ls[128];
+        unsigned cnt = rom ? gbarom_learnset(rom, n->species, ls, 128) : 0;
+        for (unsigned i = 0; i < cnt && ls[i].level <= n->level; i++) {
+            if (!ls[i].move || knows(m, ls[i].move)) continue;
+            int k = 0;
+            while (k < 4 && m[k]) k++;
+            if (k == 4) {
+                memmove(m, m + 1, 3 * sizeof(m[0]));
+                k = 3;
+            }
+            m[k] = ls[i].move;
+        }
+    }
+    set_moves(rec, m);
+
+    uint32_t ivs = 0;
+    for (int k = 0; k < 6; k++) ivs |= (uint32_t)n->ivs[k] << (5 * k);
+    if (n->hidden_ability) ivs |= 1u << 31;
+    wr32(rec + R_IVS, ivs);
+    return PKE_OK;
+}
+
+pke_status pke_add_exp(uint8_t *rec, const gamedata *gd, const gbarom *rom, uint32_t exp, pke_levelup *out) {
+    memset(out, 0, sizeof(*out));
+    if (pke_is_egg(rec)) return PKE_EGG;
+    const gd_species *s = species_of(rec, gd);
+    if (!s) return PKE_NO_DATA;
+    uint32_t cur = rd32(rec + R_EXP), max = gd_exp_for_level(s->growth, 100);
+    if (cur >= max) return PKE_LIMIT;
+    unsigned lv = gd_level_from_exp(s->growth, cur);
+    uint32_t now = exp > max - cur ? max : cur + exp;
+    wr32(rec + R_EXP, now);
+    out->from = lv;
+    out->to = gd_level_from_exp(s->growth, now);
+    if (out->to > lv) learn_range(rec, rom, rd16(rec + R_SPECIES), lv, out->to, out);
+    return PKE_OK;
+}
+
+pke_status pke_evolve(uint8_t *rec, const gamedata *gd, const gbarom *rom, unsigned target, pke_levelup *out) {
+    memset(out, 0, sizeof(*out));
+    if (pke_is_egg(rec)) return PKE_EGG;
+    const gd_species *s = species_of(rec, gd), *ns = gd_species_get(gd, target);
+    if (!s || !ns || !rom) return PKE_NO_DATA;
+    gbarom_evo ev[GBAROM_EVOS_MAX];
+    unsigned ne = gbarom_evolutions(rom, rd16(rec + R_SPECIES), ev);
+    bool ok = false;
+    for (unsigned k = 0; k < ne; k++) ok |= ev[k].target == target;
+    if (!ok) return PKE_BAD_ARGS;
+
+    unsigned lv = gd_level_from_exp(s->growth, rd32(rec + R_EXP));
+    uint8_t old_name[10];
+    bool species_name = encode_name(s->name, old_name) && !memcmp(old_name, rec + R_NICK, 10);
+    wr16(rec + R_SPECIES, (uint16_t)target);
+    // Stesso livello anche se la curva di crescita cambia.
+    uint32_t lo = gd_exp_for_level(ns->growth, lv);
+    uint32_t hi = lv < 100 ? gd_exp_for_level(ns->growth, lv + 1) - 1 : lo;
+    uint32_t exp = rd32(rec + R_EXP);
+    wr32(rec + R_EXP, exp < lo ? lo : exp > hi ? hi : exp);
+    uint8_t nick[10];
+    if (species_name && encode_name(ns->name, nick)) memcpy(rec + R_NICK, nick, 10);
+    out->from = out->to = lv;
+    if (lv > 0) learn_range(rec, rom, target, lv - 1, lv, out);
     return PKE_OK;
 }

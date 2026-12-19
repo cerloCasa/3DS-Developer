@@ -1,6 +1,6 @@
 # Risorse e prodotti della Pokefattoria. Colonne separate da tab:
 # chiave	categoria	prezzo base	domanda giornaliera	campo	livello	unita'/ora	sapore	energia	nome_it	nome_en
-# categoria: grezza, prodotto, cibo, strumento, consumabile, oggetto, ball
+# categoria: grezza, prodotto, cibo, strumento, consumabile, oggetto, ball, pokemon (prodotto che non va in magazzino: il Laboratorio fossili da' un Pokemon)
 # campo, livello e unita'/ora solo per le risorse grezze (le altre: - 0 0).
 # sapore (piccante, aspro, dolce, secco, amaro, neutro, scelto) ed energia solo per il cibo.
 # Prezzi provvisori: si fissano nel bilanciamento (fase 9).
@@ -67,3 +67,4 @@ pokeball	ball	70	15	-	0	0	-	0	Poké Ball	Poké Ball
 megaball	ball	120	10	-	0	0	-	0	Mega Ball	Great Ball
 ultraball	ball	250	6	-	0	0	-	0	Ultra Ball	Ultra Ball
 chicball	ball	360	4	-	0	0	-	0	Chic Ball	Luxury Ball
+rianimato	pokemon	0	0	-	0	0	-	0	Pokémon fossile	Fossil Pokémon

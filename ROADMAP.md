@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatti i blocchi 1 e 2 di 4 (resa completa e stato dei Pokémon; piani di turno, Agenzia e congedo). I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatti i blocchi 1, 2 e 3 di 4 (resa completa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni). I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1014,7 +1014,7 @@ Il documento lasciava aperti alcuni dettagli. Il nucleo li fissa così, e il bil
 La fase 3 è divisa in 4 blocchi:
 1. Resa completa e stato dei Pokémon — **fatto**.
 2. Piani di turno, Agenzia con fasce e cromatici, congedo — **fatto**.
-3. Pensione e uova, catena delle schiuse, eredità del mestiere, fossili, Caramelle Rare e pietre (`pke_create_mon`, `pke_add_exp`, `pke_evolve`, servono la ROM).
+3. Pensione e uova, catena delle schiuse, eredità del mestiere, fossili, Caramelle Rare e pietre (`pke_create_mon`, `pke_add_exp`, `pke_evolve`, servono la ROM) — **fatto**.
 4. Esplorazioni, missioni di soccorso, prestiti, aure dei leggendari.
 
 Scelte del blocco 1:
@@ -1040,6 +1040,22 @@ Scelte del blocco 2:
 - **Prezzo**: dentro la fascia sale con il BST (70%) e con il livello (30%), arrotondato alle centinaia. Il cromatico costa ×5. Un Pokémon interno cromatico ha il flag `FARM_MON_SHINY`; il PID definitivo si sceglie alla spedizione in banca (fase 4).
 - **Congedo**: solo per Pokémon interni non preferiti. Dà il 20% del prezzo di fascia (×5 se cromatico) e 3 unità di una risorsa a caso del luogo con più punti di mestiere: nei campi tra le risorse sbloccate al livello attuale, nei laboratori tra i prodotti delle ricette sbloccate. Chi non ha mai lavorato dà solo denaro.
 - **Piani di turno**: 4 piani con nome e orario facoltativo. A ogni ora piena la simulazione applica, in ordine, i piani di quell'ora, prima di calcolare il minuto, e ricostruisce lo stato. Il risultato non cambia se l'avanzamento si ferma proprio su un'ora piena. Il riepilogo conta i piani applicati e i posti rimasti vuoti.
+
+Scelte del blocco 3:
+
+- **Dati della ROM in memoria** (`farmrom.c`): BST, gruppi uova, cicli di schiusa, evoluzioni e mosse per livello di tutte le specie si leggono una volta all'avvio. L'app li collega a `farmdata.rom`; la simulazione non legge mai il file della ROM. Senza ROM la pensione e il Laboratorio fossili restano chiusi e le mosse non si imparano. Il tempo di lettura sul 3DS va misurato.
+- **Pensione**: è l'unico luogo di servizio con dei posti, 2 per livello (i posti 2k e 2k+1 sono la coppia k). Uova e prestiti non ci vanno. Chi è in pensione riposa e non prende EXP.
+- **Compatibilità**: niente uova, leggendari, gruppo Sconosciuto (anche i baby) o due Ditto. Con un Ditto va bene qualsiasi altro Pokémon, anche senza sesso; altrimenti servono sesso opposto e un gruppo in comune.
+- **Specie dell'uovo**: la forma base della madre, o del genitore che non è Ditto, risalendo l'evoluzione fino in fondo (Pikachu dà Pichu). Gli incensi non esistono in fattoria.
+- **Uova**: ogni coppia ne fa una ogni 12–24 ore (tempo dal seme). Un uovo pronto aspetta se mancano il cibo (2 Frullati o 1 Torta) o un letto libero. L'uovo è un Pokémon interno con il flag `FARM_MON_EGG`: occupa un letto, si mette in un posto di lavoro dove non lavora, e si schiude dopo **un'ora per ciclo** di schiusa della specie (Magikarp 5 ore, Dratini 40). Appena nato ha livello 1, le mosse iniziali e amicizia 120.
+- **Eredità**: la Pietrastante e il Filo Rosso sono strumenti della fattoria (`strumenti.tsv`) che in pensione non si consumano. Natura dalla Pietrastante (a caso se la tengono tutti e due), 3 IV dai genitori (5 con il Filo Rosso) su statistiche diverse, abilità nascosta al 60% dalla madre o dal genitore non Ditto.
+- **Catena delle schiuse**: conta le uova **deposte** dalla stessa coppia (non quelle schiuse). Si azzera se cambia un genitore, ma non se la coppia esce e poi torna in pensione.
+- **Eredità del mestiere**: livello del genitore migliore diviso 3 (massimo 3), +1 se entrambi hanno mestiere 6 o più in quel luogo. Il livello 1 non dà nulla, perché è quello di partenza. Il mestiere si lega al PID dell'uovo: quando un interno cromatico riceve il PID definitivo, nella fase 4, i suoi mestieri vanno spostati sul PID nuovo.
+- **Fossili**: la ricetta del Laboratorio fossili ha come prodotto la risorsa `rianimato` (categoria `pokemon`), che non va in magazzino: a fine partita nasce un Pokémon interno di livello 5, preso a caso da `fossili.tsv` (15 specie, compresi i fossili della Gen 8). Senza un letto libero la partita finita aspetta.
+- **Mosse**: i Pokémon interni che salgono di livello lavorando imparano subito le mosse negli slot liberi; le altre si saltano. Quelli della banca le imparano al rientro con `pke_add_exp`.
+- **Caramella Rara**: +1 livello con le mosse nuove. **Pietre**: si cerca un'evoluzione con lo strumento del gioco che ha lo stesso nome inglese della risorsa (metodo CFRU 7; "solo femmine" controllato, altre condizioni no). Restano PID, mestiere, amicizia, livello e soprannome; il nome cambia solo se era quello della specie.
+- **Record**: `pke_create_mon` crea un record completo da un interno, cercando un PID cromatico vicino se serve. `pke_add_exp` aggiunge EXP con le mosse; `pke_evolve` fa evolvere un record. Serviranno nella fase 4 per le spedizioni e i rientri.
+- **Test**: le parti del blocco 3 si provano con la ROM vera (`FARMTEST_ROM`); senza ROM si saltano.
 
 ## Fasi
 

@@ -14,9 +14,13 @@
 #include "gamedata.h"
 #include "gbarom.h"
 #include "gen3text.h"
+#include "farmrom.h"
+#include "nursery.h"
+#include "pkedit.h"
 #include "roster.h"
 #include "savefile.h"
 #include "sim.h"
+#include "unbound.h"
 
 static int g_fail, g_checks;
 
@@ -714,6 +718,8 @@ static void test_files(void) {
 static uint16_t *BST;
 static unsigned BST_N;
 static bool BST_ROM;
+static gbarom ROM;      // aperta per tutto il test se BST_ROM
+static farmrom FROM;
 
 // BST dalla ROM se c'e' (variabile FARMTEST_ROM), altrimenti una tabella sintetica.
 static void load_bst(void) {
@@ -729,8 +735,9 @@ static void load_bst(void) {
             for (int k = 0; k < 6; k++) sum += b.base[k];
             BST[id] = (uint16_t)sum;
         }
-        gbarom_close(&rom);
-        BST_ROM = true;
+        ROM = rom;
+        BST_ROM = farmrom_load(&FROM, &ROM, &GD);
+        if (!BST_ROM) gbarom_close(&ROM);
     } else {
         for (unsigned id = 1; id < BST_N; id++) BST[id] = (uint16_t)(200 + (id * 37u) % 500);
     }
@@ -968,6 +975,364 @@ static void test_agency_file(void) {
     roster_pool_free(&pool);
 }
 
+
+// --- Pensione, uova, fossili, Caramelle e pietre (fase 3, blocco 3) -------------------
+
+// Pokemon interno del sesso voluto ('M', 'F' o 0 = qualsiasi).
+static int add_mon(farm *f, const char *name, unsigned level, char gender, uint32_t from) {
+    static const uint8_t IV[6] = {10, 10, 10, 10, 10, 10};
+    unsigned sp = species_id(name);
+    for (uint32_t pid = from;; pid += 7) {
+        farm_mon tmp = {0};
+        tmp.species = (uint16_t)sp;
+        tmp.pid = pid;
+        if (!gender || farm_mon_gender(&tmp, &GD) == gender) {
+            int m = farm_add_internal(f, &GD, (uint16_t)sp, (uint8_t)level, pid, IV);
+            farmrom_initial_moves(&FROM, sp, level, f->mons[m].moves);
+            return m;
+        }
+    }
+}
+
+static int free_slot(const farm *f, int place) {
+    for (unsigned s = 0; s < farm_place_slots(f, &FD, place); s++)
+        if (farm_slot_mon(f, place, s) < 0) return (int)s;
+    return -1;
+}
+
+static void daycare_farm(farm *f, bool knot) {
+    farm_new(f, &FD, &GD, T0);
+    f->places[P("pensione")].owned = true;
+    f->places[P("dormitorio")].level = 5;
+    int a = add_mon(f, "Charizard", 36, 'F', 100);
+    int b = add_mon(f, "Ditto", 30, 0, 200);
+    for (int k = 0; k < 6; k++) f->mons[a].ivs[k] = 31, f->mons[b].ivs[k] = 31;
+    farm_assign(f, &FD, (unsigned)a, P("pensione"), 0);
+    farm_assign(f, &FD, (unsigned)b, P("pensione"), 1);
+    farm_stock_add(&f->stock, R("torta"), 1, 50);
+    farm_stock_add(&f->stock, R("pietrastante"), 1, 1);
+    farm_give_tool(f, &FD, (unsigned)a, R("pietrastante"));
+    if (knot) {
+        farm_stock_add(&f->stock, R("filorosso"), 1, 1);
+        farm_give_tool(f, &FD, (unsigned)b, R("filorosso"));
+    }
+    farm_job_add(f, f->mons[a].pid, f->mons[a].otid, P("orto"), farm_job_points_for(9));
+}
+
+static void test_farmrom(void) {
+    printf("dati della ROM per la fattoria\n");
+    unsigned charm = species_id("Charmander"), meleon = species_id("Charmeleon"), izard = species_id("Charizard");
+    CHECK(FROM.prevo[meleon] == charm && FROM.prevo[izard] == meleon && !FROM.prevo[charm], "evoluzioni di Charmander");
+    CHECK(farmrom_base(&FROM, izard) == charm, "forma base di Charizard");
+    CHECK(FROM.egg_cycles[charm] >= 5 && FROM.egg_cycles[charm] <= 40, "cicli di Charmander %u", FROM.egg_cycles[charm]);
+    CHECK(farmrom_is_ditto(&FROM, species_id("Ditto")) && !farmrom_is_ditto(&FROM, charm), "Ditto");
+    CHECK(farmrom_undiscovered(&FROM, species_id("Mewtwo")) && farmrom_undiscovered(&FROM, species_id("Pichu")),
+          "gruppo Sconosciuto");
+    uint16_t m[4];
+    farmrom_initial_moves(&FROM, charm, 1, m);
+    CHECK(m[0] != 0, "Charmander senza mosse al livello 1");
+    CHECK(FD.fossil_count == 15 && FD.fossil_unknown == 0, "%u fossili, %u sconosciuti", FD.fossil_count,
+          FD.fossil_unknown);
+}
+
+static void test_breeding(void) {
+    printf("pensione e uova\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int cm = add_mon(&f, "Charmander", 20, 'M', 1), cf = add_mon(&f, "Charmander", 20, 'F', 1);
+    int cm2 = add_mon(&f, "Charmander", 20, 'M', 5000), sq = add_mon(&f, "Squirtle", 20, 'F', 1);
+    int pg = add_mon(&f, "Pidgey", 20, 'F', 1), dt = add_mon(&f, "Ditto", 20, 0, 1), dt2 = add_mon(&f, "Ditto", 20, 0, 9);
+    int mw = add_mon(&f, "Mewtwo", 70, 0, 1), pc = add_mon(&f, "Pichu", 5, 'F', 1);
+    struct {
+        int a, b;
+        breed_check want;
+    } cases[] = {
+        {cm, cf, BREED_OK}, {cm, cm2, BREED_GENDER}, {cm, sq, BREED_OK}, {cm, pg, BREED_GROUP},
+        {cm, dt, BREED_OK}, {dt, dt2, BREED_DITTOS}, {mw, dt, BREED_LEGEND}, {pc, cm, BREED_UNDISCOVERED},
+    };
+    for (unsigned k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+        breed_check got = nursery_compatible(&f, &FD, &GD, (unsigned)cases[k].a, (unsigned)cases[k].b);
+        CHECK(got == cases[k].want, "caso %u: %s invece di %s", k, nursery_check_str(got),
+              nursery_check_str(cases[k].want));
+    }
+    CHECK(nursery_egg_species(&f, &FD, &GD, (unsigned)cm, (unsigned)sq) == species_id("Squirtle"), "uovo della madre");
+    CHECK(nursery_chain_mult(0) == 1 && nursery_chain_mult(5) == 2 && nursery_chain_mult(15) == 4 &&
+              nursery_chain_mult(30) == 6 && nursery_chain_mult(500) == 6,
+          "catena delle schiuse");
+    // Senza ROM la pensione e' chiusa.
+    f.places[P("pensione")].owned = true;
+    FD.rom = NULL;
+    CHECK(farm_assign(&f, &FD, (unsigned)cm, P("pensione"), 0) == ASSIGN_NO_ROM, "pensione senza ROM");
+    FD.rom = &FROM;
+    CHECK(farm_assign(&f, &FD, (unsigned)cm, P("pensione"), 2) == ASSIGN_NO_SLOT, "terzo posto al livello 1");
+    CHECK(farm_assign(&f, &FD, (unsigned)cm, P("pensione"), 1) == ASSIGN_OK, "posto in pensione");
+    farm_free(&f);
+
+    // Una coppia con la Pietrastante: uova ogni 12-24 ore, con la natura della madre.
+    daycare_farm(&f, false);
+    int mom = mon_by_name(&f, "Charizard");
+    unsigned nature = farm_mon_nature(&f.mons[mom]);
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 12 * 60 - 1, &rep);
+    CHECK(rep.eggs == 0, "uovo prima di 12 ore");
+    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY, &rep);
+    unsigned eggs = 0, nat_ok = 0, iv_ok = 0;
+    for (unsigned i = 0; i < f.mon_count; i++) {
+        const farm_mon *m = &f.mons[i];
+        if (!farm_mon_is_egg(m)) continue;
+        eggs++;
+        nat_ok += farm_mon_nature(m) == nature;
+        unsigned perfect = 0;
+        for (int k = 0; k < 6; k++) perfect += m->ivs[k] == 31;
+        iv_ok += perfect >= 3;
+        CHECK(m->species == species_id("Charmander") && m->level == 1 && m->place < 0, "uovo sbagliato");
+        CHECK(m->egg_left == FROM.egg_cycles[m->species] * 60u, "ore alla schiusa %u", m->egg_left);
+        CHECK(farm_job_level(farm_job_points(&f, m->pid, m->otid, P("orto"))) == 3, "mestiere ereditato");
+    }
+    printf("  %u uova in 3 giorni\n", eggs);
+    CHECK(eggs >= 3 && eggs <= 6, "%u uova in 3 giorni", eggs);
+    CHECK(nat_ok == eggs && iv_ok == eggs, "natura %u/%u, IV %u/%u", nat_ok, eggs, iv_ok, eggs);
+    CHECK(farm_stock_count(&f.stock, R("torta")) == 50 - eggs, "torte consumate");
+    CHECK(f.daycare[0].chain == eggs, "catena %u", f.daycare[0].chain);
+
+    // Schiusa in un posto di lavoro.
+    int egg = -1;
+    for (unsigned i = 0; i < f.mon_count && egg < 0; i++)
+        if (farm_mon_is_egg(&f.mons[i])) egg = (int)i;
+    CHECK(farm_feed(&f, &FD, (unsigned)egg, R("torta")) == ACT_EGG, "un uovo mangia");
+    CHECK(farm_assign(&f, &FD, (unsigned)egg, P("pensione"), 2) == ASSIGN_NOT_HERE, "uovo in pensione");
+    int slot = free_slot(&f, P("orto"));
+    CHECK(farm_assign(&f, &FD, (unsigned)egg, P("orto"), (unsigned)slot) == ASSIGN_OK, "uovo nell'Orto");
+    uint32_t eid = f.mons[egg].id;
+    int64_t hatch = f.last_seen + f.mons[egg].egg_left;
+    farm_stock_take(&f.stock, R("torta"), farm_stock_count(&f.stock, R("torta"))); // niente piu' uova
+    farm_collect_all(&f); // l'Orto pieno non lavora
+    sim_advance(&f, &FD, &GD, hatch - 1, &rep);
+    egg = farm_mon_find(&f, eid);
+    CHECK(farm_mon_is_egg(&f.mons[egg]) && rep.eggs == 0, "schiuso troppo presto o uova senza cibo");
+    farm_collect_all(&f);
+    sim_advance(&f, &FD, &GD, hatch + 60, &rep);
+    const farm_mon *baby = &f.mons[egg];
+    CHECK(!farm_mon_is_egg(baby) && rep.hatched == 1, "non si e' schiuso");
+    CHECK(baby->moves[0] && baby->friendship >= NURSERY_HATCH_FRIENDSHIP && baby->level == 1, "piccolo appena nato");
+    CHECK(baby->work_min > 0, "il piccolo non lavora");
+    CHECK(!strcmp(baby->nickname, "Charmander"), "nome %s", baby->nickname);
+
+    // Cambiare un genitore azzera la catena; un letto in meno ferma le uova.
+    int d2 = add_mon(&f, "Ditto", 30, 0, 777);
+    int ditto = mon_by_name(&f, "Ditto");
+    farm_unassign(&f, (unsigned)ditto);
+    farm_assign(&f, &FD, (unsigned)d2, P("pensione"), 1);
+    farm_stock_add(&f.stock, R("torta"), 1, 50);
+    sim_advance(&f, &FD, &GD, f.last_seen + 2, &rep);
+    CHECK(f.daycare[0].active && f.daycare[0].chain == 0, "la catena non e' ripartita");
+    f.places[P("dormitorio")].level = 1;
+    sim_advance(&f, &FD, &GD, f.last_seen + 3 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(rep.eggs == 0, "uova con il Dormitorio pieno");
+    farm_free(&f);
+
+    // Filo Rosso: 5 IV dai genitori.
+    daycare_farm(&f, true);
+    sim_advance(&f, &FD, &GD, T0 + 4 * SIM_MINUTES_PER_DAY, &rep);
+    unsigned five = 0;
+    eggs = 0;
+    for (unsigned i = 0; i < f.mon_count; i++) {
+        if (!farm_mon_is_egg(&f.mons[i])) continue;
+        unsigned perfect = 0;
+        for (int k = 0; k < 6; k++) perfect += f.mons[i].ivs[k] == 31;
+        eggs++;
+        five += perfect >= 5;
+    }
+    CHECK(eggs && five == eggs, "Filo Rosso: %u/%u", five, eggs);
+    farm_free(&f);
+
+    // Determinismo con pensione e schiuse, salvando e ricaricando.
+    farm a, b;
+    daycare_farm(&a, false);
+    daycare_farm(&b, false);
+    for (farm *x = &a; x; x = x == &a ? &b : NULL) {
+        int e = add_mon(x, "Charmander", 1, 'M', 55);
+        x->mons[e].flags |= FARM_MON_EGG;
+        x->mons[e].egg_left = 600;
+        farm_assign(x, &FD, (unsigned)e, P("orto"), (unsigned)free_slot(x, P("orto")));
+    }
+    int64_t end = T0 + 3 * SIM_MINUTES_PER_DAY + 11;
+    sim_advance(&a, &FD, &GD, end, &rep);
+    CHECK(rep.hatched == 1 && rep.eggs >= 2, "determinismo: %u schiuse, %u uova", rep.hatched, rep.eggs);
+    srand(99);
+    while (b.last_seen < end) {
+        int64_t nx = b.last_seen + 1 + rand() % 500;
+        sim_advance(&b, &FD, &GD, nx > end ? end : nx, NULL);
+        farm t;
+        copy_farm(&t, &b);
+        farm_free(&b);
+        b = t;
+    }
+    CHECK(same_state(&a, &b), "la pensione rompe il determinismo");
+    farm_free(&a);
+    farm_free(&b);
+}
+
+static void test_fossils(void) {
+    printf("laboratorio fossili\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int lab = P("fossili");
+    f.places[lab].owned = true;
+    int rec = -1;
+    for (unsigned r = 0; r < FD.recipe_count; r++)
+        if (FD.recipes[r].place == lab) rec = (int)r;
+    CHECK(rec >= 0 && farm_set_choice(&f, &FD, lab, rec), "ricetta del fossile");
+    int w = add_mon(&f, "Alakazam", 50, 0, 3);
+    farm_assign(&f, &FD, (unsigned)w, lab, 0);
+    farm_stock_add(&f.stock, R("fossile"), 1, 2);
+    farm_stock_add(&f.stock, R("energia"), 1, 10);
+    FD.rom = NULL;
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 60, &rep);
+    CHECK(farm_stock_count(&f.stock, R("fossile")) == 2, "senza ROM il fossile e' stato preso");
+    FD.rom = &FROM;
+    unsigned before = f.mon_count;
+    sim_advance(&f, &FD, &GD, T0 + 4 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(rep.fossils >= 1 && f.mon_count == before + rep.fossils, "%u fossili rianimati", rep.fossils);
+    const farm_mon *m = &f.mons[before];
+    bool listed = false;
+    for (unsigned k = 0; k < FD.fossil_count; k++) listed |= FD.fossils[k] == m->species;
+    CHECK(listed && m->level == NURSERY_FOSSIL_LEVEL && m->moves[0] && m->origin == MON_INTERNAL,
+          "fossile rianimato sbagliato");
+    printf("  rianimato %s\n", GD.species[m->species].name);
+    // Dormitorio pieno: la partita finita aspetta un letto.
+    farm_stock_add(&f.stock, R("fossile"), 1, 1);
+    farm_stock_add(&f.stock, R("energia"), 1, 5);
+    while (farm_beds_used(&f) < farm_beds(&f, &FD)) add_mon(&f, "Pidgey", 5, 0, 1);
+    before = f.mon_count;
+    sim_advance(&f, &FD, &GD, T0 + 10 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(rep.fossils == 0 && f.mon_count == before, "fossile senza letto");
+    farm_remove_mon(&f, f.mon_count - 1);
+    sim_advance(&f, &FD, &GD, f.last_seen + 1, &rep);
+    CHECK(rep.fossils == 1, "fossile dopo aver liberato un letto");
+    farm_free(&f);
+}
+
+static void test_items(void) {
+    printf("Caramelle Rare e pietre\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    f.places[P("dormitorio")].level = 5;
+    int ch = add_mon(&f, "Charmander", 5, 'M', 1);
+    nursery_result res;
+    CHECK(nursery_use_candy(&f, &FD, &GD, (unsigned)ch, &res) == ACT_NO_STOCK, "Caramella senza scorte");
+    farm_stock_add(&f.stock, R("caramella"), 1, 30);
+    // Mosse attese: quelle dei livelli raggiunti, negli slot liberi.
+    uint16_t want[4];
+    memcpy(want, f.mons[ch].moves, sizeof(want));
+    farmrom_learn_levels(&FROM, f.mons[ch].species, 5, 25, want, NULL);
+    for (int k = 0; k < 20; k++) CHECK(nursery_use_candy(&f, &FD, &GD, (unsigned)ch, &res) == ACT_OK, "Caramella");
+    const farm_mon *m = &f.mons[ch];
+    uint8_t g = GD.species[m->species].growth;
+    CHECK(m->level == 25 && m->exp == gd_exp_for_level(g, 25), "livello %u dopo 20 Caramelle", m->level);
+    CHECK(!memcmp(m->moves, want, sizeof(want)), "mosse imparate con le Caramelle");
+    CHECK(farm_stock_count(&f.stock, R("caramella")) == 10, "Caramelle consumate");
+    f.mons[ch].level = 100;
+    CHECK(nursery_use_candy(&f, &FD, &GD, (unsigned)ch, NULL) == ACT_MAX_LEVEL, "livello 100");
+    f.mons[ch].level = 25;
+    FD.rom = NULL;
+    CHECK(nursery_use_candy(&f, &FD, &GD, (unsigned)ch, NULL) == ACT_NO_ROM, "senza ROM");
+    FD.rom = &FROM;
+
+    // Pietre.
+    farm_stock_add(&f.stock, R("pietrafocaia"), 1, 3);
+    farm_stock_add(&f.stock, R("pietrafolgore"), 1, 3);
+    farm_stock_add(&f.stock, R("pietralunare"), 1, 3);
+    CHECK(nursery_use_stone(&f, &FD, &GD, (unsigned)ch, R("pietrafocaia"), NULL) == ACT_NO_EFFECT, "Charmander e Pietrafocaia");
+    int pk = add_mon(&f, "Pikachu", 20, 0, 1), ev = add_mon(&f, "Eevee", 20, 0, 1), cl = add_mon(&f, "Clefairy", 20, 0, 1);
+    farm_rename(&f, &GD, (unsigned)ev, "Fiammetta");
+    uint32_t pid = f.mons[pk].pid;
+    farm_job_add(&f, pid, f.mons[pk].otid, P("orto"), 5000);
+    CHECK(nursery_use_stone(&f, &FD, &GD, (unsigned)pk, R("pietrafolgore"), &res) == ACT_OK, "Pikachu e Pietrafolgore");
+    CHECK(!strcmp(GD.species[f.mons[pk].species].name, "Raichu") && !strcmp(f.mons[pk].nickname, "Raichu") &&
+              f.mons[pk].level == 20 && f.mons[pk].pid == pid && res.species_from == species_id("Pikachu"),
+          "Raichu");
+    CHECK(farm_job_points(&f, pid, f.mons[pk].otid, P("orto")) == 5000, "mestiere perso con l'evoluzione");
+    CHECK(nursery_use_stone(&f, &FD, &GD, (unsigned)ev, R("pietrafocaia"), NULL) == ACT_OK &&
+              !strcmp(GD.species[f.mons[ev].species].name, "Flareon") && !strcmp(f.mons[ev].nickname, "Fiammetta"),
+          "Flareon con soprannome");
+    CHECK(nursery_use_stone(&f, &FD, &GD, (unsigned)cl, R("pietralunare"), NULL) == ACT_OK &&
+              !strcmp(GD.species[f.mons[cl].species].name, "Clefable"),
+          "Clefable");
+    CHECK(farm_stock_count(&f.stock, R("pietrafocaia")) == 2, "pietra non consumata o consumata due volte");
+    CHECK(nursery_use_stone(&f, &FD, &GD, (unsigned)cl, R("caramella"), NULL) == ACT_NO_EFFECT, "Caramella come pietra");
+
+    // In simulazione un interno che sale di livello impara le mosse negli slot liberi.
+    int c2 = add_mon(&f, "Charmander", 5, 'M', 31);
+    farm_mon *x = &f.mons[c2];
+    memset(x->moves, 0, sizeof(x->moves));
+    x->moves[0] = 1;
+    unsigned lvl = 0;
+    const gbarom_learn *ls = FROM.learn + FROM.learn_start[x->species];
+    for (unsigned k = 0; k < FROM.learn_count[x->species] && !lvl; k++)
+        if (ls[k].level > 5 && ls[k].move != 1) lvl = ls[k].level;
+    x->exp = gd_exp_for_level(GD.species[x->species].growth, lvl) - 1;
+    x->exp_min = 59;
+    farm_assign(&f, &FD, (unsigned)c2, P("orto"), (unsigned)free_slot(&f, P("orto")));
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, f.last_seen + 1, &rep);
+    CHECK(f.mons[c2].level == lvl && rep.moves_learned >= 1 && f.mons[c2].moves[1], "mossa al livello %u", lvl);
+    farm_free(&f);
+}
+
+static void test_records(void) {
+    printf("record: creazione, EXP ed evoluzione\n");
+    pke_trainer t = {0};
+    t.otid = 0x12345678;
+    gen3_text_encode("Rosso", t.ot_name, 7);
+    t.language = 2;
+    t.game = 4;
+    pke_newmon n = {0};
+    n.species = (uint16_t)species_id("Charmander");
+    n.level = 10;
+    n.pid = 0xCAFE1234;
+    n.shiny = true;
+    for (int k = 0; k < 6; k++) n.ivs[k] = (uint8_t)(k * 5);
+    n.hidden_ability = true;
+    n.friendship = 120;
+    uint8_t rec[58];
+    CHECK(pke_create_mon(rec, &GD, &ROM, &t, &n) == PKE_OK, "pke_create_mon");
+    pk_mon pm;
+    unbound_decode_box(rec, &pm);
+    CHECK(pm.species == n.species && pke_level(rec, &GD) == 10 && pke_is_shiny(rec) && !pke_is_egg(rec), "dati");
+    CHECK(pm.pid % 25 == n.pid % 25 && (pm.pid & 1) == (n.pid & 1) && pm.hidden_ability, "natura e abilita'");
+    CHECK(pke_gender(rec, &GD) == farm_mon_gender(&(farm_mon){.species = n.species, .pid = n.pid}, &GD), "genere");
+    bool ivs_ok = true;
+    for (int k = 0; k < 6; k++) ivs_ok &= pm.ivs[k] == n.ivs[k];
+    CHECK(ivs_ok && pm.friendship == 120, "IV o amicizia");
+    uint16_t mv[4];
+    pke_moves(rec, mv);
+    CHECK(mv[0] != 0, "mosse iniziali");
+    n.nickname = "Fiammella";
+    uint8_t named[58];
+    pke_create_mon(named, &GD, &ROM, &t, &n);
+    n.nickname = "Nome troppo lungo";
+    CHECK(pke_create_mon(named, &GD, &ROM, &t, &n) == PKE_BAD_ARGS, "soprannome troppo lungo");
+
+    pke_levelup lu;
+    uint8_t g = GD.species[n.species].growth;
+    CHECK(pke_add_exp(rec, &GD, &ROM, 1, &lu) == PKE_OK && lu.from == 10 && lu.to == 10, "EXP senza livello");
+    uint32_t need = gd_exp_for_level(g, 16) - gd_exp_for_level(g, 10) - 1;
+    CHECK(pke_add_exp(rec, &GD, &ROM, need, &lu) == PKE_OK && lu.to == 16 && pke_level(rec, &GD) == 16, "EXP fino al 16");
+    CHECK(pke_add_exp(rec, &GD, &ROM, 0xFFFFFFFFu, &lu) == PKE_OK && pke_level(rec, &GD) == 100, "EXP al massimo");
+    CHECK(pke_add_exp(rec, &GD, &ROM, 5, &lu) == PKE_LIMIT, "oltre il 100");
+
+    CHECK(pke_evolve(rec, &GD, &ROM, species_id("Charizard"), &lu) == PKE_BAD_ARGS, "salto di un'evoluzione");
+    CHECK(pke_evolve(rec, &GD, &ROM, species_id("Charmeleon"), &lu) == PKE_OK, "pke_evolve");
+    unbound_decode_box(rec, &pm);
+    CHECK(pm.species == species_id("Charmeleon") && pke_level(rec, &GD) == 100 && pke_is_shiny(rec), "evoluto");
+    CHECK(!strcmp(pm.nickname, "Charmeleon"), "nome dopo l'evoluzione: %s", pm.nickname);
+    CHECK(pke_evolve(named, &GD, &ROM, species_id("Charmeleon"), &lu) == PKE_OK, "evoluzione con soprannome");
+    unbound_decode_box(named, &pm);
+    CHECK(!strcmp(pm.nickname, "Fiammella"), "soprannome perso: %s", pm.nickname);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -1001,6 +1366,19 @@ int main(int argc, char **argv) {
     test_agency();
     test_plans();
     test_agency_file();
+    if (BST_ROM) {
+        FD.rom = &FROM;
+        test_farmrom();
+        test_breeding();
+        test_fossils();
+        test_items();
+        test_records();
+        FD.rom = NULL;
+        farmrom_free(&FROM);
+        gbarom_close(&ROM);
+    } else {
+        printf("pensione, fossili e oggetti: saltati (serve FARMTEST_ROM)\n");
+    }
     free(BST);
 
     printf("%s: %d controlli, %d falliti\n", g_fail ? "FALLITO" : "OK", g_checks, g_fail);

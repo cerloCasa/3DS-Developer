@@ -148,7 +148,7 @@ static fd_flavor flavor_from(const char *s) {
 }
 
 static bool load_res(farmdata *fd, const char *dir) {
-    static const char *const CATS[] = {"grezza", "prodotto", "cibo", "strumento", "consumabile", "oggetto", "ball"};
+    static const char *const CATS[] = {"grezza", "prodotto", "cibo", "strumento", "consumabile", "oggetto", "ball", "pokemon"};
     tsv t;
     if (!tsv_open(&t, dir, "risorse.tsv")) return fail(fd, NULL, "risorse.tsv mancante");
     while (tsv_next(&t)) {
@@ -159,7 +159,7 @@ static bool load_res(farmdata *fd, const char *dir) {
         memset(r, 0, sizeof(*r));
         copy_key(r->key, t.cols[0]);
         int cat = -1;
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 8; i++)
             if (!strcmp(t.cols[1], CATS[i])) cat = i;
         if (cat < 0) return tsv_close(&t), fail(fd, &t, "categoria %s", t.cols[1]);
         r->cat = (fd_res_cat)cat;
@@ -344,11 +344,30 @@ static bool load_legends(farmdata *fd, const char *dir, const gamedata *gd) {
     return true;
 }
 
+// Una specie per riga; vale la prima forma con quel nome (quella con l'ID piu' basso).
+static bool load_fossils(farmdata *fd, const char *dir, const gamedata *gd) {
+    tsv t;
+    if (!tsv_open(&t, dir, "fossili.tsv")) return true; // facoltativo: senza, il laboratorio e' chiuso
+    while (tsv_next(&t)) {
+        unsigned found = 0;
+        for (unsigned id = 1; gd && id < gd->species_count && !found; id++)
+            if (gd->species[id].name && !strcmp(gd->species[id].name, t.cols[0])) found = id;
+        if (!found) {
+            fd->fossil_unknown++;
+            continue;
+        }
+        if (!grow((void **)&fd->fossils, fd->fossil_count, sizeof(uint16_t))) return tsv_close(&t), false;
+        fd->fossils[fd->fossil_count++] = (uint16_t)found;
+    }
+    tsv_close(&t);
+    return true;
+}
+
 bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     memset(fd, 0, sizeof(*fd));
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
-              load_legends(fd, dir, gd);
+              load_legends(fd, dir, gd) && load_fossils(fd, dir, gd);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {
@@ -376,6 +395,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->tools);
     free(fd->work_moves);
     free(fd->legends);
+    free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }
 

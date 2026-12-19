@@ -198,12 +198,27 @@ unsigned farm_place_workers(const farm *f, int place) {
     return n;
 }
 
+bool farm_is_daycare(const farmdata *fd, int place) {
+    return place >= 0 && (unsigned)place < fd->place_count && !strcmp(fd->places[place].key, "pensione");
+}
+
+unsigned farm_place_slots(const farm *f, const farmdata *fd, int place) {
+    if (place < 0 || (unsigned)place >= f->place_count || !f->places[place].owned) return 0;
+    unsigned lvl = f->places[place].level;
+    if (farm_is_daycare(fd, place)) return 2 * (lvl < 1 ? 1 : lvl > FARM_DAYCARE_MAX ? FARM_DAYCARE_MAX : lvl);
+    if (fd->places[place].kind == PLACE_SERVICE) return 0;
+    return fd_level_slots(lvl);
+}
+
 farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int place, unsigned slot) {
     if (mon >= f->mon_count || place < 0 || (unsigned)place >= f->place_count) return ASSIGN_NOT_OWNED;
-    if (fd->places[place].kind == PLACE_SERVICE) return ASSIGN_NOT_WORK;
+    bool daycare = farm_is_daycare(fd, place);
+    if (fd->places[place].kind == PLACE_SERVICE && !daycare) return ASSIGN_NOT_WORK;
     const farm_place *p = &f->places[place];
     if (!p->owned) return ASSIGN_NOT_OWNED;
-    if (slot >= fd_level_slots(p->level)) return ASSIGN_NO_SLOT;
+    if (daycare && !fd->rom) return ASSIGN_NO_ROM;
+    if (daycare && (farm_mon_is_egg(&f->mons[mon]) || f->mons[mon].origin == MON_LOAN)) return ASSIGN_NOT_HERE;
+    if (slot >= farm_place_slots(f, fd, place)) return ASSIGN_NO_SLOT;
     int other = farm_slot_mon(f, place, slot);
     if (other >= 0 && (unsigned)other != mon) return ASSIGN_TAKEN;
     f->mons[mon].place = (int16_t)place;
@@ -269,9 +284,16 @@ void farm_job_add(farm *f, uint32_t pid, uint32_t otid, int place, uint32_t poin
     if (i >= 0) f->jobs[i].points = f->jobs[i].points > UINT32_MAX - points ? UINT32_MAX : f->jobs[i].points + points;
 }
 
+// Ore di lavoro normale per arrivare a ogni livello: 1 subito, 10 dopo 500 ore.
+static const uint32_t HOURS[FARM_JOB_MAX] = {0, 10, 25, 50, 90, 140, 200, 280, 380, 500};
+
+uint32_t farm_job_points_for(unsigned level) {
+    if (level < 1) level = 1;
+    if (level > FARM_JOB_MAX) level = FARM_JOB_MAX;
+    return HOURS[level - 1] * 60 * FARM_JOB_POINTS_PER_MIN;
+}
+
 unsigned farm_job_level(uint32_t points) {
-    // Ore di lavoro normale per arrivare a ogni livello: 1 subito, 10 dopo 500 ore.
-    static const uint32_t HOURS[FARM_JOB_MAX] = {0, 10, 25, 50, 90, 140, 200, 280, 380, 500};
     unsigned lvl = 1;
     for (unsigned i = 1; i < FARM_JOB_MAX; i++)
         if (points >= HOURS[i] * 60 * FARM_JOB_POINTS_PER_MIN) lvl = i + 1;
@@ -367,6 +389,20 @@ unsigned farm_beds_used(const farm *f) {
 
 bool farm_mon_is_cold(const farm_mon *m, int64_t now) { return m->cold_until > now; }
 
+bool farm_mon_has_hidden(const farm_mon *m) {
+    if (m->origin == MON_BANK) return (rd32(m->raw + 54) >> 31) & 1; // bit alto della parola degli IV
+    return (m->flags & FARM_MON_HIDDEN) != 0;
+}
+
+char farm_mon_gender(const farm_mon *m, const gamedata *gd) {
+    const gd_species *s = gd ? gd_species_get(gd, m->species) : NULL;
+    uint8_t thr = s ? s->gender : 255;
+    if (thr == 255) return 'N';
+    if (thr == 254) return 'F';
+    if (thr == 0) return 'M';
+    return (m->pid & 0xFF) < thr ? 'F' : 'M';
+}
+
 bool farm_mon_is_veteran(const farm_mon *m) { return m->work_min >= FARM_VETERAN_MIN; }
 
 unsigned farm_mon_boredom(const farm_mon *m, int64_t now) {
@@ -383,6 +419,7 @@ farm_action farm_feed(farm *f, const farmdata *fd, unsigned mon, int res) {
     if (mon >= f->mon_count || res < 0 || (unsigned)res >= fd->res_count) return ACT_WRONG_ITEM;
     const fd_res *r = &fd->res[res];
     if (r->cat != RES_FOOD) return ACT_WRONG_ITEM;
+    if (farm_mon_is_egg(&f->mons[mon])) return ACT_EGG;
     if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
     farm_mon *m = &f->mons[mon];
     bool liked = r->flavor != FLAVOR_NONE && r->flavor == farm_liked_flavor(m);
@@ -406,6 +443,7 @@ farm_action farm_give_tool(farm *f, const farmdata *fd, unsigned mon, int res) {
     const fd_tool *t = fd_tool_for(fd, res);
     if (!t) return ACT_WRONG_ITEM;
     farm_mon *m = &f->mons[mon];
+    if (farm_mon_is_egg(m)) return ACT_EGG;
     if (m->place < 0) return ACT_NOT_WORKING;
     if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
     m->tool = (int16_t)res;
@@ -422,6 +460,7 @@ farm_action farm_rename(farm *f, const gamedata *gd, unsigned mon, const char *n
     if (mon >= f->mon_count) return ACT_WRONG_ITEM;
     farm_mon *m = &f->mons[mon];
     if (m->origin != MON_INTERNAL) return ACT_NOT_INTERNAL;
+    if (farm_mon_is_egg(m)) return ACT_EGG;
     if (!name || !name[0]) {
         const char *sp = gd ? gd_species_name(gd, m->species) : NULL;
         snprintf(m->nickname, sizeof(m->nickname), "%s", sp ? sp : "");
@@ -678,6 +717,8 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w64(&b, m->last_cold);
         w16(&b, m->exp_min);
         w16(&b, m->friend_acc);
+        // Fase 3, blocco 3.
+        w16(&b, m->egg_left);
         if (!b.err) wr16(b.p + rec, (uint16_t)(b.n - rec - 2));
     }
     sec_end(&b, s);
@@ -717,6 +758,18 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         wbytes(&b, o->ivs, 6);
         w8(&b, (uint8_t)(o->shiny | o->taken << 1));
         w32(&b, o->price);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "DAYC");
+    w32(&b, FARM_DAYCARE_MAX);
+    for (unsigned k = 0; k < FARM_DAYCARE_MAX; k++) {
+        const farm_daycare *d = &f->daycare[k];
+        w8(&b, d->active);
+        w32(&b, d->mon[0]);
+        w32(&b, d->mon[1]);
+        w64(&b, d->next_egg);
+        w16(&b, d->chain);
     }
     sec_end(&b, s);
 
@@ -929,6 +982,10 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
             if (r.err) return false;
             if (m->friend_acc >= FARM_FRIEND_UNIT) m->friend_acc = 0;
         }
+        if (r.at < r.n) {
+            m->egg_left = r16(&r);
+            if (r.err) return false;
+        }
         if (!(m->energy >= 0 && m->energy <= FARM_ENERGY_MAX)) m->energy = FARM_ENERGY_MAX;
     }
     return !b->err;
@@ -1014,6 +1071,21 @@ static bool r_plans(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+static bool r_daycare(rbuf *b, farm *f) {
+    uint32_t n = r32(b);
+    if (n > 64) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_daycare d;
+        d.active = r8(b) != 0;
+        d.mon[0] = r32(b);
+        d.mon[1] = r32(b);
+        d.next_egg = r64(b);
+        d.chain = r16(b);
+        if (k < FARM_DAYCARE_MAX && !b->err) f->daycare[k] = d;
+    }
+    return !b->err;
+}
+
 farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, size_t size) {
     memset(f, 0, sizeof(*f));
     if (size < HDR_SIZE || memcmp(data, MAGIC, 8)) return FARM_ERR_CORRUPT;
@@ -1054,6 +1126,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "PAIR", 4)) ok = r_pairs(&s, f);
         else if (!memcmp(tag, "AGEN", 4)) ok = r_agency(&s, f);
         else if (!memcmp(tag, "PLAN", 4)) ok = r_plans(&s, f, fd);
+        else if (!memcmp(tag, "DAYC", 4)) ok = r_daycare(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {
@@ -1065,7 +1138,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         farm_mon *m = &f->mons[i];
         if (m->place < 0) continue;
         int other = farm_slot_mon(f, m->place, m->slot);
-        if (fd->places[m->place].kind == PLACE_SERVICE || (other >= 0 && (unsigned)other != i))
+        bool bad_place = fd->places[m->place].kind == PLACE_SERVICE && !farm_is_daycare(fd, m->place);
+        if (bad_place || (other >= 0 && (unsigned)other != i))
             farm_unassign(f, i);
     }
     return FARM_OK;

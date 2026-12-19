@@ -41,3 +41,4 @@ pokeball	1	officina	1	1.0	lingotto:1,legna:1
 megaball	1	officina	2	2.0	pokeball:1,ghicocche:2
 ultraball	1	officina	3	3.0	megaball:1,ghicocche:2,lingotto:1
 chicball	1	officina	3	3.0	pokeball:2,perle:1,stoffa:1
+rianimato	1	fossili	1	24.0	fossile:1,energia:5

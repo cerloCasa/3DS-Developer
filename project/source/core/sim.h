@@ -72,6 +72,10 @@ typedef struct {
     uint16_t colds;             // raffreddori presi
     uint16_t plans_applied;     // piani di turno scattati all'ora
     uint16_t plan_missing;      // posti dei piani rimasti vuoti (Pokemon assente o posto non valido)
+    uint16_t eggs;              // uova deposte in pensione
+    uint16_t hatched;           // uova schiuse
+    uint16_t fossils;           // fossili rianimati
+    uint16_t moves_learned;     // mosse imparate salendo di livello (Pokemon interni)
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

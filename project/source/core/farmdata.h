@@ -27,6 +27,7 @@ typedef enum {
     RES_CONSUMABLE, // consumabile da usare su un luogo
     RES_ITEM,       // oggetto per i Pokemon interni
     RES_BALL,
+    RES_POKEMON,    // non va in magazzino: il laboratorio da' un Pokemon (fossile rianimato)
 } fd_res_cat;
 
 typedef enum { FLAVOR_NONE, FLAVOR_SPICY, FLAVOR_SOUR, FLAVOR_SWEET, FLAVOR_DRY, FLAVOR_BITTER, FLAVOR_NEUTRAL, FLAVOR_CHOSEN } fd_flavor;
@@ -128,6 +129,12 @@ typedef struct {
     uint16_t *legends;      // specie leggendarie (tutte le forme), da leggendari.tsv
     unsigned legend_count;
     unsigned legend_unknown;// nomi di leggendari.tsv che Unbound non ha (ignorati)
+    uint16_t *fossils;      // specie che escono da un Fossile, da fossili.tsv
+    unsigned fossil_count;
+    unsigned fossil_unknown;
+    // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
+    // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
+    const struct farmrom_s *rom;
     char error[160];    // primo errore trovato nei TSV (file:riga)
 } farmdata;
 
