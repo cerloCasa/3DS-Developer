@@ -22,7 +22,8 @@ const char *market_status_str(market_status s) {
 float market_star_mult(unsigned stars) { return stars >= 3 ? 1.6f : stars == 2 ? 1.25f : 1.0f; }
 
 bool market_sells(const farmdata *fd, int res) {
-    return res >= 0 && (unsigned)res < fd->res_count && fd->res[res].price > 0 && fd->res[res].cat != RES_POKEMON;
+    return res >= 0 && (unsigned)res < fd->res_count && fd->res[res].price > 0 && fd->res[res].cat != RES_POKEMON &&
+           fd->res[res].cat != RES_DECOR; // le decorazioni non si vendono
 }
 
 bool market_buys(const farmdata *fd, int res) { return market_sells(fd, res) && fd->res[res].cat != RES_ITEM; }

@@ -1,5 +1,6 @@
 #include "away.h"
 
+#include "lab.h"
 #include "town.h"
 
 #include <stdio.h>
@@ -327,6 +328,10 @@ static void finish_explore(farm *f, const farmdata *fd, const gamedata *gd, cons
         unsigned lvl = levels / members > 10 ? levels / members - 5 : 5;
         if (sp) add_gift(f, GIFT_WILD, sp, lvl, &s, now, rep);
     }
+    // Appunti di una ricetta segreta: 2% (4 ore), 4% (8), 12% (24). Seme a parte.
+    uint32_t ns = mix(s ^ 0x4E4F5445u);
+    if (ns % 1000 < (unsigned)(hours * 5.0f) && lab_secret_discover(f, fd, ns >> 10, SECRET_BY_NOTE, -1, now) >= 0)
+        rep->secrets++;
 }
 
 static void finish_rescue(farm *f, const farmdata *fd, const gamedata *gd, const farm_trip *t, int64_t now,

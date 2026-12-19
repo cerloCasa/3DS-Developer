@@ -30,6 +30,7 @@ typedef enum {
     RES_ITEM,       // oggetto per i Pokemon interni
     RES_BALL,
     RES_POKEMON,    // non va in magazzino: il laboratorio da' un Pokemon (fossile rianimato)
+    RES_DECOR,      // decorazione: non si vende, si mette accanto ai luoghi
 } fd_res_cat;
 
 typedef enum { FLAVOR_NONE, FLAVOR_SPICY, FLAVOR_SOUR, FLAVOR_SWEET, FLAVOR_DRY, FLAVOR_BITTER, FLAVOR_NEUTRAL, FLAVOR_CHOSEN } fd_flavor;
@@ -77,6 +78,7 @@ typedef struct {
     float hours;        // ore di lavoro a resa x1 per una partita
     uint8_t n_in;
     fd_amount in[FD_RECIPE_IN];
+    int8_t secret;      // indice fra le ricette segrete (ricette_segrete.tsv), -1 = ricetta normale
 } fd_recipe;
 
 typedef struct {
@@ -205,6 +207,16 @@ typedef struct {
     uint16_t qty[FD_UPGRADE_NEEDS];
 } fd_upgrade;
 
+// Decorazione (decorazioni.tsv).
+typedef enum { DECOR_FX_NONE = 0, DECOR_FX_LAMP, DECOR_FX_SCARECROW } fd_decor_fx;
+typedef struct {
+    int16_t res;
+    uint8_t attract;    // punti di attrattiva per la fattoria didattica
+    uint8_t fx;         // fd_decor_fx
+    uint32_t price;     // prezzo al Falegname, 0 = si costruisce soltanto
+} fd_decor;
+#define FD_SECRETS_MAX 16
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
@@ -248,6 +260,10 @@ typedef struct {
     fd_work *works;
     unsigned work_count;
     fd_upgrade upgrades[3][FD_MAX_LEVEL + 1]; // [fd_place_kind][livello 2..5]
+    int16_t secrets[FD_SECRETS_MAX]; // ricette segrete (indici in recipes)
+    unsigned secret_count;
+    fd_decor *decors;
+    unsigned decor_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -265,6 +281,7 @@ int fd_place_find(const farmdata *fd, const char *key);  // -1 se assente
 int fd_res_find(const farmdata *fd, const char *key);
 int fd_client_find(const farmdata *fd, const char *key);
 int fd_work_find(const farmdata *fd, const char *key);
+const fd_decor *fd_decor_of(const farmdata *fd, int res); // NULL se non e' una decorazione
 // Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
 int fd_recipe_find(const farmdata *fd, int place, int res);
 

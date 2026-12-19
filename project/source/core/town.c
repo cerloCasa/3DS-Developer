@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "decor.h"
 #include "farmrom.h"
 #include "mail.h"
 #include "market.h"
@@ -219,7 +220,7 @@ unsigned town_attraction(const farm *f, const farmdata *fd) {
     for (unsigned i = 0; i < f->mon_count; i++) pts += town_mon_points(f, fd, i);
     town_fx fx;
     town_effects(f, fd, &fx);
-    return pts + fx.attract;
+    return pts + fx.attract + decor_attraction(f, fd);
 }
 
 unsigned town_attraction_cap(unsigned level) { return level ? 30 * (level > 5 ? 5 : level) : 0; }

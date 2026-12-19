@@ -149,7 +149,7 @@ static fd_flavor flavor_from(const char *s) {
 }
 
 static bool load_res(farmdata *fd, const char *dir) {
-    static const char *const CATS[] = {"grezza", "prodotto", "cibo", "strumento", "consumabile", "oggetto", "ball", "pokemon"};
+    static const char *const CATS[] = {"grezza", "prodotto", "cibo", "strumento", "consumabile", "oggetto", "ball", "pokemon", "decorazione"};
     tsv t;
     if (!tsv_open(&t, dir, "risorse.tsv")) return fail(fd, NULL, "risorse.tsv mancante");
     while (tsv_next(&t)) {
@@ -160,7 +160,7 @@ static bool load_res(farmdata *fd, const char *dir) {
         memset(r, 0, sizeof(*r));
         copy_key(r->key, t.cols[0]);
         int cat = -1;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < (int)(sizeof(CATS) / sizeof(CATS[0])); i++)
             if (!strcmp(t.cols[1], CATS[i])) cat = i;
         if (cat < 0) return tsv_close(&t), fail(fd, &t, "categoria %s", t.cols[1]);
         r->cat = (fd_res_cat)cat;
@@ -186,9 +186,11 @@ static bool load_res(farmdata *fd, const char *dir) {
     return fd->res_count > 0 || fail(fd, NULL, "risorse.tsv vuoto");
 }
 
-static bool load_recipes(farmdata *fd, const char *dir) {
+// ricette.tsv (obbligatorio) e ricette_segrete.tsv (facoltativo): stesso formato.
+static bool load_recipes_file(farmdata *fd, const char *dir, bool secret) {
     tsv t;
-    if (!tsv_open(&t, dir, "ricette.tsv")) return fail(fd, NULL, "ricette.tsv mancante");
+    if (!tsv_open(&t, dir, secret ? "ricette_segrete.tsv" : "ricette.tsv"))
+        return secret ? true : fail(fd, NULL, "ricette.tsv mancante");
     while (tsv_next(&t)) {
         if (t.n < 6) return tsv_close(&t), fail(fd, &t, "servono 6 colonne");
         if (!grow((void **)&fd->recipes, fd->recipe_count, sizeof(fd_recipe))) return tsv_close(&t), false;
@@ -218,10 +220,22 @@ static bool load_recipes(farmdata *fd, const char *dir) {
             r->n_in++;
         }
         if (!r->n_in) return tsv_close(&t), fail(fd, &t, "ricetta senza ingredienti");
+        r->secret = -1;
+        if (secret) {
+            if (fd->secret_count >= FD_SECRETS_MAX) return tsv_close(&t), fail(fd, &t, "troppe ricette segrete");
+            if (fd_recipe_find(fd, r->place, r->product) >= 0)
+                return tsv_close(&t), fail(fd, &t, "%s ha gia' una ricetta", t.cols[0]);
+            r->secret = (int8_t)fd->secret_count;
+            fd->secrets[fd->secret_count++] = (int16_t)fd->recipe_count;
+        }
         fd->recipe_count++;
     }
     tsv_close(&t);
     return true;
+}
+
+static bool load_recipes(farmdata *fd, const char *dir) {
+    return load_recipes_file(fd, dir, false) && load_recipes_file(fd, dir, true);
 }
 
 static bool load_talents(farmdata *fd, const char *dir, const gamedata *gd) {
@@ -583,6 +597,36 @@ static bool load_upgrades(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool load_decors(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "decorazioni.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 4) return tsv_close(&t), fail(fd, &t, "servono 4 colonne");
+        int res = fd_res_find(fd, t.cols[0]);
+        if (res < 0 || fd->res[res].cat != RES_DECOR) return tsv_close(&t), fail(fd, &t, "decorazione %s", t.cols[0]);
+        if (!grow((void **)&fd->decors, fd->decor_count, sizeof(fd_decor))) return tsv_close(&t), false;
+        fd_decor *d = &fd->decors[fd->decor_count];
+        d->res = (int16_t)res;
+        int a = atoi(t.cols[1]);
+        if (a < 0 || a > 255) return tsv_close(&t), fail(fd, &t, "attrattiva %s", t.cols[1]);
+        d->attract = (uint8_t)a;
+        if (!strcmp(t.cols[2], "-")) d->fx = DECOR_FX_NONE;
+        else if (!strcmp(t.cols[2], "lampione")) d->fx = DECOR_FX_LAMP;
+        else if (!strcmp(t.cols[2], "spaventapasseri")) d->fx = DECOR_FX_SCARECROW;
+        else return tsv_close(&t), fail(fd, &t, "effetto %s", t.cols[2]);
+        d->price = (uint32_t)strtoul(t.cols[3], NULL, 10);
+        fd->decor_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+const fd_decor *fd_decor_of(const farmdata *fd, int res) {
+    for (unsigned k = 0; k < fd->decor_count; k++)
+        if (fd->decors[k].res == res) return &fd->decors[k];
+    return NULL;
+}
+
 int fd_work_find(const farmdata *fd, const char *key) {
     for (unsigned i = 0; i < fd->work_count; i++)
         if (!strncmp(fd->works[i].key, key, FD_KEY)) return (int)i;
@@ -682,7 +726,7 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
-              load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir);
+              load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -717,6 +761,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->tips);
     free(fd->news);
     free(fd->works);
+    free(fd->decors);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }

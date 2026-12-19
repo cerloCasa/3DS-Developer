@@ -17,6 +17,8 @@
 #include "orders.h"
 #include "gazette.h"
 #include "build.h"
+#include "decor.h"
+#include "lab.h"
 #include "services.h"
 #include "town.h"
 #include "trade.h"
@@ -136,6 +138,8 @@ static void test_data(void) {
     // Ogni prodotto non grezzo si puo' fare in qualche laboratorio (i Semi rari li vende solo il venditore).
     for (unsigned i = 0; i < FD.res_count; i++) {
         if (FD.res[i].cat == RES_RAW || !strcmp(FD.res[i].key, "semi")) continue;
+        const fd_decor *dec = fd_decor_of(&FD, (int)i);
+        if (dec && dec->price) continue; // decorazioni del Falegname
         bool made = false;
         for (unsigned k = 0; k < FD.recipe_count; k++) made |= FD.recipes[k].product == (int)i;
         CHECK(made, "%s non ha una ricetta", FD.res[i].key);
@@ -3524,6 +3528,222 @@ static void test_services_trade(void) {
     farm_free(&f);
 }
 
+static int SECRET(const char *product) {
+    for (unsigned k = 0; k < FD.secret_count; k++)
+        if (FD.recipes[FD.secrets[k]].product == R(product)) return (int)k;
+    printf("ricetta segreta %s mancante\n", product), exit(2);
+}
+
+static void test_secrets(void) {
+    printf("ricette segrete\n");
+    CHECK(FD.secret_count == 10, "%u ricette segrete", FD.secret_count);
+    for (unsigned k = 0; k < FD.secret_count; k++) {
+        const fd_recipe *r = &FD.recipes[FD.secrets[k]];
+        CHECK(r->secret == (int)k && FD.places[r->place].kind == PLACE_LAB, "ricetta segreta %u", k);
+    }
+    CHECK(fbank_ball_of(&FD, R("pesoball")) >= 0 && fbank_ball_of(&FD, R("amicoball")) >= 0, "Ball vere di Unbound");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int cucina = P("cucina"), arc = SECRET("tortarc");
+    int rarc = FD.secrets[arc];
+    f.places[cucina].owned = true;
+    f.places[cucina].level = 3;
+    CHECK(!farm_set_choice(&f, &FD, cucina, rarc), "segreta non ancora scoperta");
+    CHECK(lab_queue_add(&f, &FD, cucina, rarc) == LAB_ERR_RECIPE, "non va in coda");
+    CHECK(!orders_can_make(&f, &FD, R("tortarc")), "non si sa fare");
+    // Prova sbagliata con un ingrediente giusto: indizio.
+    farm_stock_add(&f.stock, R("torta"), 1, 5);
+    farm_stock_add(&f.stock, R("frutta"), 1, 10);
+    farm_stock_add(&f.stock, R("nettare"), 1, 10);
+    farm_stock_add(&f.stock, R("bacche"), 1, 10);
+    fd_amount wrong[2] = {{(int16_t)R("torta"), 1}, {(int16_t)R("bacche"), 3}};
+    int sec, ing;
+    CHECK(lab_try(&f, &FD, cucina, wrong, 2, &sec, &ing) == LAB_HINT && sec == arc && ing == 0, "indizio");
+    CHECK(farm_stock_count(&f.stock, R("torta")) == 4 && farm_stock_count(&f.stock, R("bacche")) == 7, "ingredienti consumati");
+    CHECK(lab_try(&f, &FD, cucina, wrong, 2, &sec, &ing) == LAB_HINT && ing == 1, "secondo indizio");
+    fd_amount none[1] = {{(int16_t)R("bacche"), 1}};
+    CHECK(lab_try(&f, &FD, cucina, none, 1, &sec, &ing) == LAB_NOTHING, "niente in comune");
+    fd_amount dup[2] = {{(int16_t)R("bacche"), 1}, {(int16_t)R("bacche"), 1}};
+    CHECK(lab_try(&f, &FD, cucina, dup, 2, &sec, &ing) == LAB_ERR_ARGS, "ingrediente ripetuto");
+    fd_amount few[3] = {{(int16_t)R("torta"), 1}, {(int16_t)R("frutta"), 1}, {(int16_t)R("nettare"), 2}};
+    CHECK(lab_try(&f, &FD, cucina, few, 3, &sec, &ing) != LAB_FOUND, "quantita' troppo piccole");
+    fd_amount right[3] = {{(int16_t)R("nettare"), 2}, {(int16_t)R("torta"), 1}, {(int16_t)R("frutta"), 2}};
+    CHECK(lab_try(&f, &FD, cucina, right, 3, &sec, &ing) == LAB_FOUND && sec == arc && lab_secret_known(&f, (unsigned)arc),
+          "Torta arcobaleno scoperta");
+    const farm_mail *ml = &f.mail[f.mail_count - 1];
+    CHECK(ml->kind == MAIL_SECRET && ml->param == arc && ml->stars == SECRET_BY_TRY && !mail_has_prize(ml), "lettera");
+    CHECK(farm_set_choice(&f, &FD, cucina, rarc) && orders_can_make(&f, &FD, R("tortarc")), "ora si puo' fare");
+    // Appunti: una a caso fra le mancanti, finche' ce ne sono.
+    unsigned found = 1;
+    for (uint32_t k = 0; k < 20; k++)
+        if (lab_secret_discover(&f, &FD, k * 77u, SECRET_BY_NOTE, -1, T0) >= 0) found++;
+    CHECK(found == FD.secret_count && !lab_secrets_left(&f, &FD), "tutte scoperte");
+    CHECK(lab_secret_discover(&f, &FD, 1, SECRET_BY_NOTE, -1, T0) == -1, "nessuna da scoprire");
+    // Nel file, con gli indizi.
+    f.secret_hints[3] = 5;
+    char path[300];
+    snprintf(path, sizeof(path), "%s/segrete.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.secrets_known == f.secrets_known && g.secret_hints[3] == 5 && g.places[cucina].choice == rarc, "valori");
+    farm_free(&g);
+    farm_free(&f);
+
+    // Terzo cuore: il cliente svela una ricetta.
+    farm_new(&f, &FD, &GD, T0);
+    int c = C("rosa");
+    f.clients[c].points = 14; // il terzo cuore arriva a 15 punti
+    f.clients[c].reached = 0x3;
+    farm_order o = {0};
+    o.kind = ORDER_NORMAL;
+    o.client = (int8_t)c;
+    o.n = 1;
+    o.res[0] = (int16_t)R("bacche");
+    o.qty[0] = 1;
+    o.stars[0] = 1;
+    o.expires = T0 + 1000;
+    f.orders[0] = o;
+    farm_stock_add(&f.stock, R("bacche"), 1, 1);
+    CHECK(orders_deliver(&f, &FD, 0, T0, NULL) == ORD_OK && orders_hearts(&f, c) == 3, "terzo cuore");
+    unsigned known = 0;
+    for (unsigned k = 0; k < FD.secret_count; k++) known += lab_secret_known(&f, k);
+    CHECK(known == 1 && f.mail[f.mail_count - 1].kind == MAIL_SECRET && f.mail[f.mail_count - 1].client == c &&
+          f.mail[f.mail_count - 1].stars == SECRET_BY_HEART, "ricetta dal cliente");
+    farm_free(&f);
+
+    // Venditore: appunti in vendita in circa il 30% delle visite.
+    unsigned notes = 0, visits = 0;
+    farm_new(&f, &FD, &GD, T0);
+    f.money = 1000000;
+    for (int w = 0; w < 40; w++) {
+        int64_t st[TRADE_VENDOR_VISITS];
+        unsigned n = trade_vendor_visits(T0 + (int64_t)w * 7 * SIM_MINUTES_PER_DAY, false, st);
+        for (unsigned k = 0; k < n; k++) {
+            vendor_view v;
+            trade_vendor(&f, &FD, &GD, st[k] + 10, &v);
+            visits++;
+            CHECK(v.n <= FARM_VENDOR_ITEMS, "oggetti");
+            for (unsigned j = 0; j < v.n; j++) {
+                if (v.items[j].kind != VENDOR_NOTE) continue;
+                notes++;
+                unsigned before = lab_secrets_left(&f, &FD);
+                f.last_seen = st[k] + 10;
+                trade_status ts = trade_vendor_buy(&f, &FD, &GD, j, 1, st[k] + 10);
+                CHECK(before ? ts == TRADE_OK && lab_secrets_left(&f, &FD) == before - 1 : ts == TRADE_DONE,
+                      "appunti comprati");
+            }
+        }
+    }
+    printf("  %u appunti in %u visite\n", notes, visits);
+    CHECK(notes >= visits / 6 && notes <= visits / 2, "circa il 30%%");
+    farm_free(&f);
+}
+
+static void test_lab_queue(void) {
+    printf("coda dei laboratori\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int fuc = P("fucina");
+    f.places[fuc].owned = true;
+    f.places[fuc].level = 2;
+    int lin = fd_recipe_find(&FD, fuc, R("lingotto")), att = fd_recipe_find(&FD, fuc, R("attrezzi"));
+    int ces = fd_recipe_find(&FD, fuc, R("cesoie")), kit = fd_recipe_find(&FD, fuc, R("kit"));
+    CHECK(farm_set_choice(&f, &FD, fuc, lin), "Lingotti");
+    CHECK(lab_queue_add(&f, &FD, fuc, kit) == LAB_ERR_RECIPE, "Kit: livello 3");
+    CHECK(lab_queue_add(&f, &FD, P("orto"), lin) == LAB_ERR_ARGS, "l'Orto non e' un laboratorio");
+    CHECK(lab_queue_add(&f, &FD, fuc, att) == LAB_OK && lab_queue_add(&f, &FD, fuc, ces) == LAB_OK &&
+          lab_queue_add(&f, &FD, fuc, att) == LAB_OK, "tre in coda");
+    CHECK(lab_queue_add(&f, &FD, fuc, att) == LAB_ERR_FULL && lab_queue_len(&f, fuc) == 3, "coda piena");
+    CHECK(lab_queue_remove(&f, fuc, 1) && f.places[fuc].queue[0] == att && f.places[fuc].queue[1] == att &&
+          f.places[fuc].queue[2] == -1, "tolta la seconda");
+    // Catena Minerale -> Lingotto -> Attrezzi -> Attrezzi, poi gli Attrezzi si ripetono.
+    int rog = mon_by_name(&f, "Roggenrola");
+    CHECK(farm_assign(&f, &FD, (unsigned)rog, fuc, 0) == ASSIGN_OK, "Roggenrola in Fucina");
+    farm_stock_add(&f.stock, R("minerale"), 1, 30);
+    farm_stock_add(&f.stock, R("legna"), 1, 40);
+    farm_stock_add(&f.stock, R("lingotto"), 1, 4);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/coda.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g) &&
+          g.places[fuc].queue[0] == att && g.places[fuc].queue[1] == att, "coda nel file");
+    farm_free(&g);
+    sim_report rep;
+    for (int h = 0; h < 48 && f.places[fuc].choice != att; h++) {
+        sim_advance(&f, &FD, &GD, f.last_seen + 60, &rep);
+        f.mons[rog].energy = FARM_ENERGY_MAX;
+    }
+    CHECK(f.places[fuc].choice == att && lab_queue_len(&f, fuc) == 1, "dopo i Lingotti, gli Attrezzi");
+    CHECK(farm_stock_count(&f.places[fuc].deposit, R("lingotto")) >= 1, "Lingotti fatti");
+    for (int h = 0; h < 96 && lab_queue_len(&f, fuc); h++) {
+        sim_advance(&f, &FD, &GD, f.last_seen + 60, &rep);
+        f.mons[rog].energy = FARM_ENERGY_MAX;
+    }
+    CHECK(!lab_queue_len(&f, fuc) && f.places[fuc].choice == att, "coda finita, si ripete l'ultima");
+    farm_free(&f);
+}
+
+static void test_decor(void) {
+    printf("Falegname e decorazioni\n");
+    CHECK(FD.decor_count == 7 && fd_decor_of(&FD, R("lampione"))->fx == DECOR_FX_LAMP, "decorazioni.tsv");
+    CHECK(!market_sells(&FD, R("panchina")), "il mercato non le compra");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    f.money = 100000;
+    int orto = P("orto"), bench = R("panchina");
+    CHECK(decor_buy(&f, &FD, bench, 1) == DECOR_CLOSED, "il Falegname apre con il Villaggio");
+    f.reputation = 2;
+    CHECK(decor_buy(&f, &FD, R("lampione"), 1) == DECOR_NOT_SOLD, "il Lampione si costruisce");
+    CHECK(decor_buy(&f, &FD, bench, 2) == DECOR_OK && f.money == 100000 - 1400 &&
+          farm_stock_count(&f.stock, bench) == 2, "due panchine");
+    CHECK(decor_slots(&f, &FD, orto) == 1 && decor_slots(&f, &FD, P("lago")) == 0, "posti dal livello");
+    CHECK(decor_place(&f, &FD, bench, orto, 1) == DECOR_TAKEN, "posto oltre il livello");
+    CHECK(decor_place(&f, &FD, bench, P("lago"), 0) == DECOR_NOT_OWNED, "Lago non comprato");
+    CHECK(decor_place(&f, &FD, R("bacche"), orto, 0) == DECOR_ARGS, "le Bacche non sono decorazioni");
+    CHECK(decor_place(&f, &FD, bench, orto, 0) == DECOR_OK && farm_stock_count(&f.stock, bench) == 1, "panchina all'Orto");
+    CHECK(decor_place(&f, &FD, bench, orto, 0) == DECOR_TAKEN, "posto occupato");
+    CHECK(decor_attraction(&f, &FD) == 3 && town_attraction(&f, &FD) == 4, "attrattiva");
+    f.places[orto].level = 2;
+    CHECK(decor_move(&f, &FD, 0, orto, 1) == DECOR_OK && decor_at(&f, orto, 1) == 0 && decor_at(&f, orto, 0) < 0,
+          "spostata gratis");
+    // Noia un giorno dopo.
+    int bid = mon_by_name(&f, "Bidoof");
+    farm_mon *m = &f.mons[bid];
+    m->mood_place = (int16_t)orto;
+    m->mood_since = T0;
+    int64_t day4 = T0 + 4 * SIM_MINUTES_PER_DAY + 60;
+    unsigned bored = farm_mon_boredom(m, day4), late = farm_mon_boredom_ex(m, day4, 1);
+    CHECK(bored > late, "si annoia piu' tardi (%u contro %u)", bored, late);
+    float with = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, day4);
+    decor_remove(&f, 0);
+    CHECK(!f.decor_count && farm_stock_count(&f.stock, bench) == 2, "tolta: torna in magazzino");
+    float without = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, day4);
+    CHECK(with > without, "la panchina tiene alto l'umore");
+    // Lampione: niente -10% di notte.
+    farm_stock_add(&f.stock, R("lampione"), 1, 1);
+    sim_date d;
+    int64_t night = T0;
+    do {
+        night += 60;
+        sim_date_from_minutes(night, &d);
+    } while (d.hour != 23);
+    m->mood_place = -1;
+    float dark = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, night);
+    CHECK(decor_place(&f, &FD, R("lampione"), orto, 0) == DECOR_OK, "Lampione all'Orto");
+    float lit = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, night);
+    CHECK(lit > dark * 1.11f && lit < dark * 1.112f, "di notte come di giorno (%f / %f)", lit, dark);
+    CHECK(decor_has_fx(&f, &FD, orto, DECOR_FX_LAMP) && !decor_has_fx(&f, &FD, orto, DECOR_FX_SCARECROW), "effetti");
+    // File.
+    decor_place(&f, &FD, bench, orto, 1);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/decorazioni.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.decor_count == 2 && g.decor[1].res == bench && g.decor[1].place == orto && g.decor[1].slot == 1, "valori");
+    farm_free(&g);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -3587,6 +3807,9 @@ int main(int argc, char **argv) {
     test_greenhouse();
     test_services_rest();
     test_services_trade();
+    test_secrets();
+    test_lab_queue();
+    test_decor();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "away.h"
+#include "lab.h"
 #include "mail.h"
 #include "market.h"
 #include "orders.h"
@@ -191,6 +192,11 @@ static void vendor_items(const farmdata *fd, const gamedata *gd, int64_t start, 
         unsigned sp = away_base_species(fd, gd, 0xFFFFFFFFu, next(&s));
         if (sp) v->items[v->n++] = (vendor_item){VENDOR_EGG, -1, (uint16_t)sp, 1, 3000 + next(&s) % 5001};
     }
+    // Appunti di una ricetta segreta (seme a parte: gli altri oggetti non cambiano).
+    if (fd->secret_count) {
+        uint32_t ns = mix((uint32_t)start ^ SALT_VENDOR ^ 0x4E4F5445u);
+        if (ns % 100 < TRADE_NOTE_PERCENT) v->items[v->n++] = (vendor_item){VENDOR_NOTE, -1, 0, 1, 2500 + (ns >> 8) % 1501};
+    }
     while (v->n < want && nc) {
         unsigned i = next(&s) % nc;
         int r = cand[i];
@@ -230,6 +236,7 @@ trade_status trade_vendor_buy(farm *f, const farmdata *fd, const gamedata *gd, u
     const vendor_item *it = &v.items[item];
     uint64_t cost = (uint64_t)it->price * qty;
     if (f->money < (int64_t)cost) return TRADE_NO_MONEY;
+    if (it->kind == VENDOR_NOTE && !lab_secrets_left(f, fd)) return TRADE_DONE; // tutte gia' scoperte
     if (f->vendor.visit != v.start) {
         memset(&f->vendor, 0, sizeof(f->vendor));
         f->vendor.visit = v.start;
@@ -240,6 +247,8 @@ trade_status trade_vendor_buy(farm *f, const farmdata *fd, const gamedata *gd, u
         farm_mail m = {.kind = MAIL_VENDOR_EGG, .client = -1, .time = now, .res = -1, .species = it->species,
                        .stars = MAIL_FLAG_EGG, .pid = mix((uint32_t)v.start ^ it->species)};
         mail_post(f, &m);
+    } else if (it->kind == VENDOR_NOTE) {
+        lab_secret_discover(f, fd, (uint32_t)v.start ^ 0x4E4F5445u, SECRET_BY_VENDOR, -1, now);
     } else {
         farm_stock_add(&f->stock, it->res, 1, qty);
     }
@@ -262,7 +271,7 @@ void trade_barter_refresh(farm *f, const farmdata *fd, int64_t now) {
     unsigned ng = 0, nr = 0;
     for (unsigned r = 0; r < fd->res_count && r < 128; r++) {
         const fd_res *x = &fd->res[r];
-        if (!x->price || x->cat == RES_ITEM || x->cat == RES_POKEMON) continue;
+        if (!x->price || x->cat == RES_ITEM || x->cat == RES_POKEMON || x->cat == RES_DECOR) continue;
         get[nr++] = (int)r;
         if (orders_can_make(f, fd, (int)r)) give[ng++] = (int)r;
     }

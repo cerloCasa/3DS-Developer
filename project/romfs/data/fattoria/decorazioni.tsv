@@ -1,0 +1,13 @@
+# Decorazioni: si mettono accanto ai luoghi (un posto per livello del luogo).
+# Colonne separate da tab:
+# chiave	attrattiva	effetto (-, lampione, spaventapasseri)	prezzo al Falegname (0 = si costruisce soltanto)
+# lampione: i tipi non notturni del luogo non perdono il 10% di notte
+# spaventapasseri: dimezza i selvatici nel luogo (selvatici: fase 6, blocco 4)
+# Ogni decorazione accanto a un luogo fa annoiare chi ci lavora un giorno piu' tardi.
+staccionata	1	-	250
+aiuola	2	-	400
+panchina	3	-	700
+spaventapasseri	1	spaventapasseri	500
+lampione	2	lampione	0
+fontana	6	-	0
+statua	10	-	4000

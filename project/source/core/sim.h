@@ -93,6 +93,7 @@ typedef struct {
     uint32_t stall_money;       // ₽ della Bancarella
     uint32_t ship_money;        // ₽ delle spedizioni tornate dal Molo
     uint16_t ships;             // spedizioni tornate
+    uint8_t secrets;            // ricette segrete scoperte con gli appunti delle esplorazioni
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

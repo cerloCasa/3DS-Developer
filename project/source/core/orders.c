@@ -1,5 +1,6 @@
 #include "orders.h"
 
+#include "lab.h"
 #include "town.h"
 
 #include <string.h>
@@ -28,11 +29,13 @@ unsigned orders_hearts(const farm *f, int client) {
 }
 
 bool orders_can_make(const farm *f, const farmdata *fd, int res) {
-    if (res < 0 || (unsigned)res >= fd->res_count || fd->res[res].cat == RES_POKEMON) return false;
+    if (res < 0 || (unsigned)res >= fd->res_count) return false;
+    if (fd->res[res].cat == RES_POKEMON || fd->res[res].cat == RES_DECOR) return false;
     const fd_res *r = &fd->res[res];
     if (r->place >= 0) return f->places[r->place].owned && r->level <= f->places[r->place].level;
     for (unsigned k = 0; k < fd->recipe_count; k++) {
         const fd_recipe *rc = &fd->recipes[k];
+        if (rc->secret >= 0 && !(f->secrets_known >> rc->secret & 1)) continue; // ricetta segreta non scoperta
         if (rc->product == res && f->places[rc->place].owned && rc->level <= f->places[rc->place].level) return true;
     }
     return false;
@@ -344,6 +347,8 @@ static void heart_reached(farm *f, const farmdata *fd, int client, unsigned hear
                        .stars = 3, .qty = (uint16_t)(1000 / price ? 1000 / price : 1)};
         mail_post(f, &p);
     }
+    // Terzo cuore: il cliente svela una ricetta segreta.
+    if (heart == 3) lab_secret_discover(f, fd, (uint32_t)t ^ (uint32_t)client * 2654435761u, SECRET_BY_HEART, client, t);
     if (heart == 5 && !f->orders[FARM_SLOT_HEART].kind) new_heart(f, fd, client, t, &f->orders[FARM_SLOT_HEART]);
 }
 

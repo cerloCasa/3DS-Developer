@@ -375,6 +375,7 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
         if (choice < 0 || (unsigned)choice >= fd->recipe_count) return false;
         const fd_recipe *r = &fd->recipes[choice];
         if (r->place != place || r->level > p->level) return false;
+        if (r->secret >= 0 && !(f->secrets_known >> r->secret & 1)) return false; // segreta, non ancora scoperta
         if (p->choice != choice && p->batch && p->choice >= 0) {
             // Ricetta cambiata a meta': gli ingredienti tornano in magazzino.
             const fd_recipe *old = &fd->recipes[p->choice];
@@ -538,9 +539,11 @@ char farm_mon_gender(const farm_mon *m, const gamedata *gd) {
 
 bool farm_mon_is_veteran(const farm_mon *m) { return m->work_min >= FARM_VETERAN_MIN; }
 
-unsigned farm_mon_boredom(const farm_mon *m, int64_t now) {
+unsigned farm_mon_boredom(const farm_mon *m, int64_t now) { return farm_mon_boredom_ex(m, now, 0); }
+
+unsigned farm_mon_boredom_ex(const farm_mon *m, int64_t now, unsigned late_days) {
     if (m->place < 0 || m->place != m->mood_place || now < m->mood_since) return 0;
-    int64_t days = (now - m->mood_since) / (24 * 60);
+    int64_t days = (now - m->mood_since) / (24 * 60) - (int64_t)late_days;
     if (farm_traits(m->pid) & TRAIT_TIRELESS) days--;
     // Dal quarto giorno di fila -5%, poi -10%, dal sesto -15%.
     return days < 3 ? 0 : days == 3 ? 5 : days == 4 ? 10 : 15;
@@ -667,6 +670,7 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
         farm_place *fp = &f->places[p];
         fp->level = 1;
         fp->choice = -1;
+        for (unsigned q = 0; q < FARM_LAB_QUEUE; q++) fp->queue[q] = -1;
         fp->owned = fd->places[p].price == 0;
         if (fd->places[p].kind == PLACE_FIELD) {
             for (unsigned r = 0; r < fd->res_count; r++) {
@@ -1207,6 +1211,48 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         }
         w32(&b, (uint32_t)v->ship_week);
         w8(&b, v->ships_week_n);
+    }
+    sec_end(&b, s);
+
+    // Ricette segrete scoperte e indizi (per chiave del prodotto).
+    s = sec_begin(&b, "SECR");
+    {
+        w8(&b, (uint8_t)fd->secret_count);
+        for (unsigned k = 0; k < fd->secret_count; k++) {
+            wkey(&b, res_key(fd, fd->recipes[fd->secrets[k]].product));
+            w8(&b, (uint8_t)(f->secrets_known >> k & 1));
+            w8(&b, f->secret_hints[k]);
+        }
+    }
+    sec_end(&b, s);
+
+    // Code dei laboratori.
+    s = sec_begin(&b, "LABQ");
+    {
+        unsigned n = 0;
+        for (unsigned p = 0; p < f->place_count; p++) n += f->places[p].queue[0] >= 0;
+        w32(&b, n);
+        for (unsigned p = 0; p < f->place_count; p++) {
+            if (f->places[p].queue[0] < 0) continue;
+            wkey(&b, place_key(fd, (int)p));
+            w8(&b, FARM_LAB_QUEUE);
+            for (unsigned q = 0; q < FARM_LAB_QUEUE; q++) {
+                int r = f->places[p].queue[q];
+                wkey(&b, r >= 0 ? res_key(fd, fd->recipes[r].product) : "");
+            }
+        }
+    }
+    sec_end(&b, s);
+
+    // Decorazioni messe accanto ai luoghi.
+    s = sec_begin(&b, "DECO");
+    {
+        w32(&b, f->decor_count);
+        for (unsigned k = 0; k < f->decor_count; k++) {
+            wkey(&b, res_key(fd, f->decor[k].res));
+            wkey(&b, place_key(fd, f->decor[k].place));
+            w8(&b, f->decor[k].slot);
+        }
     }
     sec_end(&b, s);
 
@@ -1796,6 +1842,61 @@ static bool r_services(rbuf *b, farm *f, const farmdata *fd) {
     return true;
 }
 
+static bool r_secrets(rbuf *b, farm *f, const farmdata *fd) {
+    unsigned n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        uint8_t known = r8(b), hints = r8(b);
+        int res = key_res(fd, key);
+        for (unsigned s = 0; s < fd->secret_count && res >= 0; s++) {
+            if (fd->recipes[fd->secrets[s]].product != res) continue;
+            if (known) f->secrets_known |= (uint16_t)(1u << s);
+            f->secret_hints[s] = hints;
+        }
+    }
+    return !b->err;
+}
+
+// Le ricette della coda che non esistono piu' si saltano.
+static bool r_lab_queues(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1024) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        int p = key_place(fd, key);
+        unsigned nq = r8(b), used = 0;
+        for (unsigned q = 0; q < nq && !b->err; q++) {
+            rkey(b, key);
+            int r = p >= 0 && key[0] ? fd_recipe_find(fd, p, key_res(fd, key)) : -1;
+            if (r >= 0 && used < FARM_LAB_QUEUE) f->places[p].queue[used++] = (int16_t)r;
+        }
+    }
+    return !b->err;
+}
+
+// Una decorazione senza luogo valido torna in magazzino.
+static bool r_decor(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1024) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        char rk[FD_KEY], pk[FD_KEY];
+        rkey(b, rk);
+        rkey(b, pk);
+        uint8_t slot = r8(b);
+        int res = key_res(fd, rk), p = key_place(fd, pk);
+        if (b->err || res < 0) continue;
+        bool taken = false;
+        for (unsigned j = 0; j < f->decor_count; j++) taken |= f->decor[j].place == p && f->decor[j].slot == slot;
+        if (p >= 0 && !taken && f->decor_count < FARM_DECOR_MAX)
+            f->decor[f->decor_count++] = (farm_decor){(int16_t)res, (int16_t)p, slot};
+        else
+            farm_stock_add(&f->stock, res, 1, 1);
+    }
+    return !b->err;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -2024,6 +2125,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     for (unsigned p = 0; p < fd->place_count; p++) {
         f->places[p].level = 1;
         f->places[p].choice = -1;
+        for (unsigned q = 0; q < FARM_LAB_QUEUE; q++) f->places[p].queue[q] = -1;
         f->places[p].owned = fd->places[p].price == 0;
     }
 
@@ -2066,6 +2168,9 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "TOWN", 4)) ok = r_town(&s, f, fd);
         else if (!memcmp(tag, "PLFX", 4)) ok = r_place_fx(&s, f, fd);
         else if (!memcmp(tag, "SERV", 4)) ok = r_services(&s, f, fd);
+        else if (!memcmp(tag, "SECR", 4)) ok = r_secrets(&s, f, fd);
+        else if (!memcmp(tag, "LABQ", 4)) ok = r_lab_queues(&s, f, fd);
+        else if (!memcmp(tag, "DECO", 4)) ok = r_decor(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

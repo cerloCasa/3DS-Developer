@@ -44,6 +44,8 @@
 #define FARM_NICK_MAX 10            // caratteri del soprannome (Gen3)
 #define FARM_FRIEND_UNIT 2400u      // un punto di amicizia: 120 minuti x 20 (intero anche con x1,25 e x1,1)
 
+#define FARM_LAB_QUEUE 3        // ricette in coda in un laboratorio, oltre a quella in corso
+
 // Pila del magazzino o di un deposito: una per risorsa e numero di stelle.
 typedef struct {
     int16_t res;
@@ -164,6 +166,8 @@ typedef struct {
     int64_t rare_until;     // Esca (Lago) o Semi rari (Orto, Prato fiorito)
     int64_t repel_until;    // Repellente: niente selvatici
     int64_t kit_until;      // Kit di riparazione: niente guasti
+    // Fase 6, blocco 3: coda del laboratorio (ricette, -1 = vuoto), una partita ciascuna.
+    int16_t queue[FARM_LAB_QUEUE];
 } farm_place;
 
 // Offerta dell'Agenzia, fissata per tutto il giorno alla prima apertura.
@@ -306,6 +310,7 @@ typedef enum {
     MAIL_CONTEST,           // risultato del concorso (param = posto 1..4)
     MAIL_TOWN_LEVEL,        // il paese e' cresciuto (param = livello 2..5)
     MAIL_WORK_DONE,         // opera del paese finita (param = indice in farmdata)
+    MAIL_SECRET,            // ricetta segreta scoperta (param = ricetta segreta, stars = come: lab_secret_source)
     MAIL_KIND_COUNT
 } farm_mail_kind;
 #define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
@@ -418,6 +423,15 @@ typedef struct {
     uint8_t ships_week_n;
 } farm_services;
 
+// --- Fase 6, blocco 3: decorazioni -------------------------------------------------------
+
+#define FARM_DECOR_MAX 64
+typedef struct {
+    int16_t res;            // decorazione (risorsa)
+    int16_t place;          // luogo accanto a cui sta
+    uint8_t slot;           // posto accanto al luogo (0..livello-1)
+} farm_decor;
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -499,6 +513,11 @@ typedef struct {
     farm_town town;
     // Fase 6, blocco 2.
     farm_services sv;
+    // Fase 6, blocco 3.
+    uint16_t secrets_known; // bit = ricetta segreta scoperta (indice in farmdata.secrets); resta per sempre
+    uint8_t secret_hints[FD_SECRETS_MAX]; // bit = ingrediente gia' svelato da un indizio
+    farm_decor decor[FARM_DECOR_MAX];
+    unsigned decor_count;
 } farm;
 
 typedef enum {
@@ -635,6 +654,8 @@ bool farm_mon_is_cold(const farm_mon *m, int64_t now);
 bool farm_mon_is_veteran(const farm_mon *m);
 // Malus dell'umore in percentuale (0, 5, 10, 15) per chi lavora nel suo luogo da troppi giorni.
 unsigned farm_mon_boredom(const farm_mon *m, int64_t now);
+// Come farm_mon_boredom, con `late_days` giorni in piu' prima di annoiarsi (decorazioni).
+unsigned farm_mon_boredom_ex(const farm_mon *m, int64_t now, unsigned late_days);
 
 typedef enum {
     ACT_OK = 0,

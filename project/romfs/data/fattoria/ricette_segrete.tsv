@@ -1,0 +1,14 @@
+# Ricette segrete: come ricette.tsv, ma si usano solo dopo averle scoperte
+# (Prova in laboratorio, appunti delle esplorazioni o del venditore, terzo cuore di un cliente).
+# Colonne separate da tab:
+# prodotto	quantita'	laboratorio	livello	ore	ingredienti (risorsa:unita', con virgole)
+tortarc	1	cucina	3	6.0	torta:1,frutta:2,nettare:2
+elisir	1	erboristeria	3	6.0	fiala:2,miele:2,erbe:3
+gelatoreale	2	caseificio	2	4.0	latte:3,miele:2,ghiaccio:2
+stagionato	2	caseificio	3	5.0	formaggio:3,erbe:1
+profumo	1	erboristeria	2	3.0	fiori:5,nettare:2,fiala:1
+arazzo	1	telaio	3	5.0	stoffa:4,tintura:2
+vetrata	1	vetreria	3	5.0	vetro:4,tintura:2
+campana	1	fucina	3	5.0	lingotto:3,perle:1
+pesoball	1	officina	3	3.0	pokeball:1,lingotto:3,ossidiana:1
+amicoball	1	officina	2	2.5	pokeball:1,ghicocche:2,fiori:2

@@ -3,6 +3,8 @@
 #include "aura.h"
 #include "away.h"
 #include "build.h"
+#include "decor.h"
+#include "lab.h"
 #include "nursery.h"
 #include "orders.h"
 #include "town.h"
@@ -214,6 +216,8 @@ typedef struct {
     unsigned mon_count; // Pokemon all'inizio dello stato (quelli nuovi entrano dal minuto dopo)
     farm_aura_state au; // aure dei leggendari al lavoro
     town_fx tw;         // bonus delle opere del paese (cambiano solo con una donazione)
+    uint64_t decor_places; // luoghi con almeno una decorazione (noia un giorno dopo)
+    uint64_t lamp_places;  // luoghi con un Lampione (niente -10% notturno)
     uint64_t season_free; // luoghi che ignorano la stagione (aura di Celebi)
     bool dirty;         // assegnazioni, uova o mosse cambiate: lo stato va rifatto
     unsigned *far;      // coppie di amici con il compagno in un altro luogo (o via)
@@ -297,6 +301,10 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
     }
     farm_auras(f, fd, &S->au);
     town_effects(f, fd, &S->tw);
+    for (unsigned p = 0; p < f->place_count && p < 64; p++) {
+        if (decor_near(f, (int)p)) S->decor_places |= 1ull << p;
+        if (decor_has_fx(f, fd, (int)p, DECOR_FX_LAMP)) S->lamp_places |= 1ull << p;
+    }
     if (farm_aura_on(&S->au, AURA_SEASON)) {
         static const char *const KEYS[] = {"orto", "frutteto", "prato"};
         for (unsigned k = 0; k < 3; k++) {
@@ -388,7 +396,7 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
     if (tr & TRAIT_RAIN) r *= w == WEATHER_RAIN ? 1.15f : (w == WEATHER_SUN && !calm) ? 0.95f : 1.0f;
     if (night) {
         if (types & NIGHT_TYPES) r *= 1.25f;
-        else if (!lantern) r *= 0.9f;
+        else if (!lantern && !(m->place < 64 && (S->lamp_places >> m->place & 1))) r *= 0.9f;
         r *= p->night_mult;
     } else {
         r *= lantern && p->day_mult < 1.0f ? 1.0f : p->day_mult;
@@ -456,7 +464,7 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
     r *= 1.0f + 0.05f * (float)job_level_now(S, i);
     r *= sim_energy_factor(m->energy);
     r *= time_part(S, i, c) * tool_part(S, i, c) * company_part(S, i, c);
-    r *= 1.0f - farm_mon_boredom(m, c->t) / 100.0f;
+    r *= 1.0f - farm_mon_boredom_ex(m, c->t, m->place < 64 && (S->decor_places >> m->place & 1)) / 100.0f;
     if (farm_mon_is_cold(m, c->t)) r *= 0.5f;
     if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place] * S->tw.prod[m->place];
     r *= build_boost(S->f, S->fd, m->place, c->t); // Concime e Batteria
@@ -825,6 +833,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     rep->batches++;
                     fp->batch = false;
                     fp->progress = 0.0f;
+                    lab_queue_next(f, fd, (int)p);
                     S.dirty = true;
                 } else if (fp->progress >= r->hours) {
                     // Puo' salire di una stella con la probabilita' del 2 stelle nei campi.
@@ -838,6 +847,11 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                     fp->batch = false;
                     fp->progress = 0.0f;
                     if (farm_stock_total(&fp->deposit) + r->qty > cap && p < 64) rep->full_places |= 1ull << p;
+                    // Coda: la prossima ricetta (talenti e resa cambiano con il prodotto).
+                    if (fp->queue[0] >= 0) {
+                        lab_queue_next(f, fd, (int)p);
+                        S.dirty = true;
+                    }
                 }
             }
         }

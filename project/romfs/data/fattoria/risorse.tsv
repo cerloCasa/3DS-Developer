@@ -1,6 +1,7 @@
 # Risorse e prodotti della Pokefattoria. Colonne separate da tab:
 # chiave	categoria	prezzo base	domanda giornaliera	campo	livello	unita'/ora	sapore	energia	nome_it	nome_en
-# categoria: grezza, prodotto, cibo, strumento, consumabile, oggetto, ball, pokemon (prodotto che non va in magazzino: il Laboratorio fossili da' un Pokemon)
+# categoria: grezza, prodotto, cibo, strumento, consumabile, oggetto, ball, pokemon (prodotto che non va in magazzino: il Laboratorio fossili da' un Pokemon),
+# decorazione (non si vende: si mette accanto ai luoghi, vedi decorazioni.tsv)
 # campo, livello e unita'/ora solo per le risorse grezze (le altre: - 0 0).
 # sapore (piccante, aspro, dolce, secco, amaro, neutro, scelto) ed energia solo per il cibo.
 # Prezzi provvisori: si fissano nel bilanciamento (fase 9).
@@ -69,3 +70,22 @@ megaball	ball	120	10	-	0	0	-	0	Mega Ball	Great Ball
 ultraball	ball	250	6	-	0	0	-	0	Ultra Ball	Ultra Ball
 chicball	ball	360	4	-	0	0	-	0	Chic Ball	Luxury Ball
 rianimato	pokemon	0	0	-	0	0	-	0	Pokémon fossile	Fossil Pokémon
+# Prodotti delle ricette segrete (ricette_segrete.tsv).
+tortarc	cibo	260	5	-	0	0	dolce	100	Torta arcobaleno	Rainbow cake
+elisir	cibo	300	5	-	0	0	amaro	100	Elisir del fattore	Farmer's elixir
+gelatoreale	cibo	150	6	-	0	0	dolce	80	Gelato reale	Royal ice cream
+stagionato	cibo	140	6	-	0	0	secco	60	Formaggio stagionato	Aged cheese
+profumo	prodotto	180	6	-	0	0	-	0	Profumo di fiori	Flower perfume
+arazzo	prodotto	220	5	-	0	0	-	0	Arazzo	Tapestry
+vetrata	prodotto	240	5	-	0	0	-	0	Vetrata colorata	Stained glass
+campana	prodotto	280	4	-	0	0	-	0	Campana d'oro	Golden bell
+pesoball	ball	320	4	-	0	0	-	0	Peso Ball	Heavy Ball
+amicoball	ball	300	4	-	0	0	-	0	Amico Ball	Friend Ball
+# Decorazioni (decorazioni.tsv): il prezzo base e' il loro valore, il mercato non le compra.
+staccionata	decorazione	250	0	-	0	0	-	0	Staccionata	Fence
+aiuola	decorazione	400	0	-	0	0	-	0	Aiuola	Flower bed
+panchina	decorazione	700	0	-	0	0	-	0	Panchina	Bench
+spaventapasseri	decorazione	500	0	-	0	0	-	0	Spaventapasseri	Scarecrow
+lampione	decorazione	600	0	-	0	0	-	0	Lampione	Street lamp
+fontana	decorazione	1500	0	-	0	0	-	0	Fontana	Fountain
+statua	decorazione	4000	0	-	0	0	-	0	Statua di Pokémon	Pokémon statue

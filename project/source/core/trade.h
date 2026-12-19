@@ -50,7 +50,8 @@ void trade_auction_lots(const farmdata *fd, const gamedata *gd, int32_t week, fa
 trade_status trade_bid(farm *f, const farmdata *fd, const gamedata *gd, unsigned lot, uint32_t amount, int64_t now);
 
 // --- Venditore ambulante ----------------------------------------------------------------
-typedef enum { VENDOR_RES = 0, VENDOR_EGG } vendor_kind;
+typedef enum { VENDOR_RES = 0, VENDOR_EGG, VENDOR_NOTE } vendor_kind; // NOTE: appunti di una ricetta segreta
+#define TRADE_NOTE_PERCENT 30
 typedef struct {
     uint8_t kind;
     int16_t res;

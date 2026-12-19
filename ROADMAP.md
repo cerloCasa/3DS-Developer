@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocchi 1 e 2 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocchi 1, 2 e 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1235,6 +1235,24 @@ Scelte del blocco 2:
   - spedizioni di 1, 2 o 3 giorni con fino a 40, 100 o 200 unità di una risorsa con certe stelle. Partono subito e al ritorno pagano ×2,5 il prezzo base per le stelle, fuori dalla domanda del mercato;
   - a settimana se ne fanno tante quanti i livelli del Molo, più una con il Faro, fino a 8 in viaggio insieme.
 - **File**: nuova sezione `SERV` (Terme, Palestra, Scuola, Bancarella, vetrine, navi). `farm_capacity` ora chiede anche `farmdata`, per il Silo.
+
+Scelte del blocco 3:
+
+- **Ricette segrete** (`ricette_segrete.tsv`, `core/lab.c`):
+  - 10 ricette con lo stesso formato di `ricette.tsv`, per 10 prodotti nuovi: Torta arcobaleno, Elisir del fattore, Gelato reale, Formaggio stagionato, Profumo di fiori, Arazzo, Vetrata colorata, Campana d'oro, e due Ball vere di Unbound (Peso Ball e Amico Ball, che si possono usare per spedire nella banca);
+  - finché non è scoperta, una ricetta segreta non si sceglie, non va in coda e non conta per ordini, fiera e baratto;
+  - **Prova**: si mettono in un laboratorio comprato fino a 4 ingredienti diversi, che si consumano sempre. Se sono gli ingredienti di una ricetta segreta di quel laboratorio, almeno nelle quantità giuste, la ricetta è scoperta. Altrimenti, se almeno uno è giusto, un indizio svela un ingrediente della ricetta che ne ha di più in comune (uno nuovo a ogni prova);
+  - **appunti**: in esplorazione con probabilità di 0,5% per ora (2% in 4 ore, 12% in 24 ore); dal venditore ambulante nel 30% delle visite (2.500–4.000 ₽, uno per visita); con il terzo cuore di un cliente. Gli appunti scoprono una ricetta a caso fra quelle mancanti;
+  - ogni scoperta arriva con una lettera, senza premi. Le ricette scoperte restano per sempre.
+- **Coda dei laboratori**:
+  - fino a 3 ricette dopo quella in corso. Finita una partita, la prima della coda diventa la ricetta del laboratorio e parte quando ci sono gli ingredienti; a coda vuota l'ultima si ripete come prima;
+  - le ricette non più valide (livello, ricetta sparita) si saltano. La miglioria "una ricetta in coda in più" arriva con la fase 7.
+- **Falegname e decorazioni** (`decorazioni.tsv`, `core/decor.c`):
+  - le decorazioni sono una categoria nuova di risorse, che il mercato non compra;
+  - il Falegname apre con il Villaggio (paese di livello 2) e vende Staccionata, Aiuola, Panchina, Spaventapasseri e Statua di Pokémon; il Lampione si costruisce in Fucina, la Fontana in Vetreria;
+  - una decorazione si mette accanto a un luogo comprato, in uno dei suoi posti (uno per livello del luogo), e si sposta o si toglie gratis: tolta, torna in magazzino. La mappa con il cursore arriva con l'interfaccia;
+  - effetti: attrattiva da 1 a 10 punti per la fattoria didattica; chi lavora in un luogo con una decorazione si annoia un giorno più tardi; il Lampione toglie il −10% notturno ai tipi non notturni del luogo; lo Spaventapasseri dimezzerà i selvatici (blocco 4).
+- **File**: nuove sezioni `SECR` (ricette scoperte e indizi), `LABQ` (code) e `DECO` (decorazioni messe; quelle senza luogo valido tornano in magazzino).
 
 ## Fasi
 
