@@ -231,6 +231,7 @@ typedef struct {
     int16_t res;            // oppure in prodotti
     uint16_t qty;
     bool taken;
+    int8_t client;          // cliente che lo propone (-1 = nessuno): dal secondo cuore -10%
 } farm_loan;
 #define FARM_LOANS_MAX 2
 
@@ -245,6 +246,72 @@ typedef struct {
     uint8_t ivs[6];
     int64_t expires;
 } farm_gift;
+
+// --- Fase 5, blocco 2: ordini, clienti, contratti e posta ------------------------------
+
+#define FARM_ORDER_ITEMS 3
+typedef enum { ORDER_NONE = 0, ORDER_NORMAL, ORDER_FAIR, ORDER_HEART, ORDER_LEGEND } farm_order_kind;
+typedef struct {
+    uint8_t kind;           // farm_order_kind
+    int8_t client;          // indice di farmdata, -1 = cliente della fiera
+    uint8_t n;              // prodotti chiesti
+    int16_t res[FARM_ORDER_ITEMS];
+    uint16_t qty[FARM_ORDER_ITEMS];
+    uint8_t stars[FARM_ORDER_ITEMS]; // stelle minime (1 = qualsiasi)
+    uint32_t money;
+    uint8_t rep;            // punti reputazione
+    uint16_t species;       // ORDER_LEGEND: leggendario in premio
+    int64_t posted, expires;
+} farm_order;
+#define FARM_ORDERS 3       // ordini normali aperti insieme
+enum { FARM_SLOT_FAIR = FARM_ORDERS, FARM_SLOT_HEART, FARM_SLOT_LEGEND, FARM_ORDER_SLOTS };
+
+#define FARM_HEARTS 5
+typedef struct {
+    uint16_t points;        // affinita': i cuori arrivano a 3, 8, 15, 25 e 40 punti
+    uint8_t reached;        // bit k = cuore k+1 raggiunto almeno una volta (sblocchi dati una volta sola)
+} farm_client;
+
+#define FARM_CONTRACT_WEEKS 4
+typedef struct {
+    int32_t week;           // settimana della proposta o dell'inizio (lunedi'), 0 = nessuna
+    bool active;            // accettato
+    int8_t client;
+    int16_t res;
+    uint16_t qty;           // unita' a settimana
+    uint8_t stars;          // stelle minime
+    uint32_t pay;           // ₽ a consegna
+    uint32_t prize;         // premio finale (per posta)
+    uint8_t rep;            // punti reputazione alla fine
+    uint8_t delivered;      // settimane consegnate
+} farm_contract;
+
+#define FARM_MAIL_MAX 50
+typedef enum {
+    MAIL_NOTE = 0,          // lettera senza premio
+    MAIL_HEART,             // cuore guadagnato (param = cuore 1..5)
+    MAIL_PRIZE,             // premio unico del quarto cuore
+    MAIL_RESCUE,            // ricompensa del soccorso
+    MAIL_LEGEND,            // leggendario del cliente speciale
+    MAIL_CONTRACT_DONE,
+    MAIL_CONTRACT_BROKEN,
+    MAIL_KIND_COUNT
+} farm_mail_kind;
+typedef struct {
+    uint8_t kind;           // farm_mail_kind
+    int8_t client;          // -1 = nessuno
+    uint8_t param;
+    bool read, claimed;
+    int64_t time;
+    uint32_t money;
+    int16_t res;
+    uint8_t stars;
+    uint16_t qty;
+    uint16_t species;       // MAIL_LEGEND
+    uint32_t pid;
+} farm_mail;
+
+#define FARM_LEGENDS_GOT 64
 
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
@@ -306,6 +373,17 @@ typedef struct {
     uint16_t *sold;         // unita' vendute oggi per risorsa (indice di farmdata), NULL = nessuna
     unsigned sold_n;
     uint32_t exchange_seq;  // ultimo cambio con le Monete scritto nella partita
+    // Fase 5, blocco 2.
+    farm_order orders[FARM_ORDER_SLOTS];
+    int64_t next_order;     // minuto del prossimo ordine normale (0 = da fissare)
+    int32_t legend_month;   // anno * 12 + mese dell'ultimo cliente speciale
+    farm_client clients[FD_CLIENTS_MAX]; // stesso indice di farmdata
+    farm_contract contract;
+    farm_mail mail[FARM_MAIL_MAX];
+    unsigned mail_count;    // in ordine di arrivo
+    uint16_t legends_got[FARM_LEGENDS_GOT]; // collezione dei leggendari (specie)
+    unsigned legends_got_n;
+    uint32_t orders_done;
 } farm;
 
 typedef enum {

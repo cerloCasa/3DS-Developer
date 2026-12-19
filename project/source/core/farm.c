@@ -615,6 +615,9 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->agency_day = -1;
     f->rescue.day = -1;
     f->loan.day = -1;
+    f->loan.client = -1;
+    f->contract.client = -1;
+    f->contract.res = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -742,6 +745,14 @@ static void w_stock(wbuf *b, const farmdata *fd, const farm_stock *s) {
         w8(b, s->v[i].stars);
         w32(b, s->v[i].qty);
     }
+}
+
+static const char *client_key(const farmdata *fd, int client) {
+    return client >= 0 && (unsigned)client < fd->client_count ? fd->clients[client].key : "";
+}
+
+static const char *res_key(const farmdata *fd, int res) {
+    return res >= 0 && (unsigned)res < fd->res_count ? fd->res[res].key : "";
 }
 
 static const char *place_key(const farmdata *fd, int place) {
@@ -936,6 +947,7 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         wkey(&b, l->res >= 0 ? fd->res[l->res].key : "");
         w16(&b, l->qty);
         w8(&b, l->taken);
+        wkey(&b, client_key(fd, l->client));
     }
     sec_end(&b, s);
 
@@ -958,6 +970,77 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
             wkey(&b, fd->res[r].key);
             w16(&b, f->sold[r]);
         }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "ORDR");
+    w64(&b, f->next_order);
+    w32(&b, (uint32_t)f->legend_month);
+    w32(&b, f->orders_done);
+    w32(&b, FARM_ORDER_SLOTS);
+    for (unsigned k = 0; k < FARM_ORDER_SLOTS; k++) {
+        const farm_order *o = &f->orders[k];
+        w8(&b, o->kind);
+        wkey(&b, client_key(fd, o->client));
+        w8(&b, o->n);
+        for (unsigned j = 0; j < FARM_ORDER_ITEMS; j++) {
+            wkey(&b, j < o->n ? res_key(fd, o->res[j]) : "");
+            w16(&b, o->qty[j]);
+            w8(&b, o->stars[j]);
+        }
+        w32(&b, o->money);
+        w8(&b, o->rep);
+        w16(&b, o->species);
+        w64(&b, o->posted);
+        w64(&b, o->expires);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "CLNT");
+    w32(&b, fd->client_count);
+    for (unsigned c = 0; c < fd->client_count && c < FD_CLIENTS_MAX; c++) {
+        wkey(&b, fd->clients[c].key);
+        w16(&b, f->clients[c].points);
+        w8(&b, f->clients[c].reached);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "CTRT");
+    {
+        const farm_contract *k = &f->contract;
+        w32(&b, (uint32_t)k->week);
+        w8(&b, k->active);
+        wkey(&b, client_key(fd, k->client));
+        wkey(&b, res_key(fd, k->res));
+        w16(&b, k->qty);
+        w8(&b, k->stars);
+        w32(&b, k->pay);
+        w32(&b, k->prize);
+        w8(&b, k->rep);
+        w8(&b, k->delivered);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "MAIL");
+    w32(&b, f->mail_count);
+    for (unsigned i = 0; i < f->mail_count; i++) {
+        const farm_mail *m = &f->mail[i];
+        w8(&b, m->kind);
+        wkey(&b, client_key(fd, m->client));
+        w8(&b, m->param);
+        w8(&b, (uint8_t)(m->read | (m->claimed << 1)));
+        w64(&b, m->time);
+        w32(&b, m->money);
+        wkey(&b, res_key(fd, m->res));
+        w8(&b, m->stars);
+        w16(&b, m->qty);
+        w16(&b, m->species);
+        w32(&b, m->pid);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "LEGC");
+    w32(&b, f->legends_got_n);
+    for (unsigned i = 0; i < f->legends_got_n; i++) w16(&b, f->legends_got[i]);
     sec_end(&b, s);
 
     s = sec_begin(&b, "TRNR");
@@ -1240,6 +1323,118 @@ static bool r_market(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+static int key_client(const farmdata *fd, const char *key) { return key[0] ? fd_client_find(fd, key) : -1; }
+
+static bool r_orders(rbuf *b, farm *f, const farmdata *fd) {
+    f->next_order = r64(b);
+    f->legend_month = (int32_t)r32(b);
+    f->orders_done = r32(b);
+    uint32_t n = r32(b);
+    if (n > 64 || b->err) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_order o;
+        memset(&o, 0, sizeof(o));
+        char key[FD_KEY];
+        o.kind = r8(b);
+        rkey(b, key);
+        o.client = (int8_t)key_client(fd, key);
+        o.n = r8(b);
+        bool lost = o.n > FARM_ORDER_ITEMS || o.kind > ORDER_LEGEND;
+        for (unsigned j = 0; j < FARM_ORDER_ITEMS; j++) {
+            rkey(b, key);
+            o.res[j] = (int16_t)(key[0] ? fd_res_find(fd, key) : -1);
+            o.qty[j] = r16(b);
+            o.stars[j] = r8(b);
+            if (j < o.n && o.res[j] < 0) lost = true; // risorsa sparita dai TSV
+            if (j < o.n && (o.stars[j] < 1 || o.stars[j] > 3)) o.stars[j] = 1;
+        }
+        o.money = r32(b);
+        o.rep = r8(b);
+        o.species = r16(b);
+        o.posted = r64(b);
+        o.expires = r64(b);
+        if (o.client < 0 && o.kind != ORDER_FAIR) lost = true; // cliente sparito
+        if (lost) memset(&o, 0, sizeof(o));
+        if (k < FARM_ORDER_SLOTS && !b->err) f->orders[k] = o;
+    }
+    return !b->err;
+}
+
+static bool r_clients(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1000) return false;
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        uint16_t pts = r16(b);
+        uint8_t reached = r8(b);
+        int c = fd_client_find(fd, key);
+        if (c >= 0 && c < FD_CLIENTS_MAX && !b->err) f->clients[c].points = pts, f->clients[c].reached = reached;
+    }
+    return !b->err;
+}
+
+static bool r_contract(rbuf *b, farm *f, const farmdata *fd) {
+    farm_contract k;
+    char key[FD_KEY];
+    k.week = (int32_t)r32(b);
+    k.active = r8(b) != 0;
+    rkey(b, key);
+    k.client = (int8_t)key_client(fd, key);
+    rkey(b, key);
+    k.res = (int16_t)(key[0] ? fd_res_find(fd, key) : -1);
+    k.qty = r16(b);
+    k.stars = r8(b);
+    k.pay = r32(b);
+    k.prize = r32(b);
+    k.rep = r8(b);
+    k.delivered = r8(b);
+    if (b->err) return false;
+    if (k.qty && (k.res < 0 || k.stars < 1 || k.stars > 3)) k.active = false, k.qty = 0, k.res = -1; // non valida
+    f->contract = k;
+    return true;
+}
+
+static bool r_mail(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1000) return false;
+    f->mail_count = 0;
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        farm_mail m;
+        char key[FD_KEY];
+        m.kind = r8(b);
+        rkey(b, key);
+        m.client = (int8_t)key_client(fd, key);
+        m.param = r8(b);
+        uint8_t fl = r8(b);
+        m.read = fl & 1;
+        m.claimed = (fl >> 1) & 1;
+        m.time = r64(b);
+        m.money = r32(b);
+        rkey(b, key);
+        m.res = (int16_t)(key[0] ? fd_res_find(fd, key) : -1);
+        m.stars = r8(b);
+        m.qty = r16(b);
+        m.species = r16(b);
+        m.pid = r32(b);
+        if (m.res < 0) m.qty = 0;
+        if (m.kind >= MAIL_KIND_COUNT) m.kind = MAIL_NOTE;
+        if (!b->err && f->mail_count < FARM_MAIL_MAX) f->mail[f->mail_count++] = m;
+    }
+    return !b->err;
+}
+
+static bool r_legends(rbuf *b, farm *f) {
+    uint32_t n = r32(b);
+    if (n > 1000) return false;
+    f->legends_got_n = 0;
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        uint16_t sp = r16(b);
+        if (!b->err && f->legends_got_n < FARM_LEGENDS_GOT) f->legends_got[f->legends_got_n++] = sp;
+    }
+    return !b->err;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -1404,6 +1599,11 @@ static bool r_loan(rbuf *b, farm *f, const farmdata *fd) {
     l->res = (int16_t)key_res(fd, key);
     l->qty = r16(b);
     l->taken = r8(b) != 0;
+    l->client = -1;
+    if (b->at < b->n) {
+        rkey(b, key);
+        l->client = (int8_t)fd_client_find(fd, key);
+    }
     return !b->err;
 }
 
@@ -1453,6 +1653,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->agency_day = -1;
     f->rescue.day = -1;
     f->loan.day = -1;
+    f->loan.client = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -1489,6 +1690,11 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "TRNR", 4)) ok = r_trainer(&s, f);
         else if (!memcmp(tag, "QUAL", 4)) ok = r_quality(&s, f, fd);
         else if (!memcmp(tag, "MARK", 4)) ok = r_market(&s, f, fd);
+        else if (!memcmp(tag, "ORDR", 4)) ok = r_orders(&s, f, fd);
+        else if (!memcmp(tag, "CLNT", 4)) ok = r_clients(&s, f, fd);
+        else if (!memcmp(tag, "CTRT", 4)) ok = r_contract(&s, f, fd);
+        else if (!memcmp(tag, "MAIL", 4)) ok = r_mail(&s, f, fd);
+        else if (!memcmp(tag, "LEGC", 4)) ok = r_legends(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

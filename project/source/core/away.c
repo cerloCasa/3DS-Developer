@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mail.h"
 #include "farmrom.h"
 #include "pk.h"
 
@@ -316,9 +317,11 @@ static void finish_explore(farm *f, const farmdata *fd, const gamedata *gd, cons
 static void finish_rescue(farm *f, const farmdata *fd, const gamedata *gd, const farm_trip *t, int64_t now,
                           sim_report *rep) {
     uint32_t s = mix((uint32_t)t->start ^ mix(t->mon[0]) ^ SALT_RESCUE);
-    f->money += t->money;
+    // La ricompensa arriva per posta (i punti reputazione subito).
     farm_rep_add(f, t->rep);
-    if (t->res >= 0 && t->qty) farm_stock_add(&f->stock, t->res, 1, t->qty);
+    farm_mail m = {.kind = MAIL_RESCUE, .client = -1, .time = now, .money = t->money, .res = t->res, .stars = 1,
+                   .qty = t->res >= 0 ? t->qty : 0};
+    mail_post(f, &m);
     if (next(&s) % 100 < 5) {
         unsigned sp = gift_species(fd, gd, 0xFFFFFFFFu, next(&s));
         if (sp) add_gift(f, GIFT_EGG, sp, 1, &s, now, rep);

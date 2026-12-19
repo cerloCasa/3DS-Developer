@@ -83,6 +83,9 @@ typedef struct {
     uint16_t gifts_lost;        // regali senza posto o scaduti
     uint16_t loans_ended;       // prestiti tornati dal proprietario
     uint32_t stars[2];          // unita' prodotte a 2 e a 3 stelle
+    uint16_t orders_new;        // ordini arrivati (normali, fiera, cliente speciale)
+    uint16_t orders_expired;
+    uint16_t contracts_broken;
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

@@ -1,0 +1,11 @@
+# Clienti della Pokefattoria. Colonne separate da tab:
+# chiave	tipo (normale, speciale)	reputazione	prodotti preferiti (chiavi, separate da virgola)	nome_it	nome_en
+# Il cliente speciale porta gli ordini dei leggendari (uno al mese al massimo).
+rosa	normale	0	bacche,succo,frullato,formaggio,zuppa,torta,lavottino,latte,miele	Signora Rosa	Mrs. Rosa
+gino	normale	0	lingotto,cesoie,attrezzi,campanaccio,minerale,carbone	Fabbro Gino	Gino the Smith
+nino	normale	0	esca,canna,alghe,perle,ghiaccio	Pescatore Nino	Nino the Fisher
+lia	normale	0	lana,stoffa,tintura,sciarpa,sciarpacol,fiori	Sarta Lia	Lia the Tailor
+salvia	normale	0	erbe,pozione,concime,fiala,superpozione	Dottoressa Salvia	Dr. Salvia
+ammonite	normale	2	sabbia,frammenti,vetro,ossidiana,fossile,lanterna	Professor Ammonite	Professor Ammonite
+mia	normale	2	frutta,nettare,gelato,pokeblocco,torta	Mia, la bambina golosa	Mia the Sweet Tooth
+viaggiatrice	speciale	7	torta,lavottino,sciarpacol,superpozione,batteria,kit,lanterna,repellente	La Viaggiatrice misteriosa	The Mysterious Traveler

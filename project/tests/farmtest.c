@@ -13,6 +13,8 @@
 #include "farm_bank.h"
 #include "exchange.h"
 #include "market.h"
+#include "mail.h"
+#include "orders.h"
 #include "farmdata.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -1597,8 +1599,16 @@ static void test_rescue(void) {
         CHECK(away_rescue_accept(&g, &FD, &GD, team, n) == AWAY_TAKEN, "missione accettata due volte");
         sim_report rep;
         sim_advance(&g, &FD, &GD, g.last_seen + r.hours * 60, &rep);
-        CHECK(rep.rescues == 1 && g.money == money + r.money && g.rep_points == r.rep, "premio del soccorso");
+        // Il premio arriva per posta: i punti reputazione subito.
+        CHECK(rep.rescues == 1 && g.money == money && g.rep_points == r.rep, "premio del soccorso");
+        int letter = -1;
+        for (unsigned k = 0; k < g.mail_count; k++)
+            if (g.mail[k].kind == MAIL_RESCUE) letter = (int)k;
+        CHECK(letter >= 0 && mail_has_prize(&g.mail[letter]) && g.mail[letter].money == r.money, "lettera del soccorso");
+        CHECK(letter >= 0 && mail_claim(&g, &FD, &GD, (unsigned)letter, NULL) == MAIL_CLAIM_OK && g.money == money + r.money,
+              "premio ritirato");
         CHECK(r.res < 0 || farm_stock_count(&g.stock, r.res) == stock + r.qty, "prodotto del soccorso");
+        CHECK(letter >= 0 && mail_claim(&g, &FD, &GD, (unsigned)letter, NULL) == MAIL_CLAIM_NOTHING, "ritirato due volte");
         CHECK(g.mons[team[0]].exp > exp, "nessuna EXP in missione");
         if (r.kind == RESCUE_JOB)
             CHECK(farm_job_points(&g, g.mons[team[0]].pid, g.mons[team[0]].otid, r.place) > job, "mestiere fermo");
@@ -2341,6 +2351,307 @@ static void test_reputation(void) {
     farm_free(&f);
 }
 
+// --- Fase 5, blocco 2: clienti, ordini, contratti, posta ---------------------------------
+
+static int C(const char *key) {
+    int i = fd_client_find(&FD, key);
+    if (i < 0) printf("cliente %s mancante\n", key), exit(2);
+    return i;
+}
+
+// Ordine pronto da consegnare: mette in magazzino quello che chiede.
+static void stock_for(farm *f, const farm_order *o) {
+    for (unsigned k = 0; k < o->n; k++) farm_stock_add(&f->stock, o->res[k], o->stars[k], o->qty[k]);
+}
+
+static void test_orders(void) {
+    printf("clienti e ordini\n");
+    CHECK(FD.client_count == 8 && FD.clients[C("viaggiatrice")].special && !FD.clients[C("rosa")].special, "clienti.tsv");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 59, &rep);
+    CHECK(!f.orders[0].kind, "nessun ordine nella prima ora");
+    sim_advance(&f, &FD, &GD, T0 + SIM_MINUTES_PER_DAY, &rep);
+    unsigned open = 0;
+    for (unsigned k = 0; k < FARM_ORDERS; k++) {
+        const farm_order *o = &f.orders[k];
+        if (!o->kind) continue;
+        open++;
+        CHECK(o->kind == ORDER_NORMAL && orders_client_open(&f, &FD, o->client), "cliente sbloccato");
+        CHECK(o->n >= 1 && o->n <= 3 && o->rep >= 1 && o->rep <= 4, "%u prodotti, %u punti", o->n, o->rep);
+        float base = 0;
+        for (unsigned j = 0; j < o->n; j++) {
+            CHECK(orders_can_make(&f, &FD, o->res[j]) && o->qty[j] >= 1, "prodotto che la fattoria sa fare");
+            base += (float)o->qty[j] * FD.res[o->res[j]].price * market_star_mult(o->stars[j]);
+        }
+        CHECK(o->money >= base * 2.0f - 1 && o->money <= base * 3.0f + 1, "paga %u per un valore di %.0f", o->money, base);
+        CHECK(o->expires - o->posted >= 24 * 60 && o->expires - o->posted <= 72 * 60, "scadenza");
+    }
+    // Primo ordine dopo un'ora, poi ogni 4-8 ore: in un giorno si riempiono i 3 posti.
+    CHECK(open == FARM_ORDERS && rep.orders_new + 1u >= open, "%u ordini aperti", open);
+    // Con solo l'Orto chiede le Bacche alla Signora Rosa.
+    CHECK(f.orders[0].client == C("rosa") && f.orders[0].res[0] == R("bacche"), "Bacche per Rosa");
+
+    // Consegna.
+    int64_t now = f.last_seen;
+    farm_order o = f.orders[0];
+    CHECK(orders_deliver(&f, &FD, 0, now, NULL) == ORD_MISSING, "magazzino vuoto");
+    stock_for(&f, &o);
+    int64_t money = f.money;
+    uint32_t pts = f.rep_points;
+    orders_result res;
+    CHECK(orders_deliver(&f, &FD, 0, now, &res) == ORD_OK, "consegna");
+    CHECK(f.money == money + o.money && f.rep_points == pts + o.rep && res.money == o.money, "pagamento");
+    CHECK(!f.orders[0].kind && f.orders_done == 1 && f.clients[o.client].points == 1, "affinita' +1");
+    CHECK(orders_deliver(&f, &FD, 0, now, NULL) == ORD_NONE, "posto vuoto");
+    // Stelle minime: le unita' con meno stelle non valgono.
+    farm_order *q = &f.orders[1];
+    q->stars[0] = 2;
+    farm_stock_add(&f.stock, q->res[0], 1, q->qty[0]);
+    for (unsigned j = 1; j < q->n; j++) farm_stock_add(&f.stock, q->res[j], 3, q->qty[j]);
+    CHECK(orders_deliver(&f, &FD, 1, now, NULL) == ORD_MISSING, "servono 2 stelle");
+    farm_stock_add(&f.stock, q->res[0], 3, q->qty[0]);
+    CHECK(orders_deliver(&f, &FD, 1, now, NULL) == ORD_OK, "consegna a 3 stelle");
+
+    // Scadenza: l'ordine sparisce e il cliente perde 2 punti.
+    int c = f.orders[2].client;
+    f.clients[c].points = 5;
+    int64_t exp = f.orders[2].expires;
+    CHECK(orders_deliver(&f, &FD, 2, exp, NULL) == ORD_EXPIRED, "scaduto alla consegna");
+    f.next_order = exp + 100000; // niente ordini nuovi intanto
+    sim_advance(&f, &FD, &GD, exp, &rep);
+    CHECK(!f.orders[2].kind && rep.orders_expired >= 1 && f.clients[c].points == 3, "scadenza: %u punti",
+          f.clients[c].points);
+
+    // I clienti con reputazione 2 arrivano dopo.
+    CHECK(!orders_client_open(&f, &FD, C("mia")) && !orders_client_open(&f, &FD, C("viaggiatrice")), "clienti chiusi");
+    f.reputation = 2;
+    CHECK(orders_client_open(&f, &FD, C("mia")), "Mia dalla reputazione 2");
+    farm_free(&f);
+}
+
+static void test_hearts(void) {
+    printf("cuori dei clienti\n");
+    for (unsigned h = 1; h <= FARM_HEARTS; h++) CHECK(orders_heart_points(h) > orders_heart_points(h - 1), "soglie");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int rosa = C("rosa");
+    int64_t now = T0 + 120;
+    unsigned mails = 0, prizes = 0;
+    bool heart_order = false;
+    // 40 ordini consegnati a Rosa: tutti e 5 i cuori.
+    for (int k = 0; k < 40; k++) {
+        farm_order *o = &f.orders[0];
+        memset(o, 0, sizeof(*o));
+        o->kind = ORDER_NORMAL;
+        o->client = (int8_t)rosa;
+        o->n = 1;
+        o->res[0] = (int16_t)R("bacche");
+        o->qty[0] = 1;
+        o->stars[0] = 1;
+        o->money = 10;
+        o->expires = now + 1000;
+        stock_for(&f, o);
+        orders_result r;
+        CHECK(orders_deliver(&f, &FD, 0, now, &r) == ORD_OK, "consegna %d", k);
+        if (r.heart) mails++;
+        if (f.orders[FARM_SLOT_HEART].kind) heart_order = true;
+    }
+    CHECK(orders_hearts(&f, rosa) == 5 && f.clients[rosa].reached == 0x1F, "5 cuori");
+    for (unsigned k = 0; k < f.mail_count; k++) prizes += f.mail[k].kind == MAIL_PRIZE;
+
+    CHECK(mails == 5 && prizes == 1, "%u lettere dei cuori, %u premi", mails, prizes);
+    CHECK(heart_order && f.orders[FARM_SLOT_HEART].client == rosa && f.orders[FARM_SLOT_HEART].kind == ORDER_HEART,
+          "ordine speciale del quinto cuore");
+    // Perdere punti toglie il cuore, ma i premi non si ripetono.
+    f.clients[rosa].points = 20;
+    CHECK(orders_hearts(&f, rosa) == 3, "cuori scesi");
+    unsigned before = f.mail_count;
+    farm_order *o = &f.orders[0];
+    memset(o, 0, sizeof(*o));
+    o->kind = ORDER_NORMAL, o->client = (int8_t)rosa, o->n = 1, o->res[0] = (int16_t)R("bacche"), o->qty[0] = 1;
+    o->stars[0] = 1, o->expires = now + 1000;
+    stock_for(&f, o);
+    f.clients[rosa].points = 24;
+    orders_deliver(&f, &FD, 0, now, NULL);
+    CHECK(orders_hearts(&f, rosa) == 4 && f.mail_count == before, "nessun premio ripetuto");
+
+    // Sconto sui prestiti del cliente dal secondo cuore.
+    roster_pool pool;
+    roster_pool_build(&pool, &GD, &FD, BST, BST_N);
+    f.places[P("miniera")].owned = true;
+    bool tested = false;
+    for (int day = 0; day < 60 && !tested; day++) {
+        f.last_seen = T0 + (int64_t)day * SIM_MINUTES_PER_DAY;
+        roster_loan_refresh(&f, &FD, &pool);
+        if (!f.loan.species || f.loan.res >= 0 || f.loan.client < 0) continue;
+        CHECK(orders_client_open(&f, &FD, f.loan.client), "cliente del prestito");
+        f.clients[f.loan.client].points = orders_heart_points(2);
+        f.money = 1000000;
+        uint32_t price = f.loan.money;
+        CHECK(roster_loan_accept(&f, &FD, &GD, NULL) == LOAN_OK, "prestito");
+        CHECK(f.money == 1000000 - (int64_t)(price * 0.9f + 0.5f), "sconto del 10%%: pagati %lld su %u",
+              (long long)(1000000 - f.money), price);
+        tested = true;
+    }
+    CHECK(tested, "nessun prestito in ₽ con un cliente");
+    farm_free(&f);
+}
+
+static void test_fair_and_legend(void) {
+    printf("fiera e cliente speciale\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    // Domenica successiva alle 8: il cliente della fiera.
+    int64_t t = T0;
+    sim_date d;
+    for (;; t += 60) {
+        sim_date_from_minutes(t, &d);
+        if (d.wday == 0 && d.hour == 8 && d.minute == 0) break;
+    }
+    sim_advance(&f, &FD, &GD, t, NULL);
+    farm_order *fair = &f.orders[FARM_SLOT_FAIR];
+    CHECK(fair->kind == ORDER_FAIR && fair->client == -1 && fair->rep == 5, "ordine della fiera");
+    CHECK(fair->expires == (t / SIM_MINUTES_PER_DAY + 1) * SIM_MINUTES_PER_DAY, "scade a mezzanotte");
+    farm_order copy = *fair;
+    stock_for(&f, &copy);
+    int64_t money = f.money;
+    CHECK(orders_deliver(&f, &FD, FARM_SLOT_FAIR, t + 10, NULL) == ORD_OK && f.money == money + copy.money,
+          "fiera consegnata");
+
+    // Cliente speciale: dalla reputazione 7, uno al mese, con un leggendario in premio.
+    f.reputation = 6;
+    sim_advance(&f, &FD, &GD, t + 31 * SIM_MINUTES_PER_DAY, NULL);
+    CHECK(!f.orders[FARM_SLOT_LEGEND].kind, "nessun leggendario prima della reputazione 7");
+    f.reputation = 7;
+    farm_order *leg = &f.orders[FARM_SLOT_LEGEND];
+    for (int day = 0; day < 62 && !leg->kind; day++) sim_advance(&f, &FD, &GD, f.last_seen + SIM_MINUTES_PER_DAY, NULL);
+    CHECK(leg->kind == ORDER_LEGEND && leg->species && fd_is_legend(&FD, leg->species), "ordine del leggendario");
+    CHECK(leg->client == C("viaggiatrice") && leg->rep == 10 && leg->n == 3, "dalla Viaggiatrice");
+    CHECK(leg->expires - leg->posted == 7 * SIM_MINUTES_PER_DAY, "7 giorni");
+    int32_t month = f.legend_month;
+    farm_order lc = *leg;
+    stock_for(&f, &lc);
+    CHECK(orders_deliver(&f, &FD, FARM_SLOT_LEGEND, f.last_seen, NULL) == ORD_OK, "leggendario guadagnato");
+    CHECK(f.legends_got_n == 1 && f.legends_got[0] == lc.species, "collezione");
+    int letter = (int)f.mail_count - 1;
+    CHECK(f.mail[letter].kind == MAIL_LEGEND && f.mail[letter].species == lc.species, "lettera con il leggendario");
+    // Senza letto aspetta nella lettera.
+    while (farm_beds_used(&f) < farm_beds(&f, &FD)) add_plain(&f, "Bidoof", 5, 1234);
+    CHECK(mail_claim(&f, &FD, &GD, (unsigned)letter, NULL) == MAIL_CLAIM_NO_BED && mail_has_prize(&f.mail[letter]),
+          "nessun letto");
+    farm_remove_mon(&f, f.mon_count - 1);
+    int mon;
+    CHECK(mail_claim(&f, &FD, &GD, (unsigned)letter, &mon) == MAIL_CLAIM_OK && mon >= 0, "leggendario accolto");
+    farm_mon *m = &f.mons[mon];
+    unsigned perfect = 0;
+    for (int k = 0; k < 6; k++) perfect += m->ivs[k] == 31;
+    CHECK(m->species == lc.species && m->level == MAIL_LEGEND_LEVEL && !(m->flags & FARM_MON_SHINY) && perfect >= 3,
+          "livello 50, non cromatico, 3 IV perfetti");
+    // Nello stesso mese non torna.
+    sim_advance(&f, &FD, &GD, f.last_seen + 2 * SIM_MINUTES_PER_DAY, NULL);
+    sim_date_from_minutes(f.last_seen, &d);
+    if (d.year * 12 + d.month - 1 == month) CHECK(!f.orders[FARM_SLOT_LEGEND].kind, "uno al mese");
+    farm_free(&f);
+}
+
+static void test_contract(void) {
+    printf("contratti\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    sim_advance(&f, &FD, &GD, T0 + 120, NULL);
+    CHECK(!f.contract.qty, "nessun contratto sotto la reputazione 4");
+    f.reputation = 4;
+    sim_advance(&f, &FD, &GD, f.last_seen + 60, NULL);
+    farm_contract *k = &f.contract;
+    CHECK(k->qty >= 5 && k->res >= 0 && !k->active && k->week == orders_week(f.last_seen), "proposta della settimana");
+    CHECK(k->pay == (uint32_t)roundf(k->qty * FD.res[k->res].price * 1.5f * market_star_mult(k->stars)), "x1,5");
+    CHECK(orders_contract_deliver(&f, &FD, f.last_seen, NULL) == CONTRACT_NONE, "non accettato");
+    CHECK(orders_contract_accept(&f, f.last_seen) == CONTRACT_OK && orders_contract_accept(&f, f.last_seen) == CONTRACT_ACTIVE,
+          "accettato");
+    int res = k->res;
+    unsigned qty = k->qty, stars = k->stars;
+    uint32_t pay = k->pay, prize = k->prize;
+    int client = k->client;
+    // Quattro settimane di consegne.
+    int64_t money = f.money;
+    for (int w = 0; w < 4; w++) {
+        CHECK(orders_contract_deliver(&f, &FD, f.last_seen, NULL) == CONTRACT_MISSING, "settimana %d senza merce", w);
+        farm_stock_add(&f.stock, res, stars, qty);
+        uint32_t paid;
+        CHECK(orders_contract_deliver(&f, &FD, f.last_seen, &paid) == CONTRACT_OK && paid == pay, "consegna %d", w);
+        if (w < 3) {
+            farm_stock_add(&f.stock, res, stars, qty);
+            CHECK(orders_contract_deliver(&f, &FD, f.last_seen, NULL) == CONTRACT_DONE_WEEK, "due volte nella stessa settimana");
+            farm_stock_take(&f.stock, res, qty);
+            sim_advance(&f, &FD, &GD, f.last_seen + 7 * SIM_MINUTES_PER_DAY, NULL);
+            CHECK(f.contract.active, "contratto in corso alla settimana %d", w + 1);
+        }
+    }
+    CHECK(!f.contract.active && f.money == money + 4 * (int64_t)pay, "4 consegne pagate");
+    int letter = (int)f.mail_count - 1;
+    CHECK(letter >= 0 && f.mail[letter].kind == MAIL_CONTRACT_DONE && f.mail[letter].money == prize, "premio per posta");
+    CHECK(f.clients[client].points >= 3, "affinita' del contratto");
+
+    // Una settimana saltata rompe il contratto: le consegne fatte restano pagate.
+    sim_advance(&f, &FD, &GD, f.last_seen + 7 * SIM_MINUTES_PER_DAY, NULL);
+    CHECK(f.contract.qty && !f.contract.active, "nuova proposta la settimana dopo");
+    orders_contract_accept(&f, f.last_seen);
+    farm_stock_add(&f.stock, f.contract.res, f.contract.stars, f.contract.qty);
+    CHECK(orders_contract_deliver(&f, &FD, f.last_seen, NULL) == CONTRACT_OK, "prima consegna");
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, f.last_seen + 14 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(!f.contract.active && rep.contracts_broken == 1, "contratto rotto");
+    CHECK(f.mail[f.mail_count - 1].kind == MAIL_CONTRACT_BROKEN && !mail_has_prize(&f.mail[f.mail_count - 1]),
+          "lettera del contratto rotto");
+    farm_free(&f);
+}
+
+static void test_mail_and_file(void) {
+    printf("posta e file\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    farm_mail m = {.kind = MAIL_PRIZE, .client = (int8_t)C("gino"), .time = T0, .money = 100, .res = (int16_t)R("lingotto"),
+                   .stars = 3, .qty = 2};
+    mail_post(&f, &m);
+    CHECK(f.mail_count == 1 && mail_unread(&f) == 1 && mail_has_prize(&f.mail[0]), "lettera");
+    mail_delete(&f, 0);
+    CHECK(f.mail_count == 1, "non si cancella con il premio dentro");
+    CHECK(mail_claim(&f, &FD, &GD, 0, NULL) == MAIL_CLAIM_OK && f.money == 100 &&
+          farm_stock_count_stars(&f.stock, R("lingotto"), 3) == 2 && !mail_unread(&f), "premio ritirato");
+    // Cassetta piena: se ne vanno prima le lettere chiuse.
+    farm_mail note = {.kind = MAIL_NOTE, .client = -1, .res = -1};
+    for (int k = 0; k < FARM_MAIL_MAX + 10; k++) {
+        note.time = T0 + k;
+        note.money = k % 2 ? 50 : 0; // meta' con un premio
+        mail_post(&f, &note);
+    }
+    unsigned with_prize = 0;
+    for (unsigned k = 0; k < f.mail_count; k++) with_prize += mail_has_prize(&f.mail[k]);
+    CHECK(f.mail_count == FARM_MAIL_MAX, "%u lettere", f.mail_count);
+    CHECK(with_prize >= FARM_MAIL_MAX / 2 - 1, "le lettere con un premio restano: %u", with_prize);
+
+    // Tutto nel file.
+    f.reputation = 4;
+    sim_advance(&f, &FD, &GD, T0 + 2 * SIM_MINUTES_PER_DAY, NULL);
+    f.clients[C("lia")].points = 9;
+    f.clients[C("lia")].reached = 3;
+    f.legends_got[f.legends_got_n++] = 150;
+    orders_contract_accept(&f, f.last_seen);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/ordini.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK, "file");
+    CHECK(same_state(&f, &g), "ordini, clienti, contratto e posta nel file");
+    CHECK(g.orders[0].kind == f.orders[0].kind && g.orders[0].res[0] == f.orders[0].res[0] && g.next_order == f.next_order,
+          "ordini");
+    CHECK(g.clients[C("lia")].points == 9 && g.contract.active && g.contract.qty == f.contract.qty, "clienti e contratto");
+    CHECK(g.mail_count == f.mail_count && g.legends_got_n == 1 && g.legends_got[0] == 150, "posta e collezione");
+    farm_free(&g);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -2384,6 +2695,11 @@ int main(int argc, char **argv) {
     test_market();
     test_exchange();
     test_reputation();
+    test_orders();
+    test_hearts();
+    test_fair_and_legend();
+    test_contract();
+    test_mail_and_file();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

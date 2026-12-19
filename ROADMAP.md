@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocchi 1 e 2 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1114,6 +1114,36 @@ Scelte del blocco 1:
   - al riavvio il recupero completa se le Monete sono cambiate e la partita non ha ancora quel numero, e annulla se le Monete sono quelle di prima. Non paga mai due volte;
   - backup di `gamecoin.dat` e della partita al primo cambio della sessione.
 - **Reputazione**: punti in tutto per livello: 10, 30, 60, 100, 160, 240, 340, 470, 630, 830 (livelli 1–10). `farm_rep_add` la fa salire e non scende mai. Per ora i punti arrivano dal soccorso; ordini e potenziamenti li daranno nei prossimi blocchi e nella fase 6.
+
+Scelte del blocco 2:
+
+- **Clienti** (`clienti.tsv`): 7 clienti normali e la Viaggiatrice misteriosa (speciale). Ammonite e Mia arrivano dalla reputazione 2, al posto del livello 2 del paese, che arriva nel blocco 4. Rosa chiede anche le Bacche, così i primi ordini arrivano con il solo Orto.
+- **Ordini normali** (`core/orders.c`):
+  - il primo arriva dopo un'ora, poi uno ogni 4–8 ore se c'è un posto libero (3 in tutto). Lo manda un cliente sbloccato che abbia almeno un prodotto preferito che la fattoria sa fare, meglio se non ha già un ordine aperto;
+  - valore: 120 ₽ × (1 + reputazione) × 0,7–1,3, diviso fra 1–3 prodotti;
+  - stelle minime: un prodotto chiede 2 stelle con il 20% + 5% per livello di reputazione (massimo 50%); dalla reputazione 5 il primo prodotto chiede 3 stelle nel 10% dei casi;
+  - paga da ×2 a ×3 il valore (stelle comprese), più il 4% per cuore del cliente: sempre sotto il prezzo d'acquisto (×3,5);
+  - punti reputazione: uno per prodotto, +1 se chiede stelle;
+  - si consegna dal magazzino, prendendo prima le unità con meno stelle fra quelle ammesse.
+- **Affinità**: +1 punto per ordine, cuori a 3, 8, 15, 25 e 40 punti. Un ordine scaduto toglie 2 punti, e un cuore perso si può riprendere. Gli sblocchi si danno una volta sola:
+  - 1 cuore: lettera;
+  - 2 cuori: il 10% di sconto sui prestiti proposti da quel cliente (il prestito ora ha un cliente);
+  - 3 cuori: ricetta segreta, segnata in `reached` per la fase 6;
+  - 4 cuori: premio per posta, 1.500 ₽ e circa 1.000 ₽ del suo prodotto più prezioso a 3 stelle;
+  - 5 cuori: un ordine speciale (×6 il valore, paga ×3,2, 6 punti, 72 ore).
+- **Fiera**: ogni domenica alle 8 un ordine di 3 prodotti, ×4 il valore normale, che paga ×2,5, dà 5 punti e scade a mezzanotte.
+- **Cliente speciale**:
+  - dalla reputazione 7, al massimo uno al mese, a partire da un giorno del mese scelto dal seme, alle 9;
+  - chiede 3 prodotti avanzati, per circa 15.000 ₽ più 1.500 ₽ per livello sopra il 7, con almeno 5 unità per prodotto;
+  - ha 7 giorni di tempo e dà 10 punti;
+  - il leggendario è una specie per nome, meglio se manca alla collezione (`legends_got`). Arriva per posta: livello 50, mai cromatico, 3 IV perfetti, e se il Dormitorio è pieno aspetta nella lettera.
+- **Contratti**:
+  - dalla reputazione 4, una proposta a settimana (da lunedì) da un cliente sbloccato, su uno dei suoi prodotti che la fattoria sa fare;
+  - quantità: 400 ₽ × (1 + reputazione/2) di merce, almeno 5 unità; 2 stelle nella metà dei casi dalla reputazione 6;
+  - ogni consegna paga ×1,5. Alla quarta arrivano per posta un premio di 3 consegne, 8 punti reputazione e 3 punti di affinità;
+  - una settimana saltata rompe il contratto: arriva una lettera e le consegne fatte restano pagate.
+- **Posta** (`core/mail.c`): fino a 50 lettere. Quando è piena se ne va la più vecchia letta e senza premi, poi la più vecchia letta, poi la più vecchia. I premi (₽, risorse con stelle, leggendari) si ritirano dalla lettera. Anche le ricompense del soccorso ora arrivano per posta; i punti reputazione arrivano subito.
+- **File**: nuove sezioni `ORDR`, `CLNT`, `CTRT`, `MAIL` e `LEGC`. Il prestito ha in coda la chiave del suo cliente. Un ordine il cui cliente o prodotto non esiste più nei TSV si scarta.
 
 ## Fasi
 

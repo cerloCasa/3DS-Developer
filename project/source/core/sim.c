@@ -3,6 +3,7 @@
 #include "aura.h"
 #include "away.h"
 #include "nursery.h"
+#include "orders.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -755,6 +756,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         for (unsigned i = 0; i < S.mon_count; i++) mon_minute(&S, i, &c, rep);
         if (nursery_daycare_minute(f, fd, gd, t, rep)) S.dirty = true;
         if (away_minute(f, fd, gd, t, rep)) S.dirty = true;
+        orders_minute(f, fd, gd, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);

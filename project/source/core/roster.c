@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "orders.h"
 #include "aura.h"
 #include "farmrom.h"
 #include "sim.h"
@@ -227,6 +228,7 @@ void roster_loan_refresh(farm *f, const farmdata *fd, const roster_pool *pool) {
     if (f->loan.day == today) return;
     farm_loan *l = &f->loan;
     memset(l, 0, sizeof(*l));
+    l->client = -1;
     l->day = today;
     l->place = -1;
     l->res = -1;
@@ -267,6 +269,13 @@ void roster_loan_refresh(farm *f, const farmdata *fd, const roster_pool *pool) {
     } else {
         l->money = money;
     }
+    // Il cliente che lo propone (estratto per ultimo: il resto dell'offerta non cambia).
+    l->client = -1;
+    int cl[FD_CLIENTS_MAX];
+    unsigned ncl = 0;
+    for (unsigned c = 0; c < fd->client_count; c++)
+        if (orders_client_open(f, fd, (int)c)) cl[ncl++] = (int)c;
+    if (ncl) l->client = (int8_t)cl[rng_next(&r) % ncl];
 }
 
 unsigned roster_loans_active(const farm *f) {
@@ -281,11 +290,16 @@ roster_loan_result roster_loan_accept(farm *f, const farmdata *fd, const gamedat
     if (l->day != today || !l->species) return LOAN_NONE;
     if (l->taken) return LOAN_TAKEN;
     if (roster_loans_active(f) >= FARM_LOANS_MAX) return LOAN_MAX;
+    uint32_t money = l->money, qty = l->qty;
+    if (l->client >= 0 && orders_hearts(f, l->client) >= 2) { // sconto del secondo cuore
+        money = (uint32_t)((float)money * (1.0f - ORDERS_LOAN_DISCOUNT) + 0.5f);
+        qty = (uint32_t)((float)qty * (1.0f - ORDERS_LOAN_DISCOUNT) + 0.999f);
+    }
     if (l->res >= 0) {
-        if (!farm_stock_take(&f->stock, l->res, l->qty)) return LOAN_NO_STOCK;
+        if (!farm_stock_take(&f->stock, l->res, qty)) return LOAN_NO_STOCK;
     } else {
-        if (f->money < (int64_t)l->money) return LOAN_NO_MONEY;
-        f->money -= l->money;
+        if (f->money < (int64_t)money) return LOAN_NO_MONEY;
+        f->money -= money;
     }
     int m = farm_add_internal(f, gd, l->species, l->level, l->pid, l->ivs);
     if (m < 0) return LOAN_NONE;

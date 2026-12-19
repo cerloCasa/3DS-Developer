@@ -148,6 +148,18 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_region;
 
+// Cliente (clienti.tsv): ordini dai suoi prodotti preferiti, affinita' da 0 a 5 cuori.
+#define FD_CLIENT_PREFS 10
+#define FD_CLIENTS_MAX 16
+typedef struct {
+    char key[FD_KEY];
+    bool special;       // porta gli ordini dei leggendari
+    uint8_t reputation; // reputazione da cui arriva
+    int16_t prefs[FD_CLIENT_PREFS];
+    uint8_t pref_count;
+    char name[LANG_COUNT][FD_NAME];
+} fd_client;
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
@@ -184,6 +196,8 @@ typedef struct {
     unsigned fossil_unknown;
     fd_region *regions;
     unsigned region_count;
+    fd_client *clients;
+    unsigned client_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -199,6 +213,7 @@ void farmdata_free(farmdata *fd);
 
 int fd_place_find(const farmdata *fd, const char *key);  // -1 se assente
 int fd_res_find(const farmdata *fd, const char *key);
+int fd_client_find(const farmdata *fd, const char *key);
 // Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
 int fd_recipe_find(const farmdata *fd, int place, int res);
 

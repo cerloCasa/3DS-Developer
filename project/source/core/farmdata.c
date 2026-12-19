@@ -427,6 +427,41 @@ static bool load_fossils(farmdata *fd, const char *dir, const gamedata *gd) {
     return true;
 }
 
+static bool load_clients(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "clienti.tsv")) return true; // facoltativo: senza, niente ordini
+    while (tsv_next(&t)) {
+        if (t.n < 6) return tsv_close(&t), fail(fd, &t, "servono 6 colonne");
+        if (fd->client_count >= FD_CLIENTS_MAX) return tsv_close(&t), fail(fd, &t, "troppi clienti");
+        if (!grow((void **)&fd->clients, fd->client_count, sizeof(fd_client))) return tsv_close(&t), false;
+        fd_client *c = &fd->clients[fd->client_count];
+        memset(c, 0, sizeof(*c));
+        copy_key(c->key, t.cols[0]);
+        if (!strcmp(t.cols[1], "speciale")) c->special = true;
+        else if (strcmp(t.cols[1], "normale")) return tsv_close(&t), fail(fd, &t, "tipo %s", t.cols[1]);
+        c->reputation = (uint8_t)atoi(t.cols[2]);
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s", t.cols[3]);
+        for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            int res = fd_res_find(fd, tok);
+            if (res < 0 || c->pref_count >= FD_CLIENT_PREFS) return tsv_close(&t), fail(fd, &t, "prodotto %s", tok);
+            c->prefs[c->pref_count++] = (int16_t)res;
+        }
+        if (!c->pref_count) return tsv_close(&t), fail(fd, &t, "nessun prodotto");
+        copy_name(c->name[LANG_IT], t.cols[4]);
+        copy_name(c->name[LANG_EN], t.cols[5]);
+        fd->client_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+int fd_client_find(const farmdata *fd, const char *key) {
+    for (unsigned i = 0; i < fd->client_count; i++)
+        if (!strncmp(fd->clients[i].key, key, FD_KEY)) return (int)i;
+    return -1;
+}
+
 // --- fattoria.ini ------------------------------------------------------------------------
 
 void fd_cfg_default(fd_cfg *c) {
@@ -513,7 +548,7 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
-              load_regions(fd, dir);
+              load_regions(fd, dir) && load_clients(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -544,6 +579,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->legends);
     free(fd->legend_auras);
     free(fd->regions);
+    free(fd->clients);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }
