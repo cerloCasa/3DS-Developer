@@ -12,7 +12,9 @@
 #include "farm.h"
 #include "farmdata.h"
 #include "gamedata.h"
+#include "gbarom.h"
 #include "gen3text.h"
+#include "roster.h"
 #include "savefile.h"
 #include "sim.h"
 
@@ -228,7 +230,7 @@ static void test_production(void) {
     CHECK(f.mons[mon_by_name(&f, "Combee")].energy == 100.0f, "riposo");
 
     // Due giorni: il deposito (24 al livello 1) si riempie e si ferma.
-    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY, &rep);
+    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY, &rep); // 20, 6, 20, 6
     got = farm_stock_count(&f.places[P("orto")].deposit, R("bacche"));
     CHECK(got == 24, "deposito %u", got);
     CHECK(rep.full_places & (1ull << P("orto")), "deposito pieno nel report");
@@ -706,6 +708,266 @@ static void test_files(void) {
     farm_free(&f);
 }
 
+
+// --- Agenzia, congedo e piani di turno (fase 3, blocco 2) ------------------------
+
+static uint16_t *BST;
+static unsigned BST_N;
+static bool BST_ROM;
+
+// BST dalla ROM se c'e' (variabile FARMTEST_ROM), altrimenti una tabella sintetica.
+static void load_bst(void) {
+    BST_N = GD.species_count;
+    BST = calloc(BST_N, sizeof(uint16_t));
+    const char *path = getenv("FARMTEST_ROM");
+    gbarom rom;
+    if (path && gbarom_open(&rom, path)) {
+        for (unsigned id = 1; id < BST_N; id++) {
+            gbarom_breeding b;
+            if (!gbarom_species_breeding(&rom, id, &b)) continue;
+            unsigned sum = 0;
+            for (int k = 0; k < 6; k++) sum += b.base[k];
+            BST[id] = (uint16_t)sum;
+        }
+        gbarom_close(&rom);
+        BST_ROM = true;
+    } else {
+        for (unsigned id = 1; id < BST_N; id++) BST[id] = (uint16_t)(200 + (id * 37u) % 500);
+    }
+    printf("  BST %s\n", BST_ROM ? "dalla ROM" : "sintetici (FARMTEST_ROM non impostata)");
+}
+
+static void test_agency(void) {
+    printf("agenzia\n");
+    roster_pool pool;
+    CHECK(roster_pool_build(&pool, &GD, &FD, BST, BST_N), "roster_pool_build");
+    CHECK(FD.legend_count >= 92, "%u leggendari, %u nomi sconosciuti", FD.legend_count, FD.legend_unknown);
+    CHECK(FD.legend_unknown == 0, "%u nomi di leggendari sconosciuti", FD.legend_unknown);
+    unsigned total = 0;
+    for (int t = 0; t < TIER_COUNT; t++) {
+        printf("  %-10s %u specie\n", roster_tier_name((roster_tier)t), pool.n[t]);
+        CHECK(pool.n[t] > 0, "fascia %d vuota", t);
+        total += pool.n[t];
+        for (unsigned k = 0; k < pool.n[t]; k++) {
+            unsigned id = pool.ids[t][k];
+            CHECK(!fd_is_legend(&FD, id), "leggendario %s in vendita", GD.species[id].name);
+            CHECK(roster_tier_of(BST[id]) == t, "%s nella fascia sbagliata", GD.species[id].name);
+            // Forma base: nessuna specie con ID minore ha lo stesso numero.
+            for (unsigned j = 1; j < id; j++)
+                if (GD.species[j].dex == GD.species[id].dex) {
+                    CHECK(false, "%s non e' la forma base", GD.species[id].name);
+                    break;
+                }
+        }
+    }
+    CHECK(total > 300, "solo %u specie in vendita", total);
+    unsigned mewtwo = species_id("Mewtwo");
+    CHECK(mewtwo && fd_is_legend(&FD, mewtwo), "Mewtwo non e' leggendario");
+
+    // Prezzi.
+    CHECK(roster_price(399, 30, false) <= 1500 && roster_price(180, 5, false) >= 300, "prezzi comuni");
+    CHECK(roster_price(580, 5, false) >= 80000 && roster_price(720, 30, false) <= 150000, "prezzi rarissimi");
+    CHECK(roster_price(450, 10, true) == 5 * roster_price(450, 10, false), "cromatico x5");
+    CHECK(roster_price(450, 30, false) > roster_price(450, 5, false), "il livello non conta");
+
+    // Offerte: deterministiche, distribuite per fascia, fasce bloccate escluse.
+    farm_offer a[ROSTER_OFFERS], b[ROSTER_OFFERS];
+    roster_offers_for_day(&pool, 2026, 6, 10, 10, ROSTER_OFFERS, a);
+    roster_offers_for_day(&pool, 2026, 6, 10, 10, ROSTER_OFFERS, b);
+    CHECK(!memcmp(a, b, sizeof(a)), "offerte non deterministiche");
+    roster_offers_for_day(&pool, 2026, 6, 11, 10, ROSTER_OFFERS, b);
+    CHECK(memcmp(a, b, sizeof(a)), "stesse offerte in due giorni");
+    unsigned tiers[TIER_COUNT] = {0}, shiny = 0, n = 0, locked = 0;
+    bool range_ok = true, level_ok = true;
+    for (int day = 0; day < 4000; day++) {
+        sim_date d;
+        sim_date_from_minutes(T0 + (int64_t)day * SIM_MINUTES_PER_DAY, &d);
+        roster_offers_for_day(&pool, d.year, d.month, d.day, 10, ROSTER_OFFERS, a);
+        for (int k = 0; k < ROSTER_OFFERS; k++, n++) {
+            int t = roster_tier_of(BST[a[k].species]);
+            tiers[t]++;
+            shiny += a[k].shiny;
+            if (a[k].level < ROSTER_LEVEL_MIN || a[k].level > ROSTER_LEVEL_MAX) level_ok = false;
+            if (a[k].price != roster_price(BST[a[k].species], a[k].level, a[k].shiny)) range_ok = false;
+            for (int s = 0; s < 6; s++)
+                if (a[k].ivs[s] > 31) range_ok = false;
+        }
+        roster_offers_for_day(&pool, d.year, d.month, d.day, 0, ROSTER_OFFERS, b);
+        for (int k = 0; k < ROSTER_OFFERS; k++) locked += roster_tier_of(BST[b[k].species]) != TIER_COMMON;
+    }
+    static const double WANT[TIER_COUNT] = {70, 22, 7, 1};
+    for (int t = 0; t < TIER_COUNT; t++) {
+        double pct = 100.0 * tiers[t] / n;
+        printf("  %-10s %.2f%%\n", roster_tier_name((roster_tier)t), pct);
+        CHECK(fabs(pct - WANT[t]) < WANT[t] * 0.2 + 0.3, "fascia %d al %.2f%%", t, pct);
+    }
+    double sp = 100.0 * shiny / n;
+    printf("  cromatici %.2f%%\n", sp);
+    CHECK(fabs(sp - 1.0) < 0.35, "cromatici al %.2f%%", sp);
+    CHECK(level_ok && range_ok, "livelli, prezzi o IV fuori misura");
+    CHECK(!locked, "%u offerte di fasce bloccate a reputazione 0", locked);
+
+    // Offerte salvate nella partita: fisse per il giorno.
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(f.agency_day == -1 && !f.offer_count, "agenzia mai aperta");
+    roster_refresh(&f, &pool);
+    CHECK(f.offer_count == ROSTER_OFFERS && f.agency_day == T0 / SIM_MINUTES_PER_DAY, "prime offerte");
+    memcpy(a, f.offers, sizeof(a));
+    f.offers[1].taken = true;
+    sim_advance(&f, &FD, &GD, T0 + 600, NULL);
+    roster_refresh(&f, &pool);
+    CHECK(f.offers[1].taken && f.offers[0].pid == a[0].pid, "le offerte sono cambiate nello stesso giorno");
+    sim_advance(&f, &FD, &GD, T0 + SIM_MINUTES_PER_DAY, NULL);
+    roster_refresh(&f, &pool);
+    CHECK(!f.offers[1].taken && f.offers[0].pid != a[0].pid, "offerte del giorno dopo");
+
+    // Assunzione.
+    f.money = 0;
+    CHECK(roster_hire(&f, &FD, &GD, 9, NULL) == HIRE_BAD_OFFER, "offerta inesistente");
+    CHECK(roster_hire(&f, &FD, &GD, 0, NULL) == HIRE_NO_MONEY, "senza soldi");
+    f.money = 10000000;
+    f.offers[0].shiny = true;
+    unsigned before = f.mon_count;
+    int m = -1;
+    CHECK(roster_hire(&f, &FD, &GD, 0, &m) == HIRE_OK, "assunzione");
+    CHECK(f.mon_count == before + 1 && m == (int)before, "Pokemon non aggiunto");
+    CHECK(f.money == 10000000 - (int64_t)f.offers[0].price, "prezzo non pagato");
+    CHECK(f.mons[m].species == f.offers[0].species && f.mons[m].level == f.offers[0].level &&
+              f.mons[m].pid == f.offers[0].pid && (f.mons[m].flags & FARM_MON_SHINY),
+          "dati del Pokemon assunto");
+    CHECK(roster_hire(&f, &FD, &GD, 0, NULL) == HIRE_TAKEN, "assunto due volte");
+    static const uint8_t IV0[6] = {0};
+    while (farm_beds_used(&f) < farm_beds(&f, &FD)) farm_add_internal(&f, &GD, f.offers[2].species, 5, 77, IV0);
+    CHECK(roster_hire(&f, &FD, &GD, 1, NULL) == HIRE_NO_BED, "Dormitorio pieno");
+
+    // Congedo.
+    int bid = mon_by_name(&f, "Bidoof");
+    farm_job_add(&f, f.mons[bid].pid, f.mons[bid].otid, P("orto"), 1000);
+    farm_set_favorite(&f, (unsigned)bid, true);
+    CHECK(roster_dismiss(&f, &FD, &pool, (unsigned)bid, NULL) == DISMISS_FAVORITE, "congedo di un preferito");
+    farm_set_favorite(&f, (unsigned)bid, false);
+    f.mons[bid].origin = MON_BANK;
+    CHECK(roster_dismiss(&f, &FD, &pool, (unsigned)bid, NULL) == DISMISS_NOT_INTERNAL, "congedo di uno della banca");
+    f.mons[bid].origin = MON_INTERNAL;
+    CHECK(roster_dismiss(&f, &FD, &pool, 999, NULL) == DISMISS_BAD, "indice non valido");
+    uint32_t bid_id = f.mons[bid].id;
+    unsigned bspecies = f.mons[bid].species, blevel = f.mons[bid].level;
+    int64_t money = f.money;
+    before = f.mon_count;
+    roster_dismiss_gain g;
+    CHECK(roster_dismiss(&f, &FD, &pool, (unsigned)bid, &g) == DISMISS_OK, "congedo");
+    CHECK(f.mon_count == before - 1 && farm_mon_find(&f, bid_id) < 0, "il Pokemon e' ancora in fattoria");
+    CHECK(g.money == roster_price(BST[bspecies], blevel, false) * ROSTER_DISMISS_PERCENT / 100 &&
+              f.money == money + g.money,
+          "denaro del congedo");
+    CHECK(g.res >= 0 && FD.res[g.res].place == P("orto") && FD.res[g.res].level <= f.places[P("orto")].level &&
+              g.qty == ROSTER_DISMISS_QTY,
+          "risorsa del congedo");
+    CHECK(farm_stock_count(&f.stock, g.res) >= ROSTER_DISMISS_QTY, "risorsa non nel magazzino");
+    // Senza mestiere: solo denaro.
+    int last = (int)f.mon_count - 1;
+    CHECK(roster_dismiss(&f, &FD, &pool, (unsigned)last, &g) == DISMISS_OK && g.res == -1 && !g.qty,
+          "congedo senza mestiere");
+    farm_free(&f);
+    roster_pool_free(&pool);
+}
+
+static void plan_farm(farm *f) {
+    rich_farm(f, T0);
+    // Piano 0 (alle 20): Sneasel e Roggenrola in Miniera, Combee a riposo.
+    // Piano 1 (alle 6): com'e' adesso.
+    farm_plan_store(f, 1, "Giorno", 6);
+    int c = mon_by_name(f, "Combee");
+    farm_unassign(f, (unsigned)c);
+    farm_plan_store(f, 0, "Notte", 20);
+    farm_plan_apply(f, &FD, 1);
+}
+
+static void test_plans(void) {
+    printf("piani di turno\n");
+    farm f;
+    plan_farm(&f);
+    int c = mon_by_name(&f, "Combee");
+    CHECK(f.mons[c].place == P("bosco"), "il piano del giorno non ha rimesso Combee");
+    CHECK(!farm_plan_store(&f, FARM_PLANS, "x", 1) && !farm_plan_store(&f, 0, "x", 24), "piano non valido accettato");
+    CHECK(!strcmp(f.plans[0].name, "Notte") && f.plans[0].hour == 20 && f.plans[1].count == 5, "piani salvati");
+
+    // Un giorno: alle 20 la notte, alle 6 il giorno.
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, T0 + 13 * 60, &rep); // 21:00
+    CHECK(rep.plans_applied == 1 && !rep.plan_missing && f.mons[c].place < 0, "piano delle 20");
+    sim_advance(&f, &FD, &GD, T0 + 23 * 60, &rep); // 7:00
+    CHECK(rep.plans_applied == 1 && f.mons[c].place == P("bosco"), "piano delle 6");
+    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY, &rep); // 20, 6, 20, 6
+    CHECK(rep.plans_applied == 4, "%u piani fino al terzo giorno", rep.plans_applied);
+
+    // Un Pokemon che non c'e' piu': il suo posto resta vuoto.
+    farm_remove_mon(&f, (unsigned)c);
+    sim_advance(&f, &FD, &GD, T0 + 3 * SIM_MINUTES_PER_DAY + 23 * 60, &rep);
+    CHECK(rep.plan_missing == 1, "%u posti mancanti", rep.plan_missing);
+    farm_plan_delete(&f, 0);
+    farm_plan_delete(&f, 1);
+    sim_advance(&f, &FD, &GD, T0 + 5 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(!rep.plans_applied, "piani cancellati ancora attivi");
+    farm_free(&f);
+
+    // Determinismo con i piani, con passi che cadono proprio sulle ore piene.
+    farm a, b;
+    plan_farm(&a);
+    plan_farm(&b);
+    int64_t end = T0 + 3 * SIM_MINUTES_PER_DAY + 5;
+    sim_advance(&a, &FD, &GD, end, NULL);
+    srand(7);
+    while (b.last_seen < end) {
+        int64_t next = b.last_seen + 1 + rand() % 400;
+        if (rand() % 3 == 0) next = (next / 60) * 60; // fine esatta su un'ora piena
+        if (next <= b.last_seen) next = b.last_seen + 1;
+        if (next > end) next = end;
+        sim_advance(&b, &FD, &GD, next, NULL);
+        farm t;
+        copy_farm(&t, &b);
+        farm_free(&b);
+        b = t;
+    }
+    CHECK(same_state(&a, &b), "i piani rompono il determinismo");
+    farm_free(&a);
+    farm_free(&b);
+}
+
+static void test_agency_file(void) {
+    printf("agenzia e piani nel file\n");
+    roster_pool pool;
+    roster_pool_build(&pool, &GD, &FD, BST, BST_N);
+    farm f, g;
+    plan_farm(&f);
+    roster_refresh(&f, &pool);
+    f.offers[2].taken = true;
+    f.offers[3].shiny = true;
+    copy_farm(&g, &f);
+    CHECK(same_state(&f, &g), "andata e ritorno");
+    CHECK(g.agency_day == f.agency_day && g.offer_count == ROSTER_OFFERS, "giorno dell'agenzia");
+    bool same = true;
+    for (unsigned k = 0; k < ROSTER_OFFERS; k++) {
+        const farm_offer *x = &f.offers[k], *y = &g.offers[k];
+        same &= x->species == y->species && x->level == y->level && x->pid == y->pid && x->shiny == y->shiny &&
+                x->taken == y->taken && x->price == y->price && !memcmp(x->ivs, y->ivs, 6);
+    }
+    CHECK(same, "offerte rilette diverse");
+    same = true;
+    for (unsigned k = 0; k < FARM_PLANS; k++) {
+        const farm_plan *x = &f.plans[k], *y = &g.plans[k];
+        same &= x->used == y->used && x->hour == y->hour && x->count == y->count && !strcmp(x->name, y->name) &&
+                true;
+        for (unsigned j = 0; same && j < x->count; j++)
+            same &= x->e[j].mon == y->e[j].mon && x->e[j].place == y->e[j].place && x->e[j].slot == y->e[j].slot;
+    }
+    CHECK(same, "piani riletti diversi");
+    farm_free(&f);
+    farm_free(&g);
+    roster_pool_free(&pool);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -735,6 +997,11 @@ int main(int argc, char **argv) {
     test_health();
     test_dorm_and_names();
     test_files();
+    load_bst();
+    test_agency();
+    test_plans();
+    test_agency_file();
+    free(BST);
 
     printf("%s: %d controlli, %d falliti\n", g_fail ? "FALLITO" : "OK", g_checks, g_fail);
     farmdata_free(&FD);

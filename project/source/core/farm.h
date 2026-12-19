@@ -14,7 +14,8 @@
 //  20  riservato         12 byte
 //  32  sezioni: etichetta (4 byte) + lunghezza u32 + dati
 //      FARM dati generali, PLAC luoghi, STOR magazzino, MONS Pokemon, JOBS mestieri,
-//      PAIR coppie (affiatate e di amici).
+//      PAIR coppie (affiatate e di amici), AGEN offerte del giorno dell'Agenzia,
+//      PLAN piani di turno.
 //      Ogni record dei Pokemon ha la sua lunghezza: i campi nuovi si aggiungono
 //      in coda e quelli assenti in un file vecchio prendono il valore iniziale.
 //      Una sezione sconosciuta si salta: le fasi successive ne aggiungono altre.
@@ -95,6 +96,7 @@ typedef struct {
 
 #define FARM_MON_FAVORITE 0x01
 #define FARM_MON_NICKNAMED 0x02 // soprannome scelto in fattoria (solo interni)
+#define FARM_MON_SHINY 0x04     // interno cromatico: il PID definitivo si sceglie alla prima spedizione
 
 // Mestiere: punti guadagnati da un Pokemon (PID + ID allenatore) in un luogo,
 // FARM_JOB_POINTS_PER_MIN per minuto di lavoro (di piu' con lo Studioso).
@@ -149,6 +151,36 @@ typedef struct {
     farm_stock deposit;
 } farm_place;
 
+// Offerta dell'Agenzia, fissata per tutto il giorno alla prima apertura.
+#define FARM_OFFERS_MAX 8
+typedef struct {
+    uint16_t species;
+    uint8_t level;
+    uint32_t pid;
+    uint8_t ivs[6];
+    bool shiny;
+    bool taken;
+    uint32_t price;
+} farm_offer;
+
+// Piano di turno: le assegnazioni di tutta la fattoria, con un orario facoltativo.
+#define FARM_PLANS 4
+#define FARM_PLAN_NAME 16
+#define FARM_PLAN_SLOTS 128
+typedef struct {
+    uint32_t mon;           // id del Pokemon
+    int16_t place;
+    uint8_t slot;
+} farm_plan_entry;
+
+typedef struct {
+    bool used;
+    char name[FARM_PLAN_NAME];
+    int8_t hour;            // 0..23: si applica da solo a quell'ora; -1 = solo a mano
+    unsigned count;
+    farm_plan_entry e[FARM_PLAN_SLOTS];
+} farm_plan;
+
 typedef struct {
     int64_t money;          // ₽, senza limite
     uint8_t reputation;     // 0..10
@@ -164,6 +196,10 @@ typedef struct {
     unsigned job_count;
     farm_pair *pairs;
     unsigned pair_count;
+    int64_t agency_day;     // giorno delle offerte (minuti / 1440), -1 = mai aperta
+    unsigned offer_count;
+    farm_offer offers[FARM_OFFERS_MAX];
+    farm_plan plans[FARM_PLANS];
 } farm;
 
 typedef enum {
@@ -210,6 +246,9 @@ static inline uint8_t farm_mon_nature(const farm_mon *m) { return (uint8_t)(m->p
 int farm_add_internal(farm *f, const gamedata *gd, uint16_t species, uint8_t level, uint32_t pid,
                       const uint8_t ivs[6]);
 int farm_mon_find(const farm *f, uint32_t id);
+// Toglie il Pokemon dalla partita (congedo, rientro in banca). Gli indici successivi
+// scalano di uno; mestieri e coppie restano, legati a PID e ID allenatore.
+void farm_remove_mon(farm *f, unsigned mon);
 
 typedef enum {
     ASSIGN_OK = 0,
@@ -278,3 +317,12 @@ farm_action farm_give_tool(farm *f, const farmdata *fd, unsigned mon, int res);
 // Soprannome in UTF-8 (vuoto = nome della specie). Solo Pokemon interni.
 farm_action farm_rename(farm *f, const gamedata *gd, unsigned mon, const char *name);
 void farm_set_favorite(farm *f, unsigned mon, bool on);
+
+// --- Piani di turno -------------------------------------------------------------------
+
+// Salva le assegnazioni attuali nel piano k (0..FARM_PLANS-1), con nome e orario.
+bool farm_plan_store(farm *f, unsigned k, const char *name, int hour);
+void farm_plan_delete(farm *f, unsigned k);
+// Applica il piano: libera tutti, poi rimette ogni Pokemon presente nel suo posto.
+// Restituisce i posti rimasti vuoti (Pokemon assente o posto non piu' valido).
+unsigned farm_plan_apply(farm *f, const farmdata *fd, unsigned k);

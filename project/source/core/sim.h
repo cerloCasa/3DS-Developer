@@ -70,6 +70,8 @@ typedef struct {
     uint32_t batches;           // partite finite nei laboratori
     uint16_t levelups;          // livelli guadagnati
     uint16_t colds;             // raffreddori presi
+    uint16_t plans_applied;     // piani di turno scattati all'ora
+    uint16_t plan_missing;      // posti dei piani rimasti vuoti (Pokemon assente o posto non valido)
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

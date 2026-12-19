@@ -325,10 +325,30 @@ static bool load_work_moves(farmdata *fd, const char *dir, const gamedata *gd) {
     return true;
 }
 
+// Nomi che Unbound non conosce si contano e si saltano: l'elenco copre tutte le generazioni.
+static bool load_legends(farmdata *fd, const char *dir, const gamedata *gd) {
+    tsv t;
+    if (!tsv_open(&t, dir, "leggendari.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (!gd) continue;
+        bool found = false;
+        for (unsigned id = 1; id < gd->species_count; id++) {
+            if (!gd->species[id].name || strcmp(gd->species[id].name, t.cols[0])) continue;
+            found = true;
+            if (!grow((void **)&fd->legends, fd->legend_count, sizeof(uint16_t))) return tsv_close(&t), false;
+            fd->legends[fd->legend_count++] = (uint16_t)id;
+        }
+        if (!found) fd->legend_unknown++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
 bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     memset(fd, 0, sizeof(*fd));
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
-              load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd);
+              load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
+              load_legends(fd, dir, gd);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {
@@ -355,6 +375,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->seasons);
     free(fd->tools);
     free(fd->work_moves);
+    free(fd->legends);
     memset(fd, 0, sizeof(*fd));
 }
 
@@ -394,6 +415,12 @@ float fd_season_mult(const farmdata *fd, fd_season s, int place, int res) {
         if ((e->res >= 0 && e->res == res) || (e->place >= 0 && e->place == place)) m *= e->mult;
     }
     return m;
+}
+
+bool fd_is_legend(const farmdata *fd, unsigned species) {
+    for (unsigned i = 0; i < fd->legend_count; i++)
+        if (fd->legends[i] == species) return true;
+    return false;
 }
 
 const fd_tool *fd_tool_for(const farmdata *fd, int res) {

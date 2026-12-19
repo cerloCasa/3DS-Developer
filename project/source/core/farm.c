@@ -148,6 +148,44 @@ int farm_add_internal(farm *f, const gamedata *gd, uint16_t species, uint8_t lev
     return (int)(f->mon_count - 1);
 }
 
+void farm_remove_mon(farm *f, unsigned mon) {
+    if (mon >= f->mon_count) return;
+    memmove(&f->mons[mon], &f->mons[mon + 1], (f->mon_count - mon - 1) * sizeof(farm_mon));
+    f->mon_count--;
+}
+
+// --- Piani di turno -------------------------------------------------------------------
+
+bool farm_plan_store(farm *f, unsigned k, const char *name, int hour) {
+    if (k >= FARM_PLANS || hour < -1 || hour > 23) return false;
+    farm_plan *p = &f->plans[k];
+    memset(p, 0, sizeof(*p));
+    p->used = true;
+    snprintf(p->name, sizeof(p->name), "%s", name ? name : "");
+    p->hour = (int8_t)hour;
+    for (unsigned i = 0; i < f->mon_count && p->count < FARM_PLAN_SLOTS; i++) {
+        const farm_mon *m = &f->mons[i];
+        if (m->place >= 0) p->e[p->count++] = (farm_plan_entry){m->id, m->place, m->slot};
+    }
+    return true;
+}
+
+void farm_plan_delete(farm *f, unsigned k) {
+    if (k < FARM_PLANS) memset(&f->plans[k], 0, sizeof(f->plans[k]));
+}
+
+unsigned farm_plan_apply(farm *f, const farmdata *fd, unsigned k) {
+    if (k >= FARM_PLANS || !f->plans[k].used) return 0;
+    const farm_plan *p = &f->plans[k];
+    for (unsigned i = 0; i < f->mon_count; i++) farm_unassign(f, i);
+    unsigned missing = 0;
+    for (unsigned j = 0; j < p->count; j++) {
+        int m = farm_mon_find(f, p->e[j].mon);
+        if (m < 0 || farm_assign(f, fd, (unsigned)m, p->e[j].place, p->e[j].slot) != ASSIGN_OK) missing++;
+    }
+    return missing;
+}
+
 int farm_slot_mon(const farm *f, int place, unsigned slot) {
     for (unsigned i = 0; i < f->mon_count; i++)
         if (f->mons[i].place == place && f->mons[i].slot == slot) return (int)i;
@@ -430,6 +468,7 @@ static uint16_t species_by_name(const gamedata *gd, const char *name, uint16_t f
 bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     memset(f, 0, sizeof(*f));
     f->created = f->last_seen = now;
+    f->agency_day = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -667,6 +706,36 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    s = sec_begin(&b, "AGEN");
+    w64(&b, f->agency_day);
+    w32(&b, f->offer_count);
+    for (unsigned i = 0; i < f->offer_count; i++) {
+        const farm_offer *o = &f->offers[i];
+        w16(&b, o->species);
+        w8(&b, o->level);
+        w32(&b, o->pid);
+        wbytes(&b, o->ivs, 6);
+        w8(&b, (uint8_t)(o->shiny | o->taken << 1));
+        w32(&b, o->price);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "PLAN");
+    w32(&b, FARM_PLANS);
+    for (unsigned k = 0; k < FARM_PLANS; k++) {
+        const farm_plan *p = &f->plans[k];
+        w8(&b, p->used);
+        wbytes(&b, p->name, FARM_PLAN_NAME);
+        w8(&b, (uint8_t)p->hour);
+        w32(&b, p->count);
+        for (unsigned j = 0; j < p->count; j++) {
+            w32(&b, p->e[j].mon);
+            wkey(&b, place_key(fd, p->e[j].place));
+            w8(&b, p->e[j].slot);
+        }
+    }
+    sec_end(&b, s);
+
     if (b.err) {
         free(b.p);
         return false;
@@ -901,6 +970,50 @@ static bool r_pairs(rbuf *b, farm *f) {
     return !b->err;
 }
 
+static bool r_agency(rbuf *b, farm *f) {
+    f->agency_day = r64(b);
+    uint32_t n = r32(b);
+    if (n > FARM_OFFERS_MAX) return false;
+    f->offer_count = n;
+    for (uint32_t i = 0; i < n; i++) {
+        farm_offer *o = &f->offers[i];
+        o->species = r16(b);
+        o->level = r8(b);
+        o->pid = r32(b);
+        rbytes(b, o->ivs, 6);
+        uint8_t fl = r8(b);
+        o->shiny = fl & 1;
+        o->taken = (fl >> 1) & 1;
+        o->price = r32(b);
+    }
+    return !b->err;
+}
+
+static bool r_plans(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_plan tmp = {0};
+        tmp.used = r8(b) != 0;
+        rbytes(b, tmp.name, FARM_PLAN_NAME);
+        tmp.name[FARM_PLAN_NAME - 1] = '\0';
+        tmp.hour = (int8_t)r8(b);
+        if (tmp.hour < -1 || tmp.hour > 23) tmp.hour = -1;
+        uint32_t c = r32(b);
+        if (c > 100000) return false;
+        for (uint32_t j = 0; j < c && !b->err; j++) {
+            farm_plan_entry e;
+            char key[FD_KEY];
+            e.mon = r32(b);
+            rkey(b, key);
+            e.slot = r8(b);
+            e.place = (int16_t)fd_place_find(fd, key);
+            if (e.place >= 0 && tmp.count < FARM_PLAN_SLOTS) tmp.e[tmp.count++] = e;
+        }
+        if (k < FARM_PLANS) f->plans[k] = tmp;
+    }
+    return !b->err;
+}
+
 farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, size_t size) {
     memset(f, 0, sizeof(*f));
     if (size < HDR_SIZE || memcmp(data, MAGIC, 8)) return FARM_ERR_CORRUPT;
@@ -912,6 +1025,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
 
     // Luoghi di default (come una partita nuova, ma senza iniziali): quelli
     // aggiunti ai TSV dopo il salvataggio partono cosi'.
+    f->agency_day = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -938,6 +1052,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "MONS", 4)) ok = r_mons(&s, f, fd);
         else if (!memcmp(tag, "JOBS", 4)) ok = r_jobs(&s, f, fd);
         else if (!memcmp(tag, "PAIR", 4)) ok = r_pairs(&s, f);
+        else if (!memcmp(tag, "AGEN", 4)) ok = r_agency(&s, f);
+        else if (!memcmp(tag, "PLAN", 4)) ok = r_plans(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

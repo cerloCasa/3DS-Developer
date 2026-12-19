@@ -567,6 +567,23 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         tctx_set(&c, t, first || (t % SIM_MINUTES_PER_DAY) == 0);
         if (c.d.hour == 0 && c.d.minute == 0) health_roll(f, fd, S.mc, &c, rep);
         first = false;
+        // Piani di turno: all'ora piena si applicano quelli di quell'ora, in ordine.
+        if (c.d.minute == 0) {
+            bool changed = false;
+            for (unsigned k = 0; k < FARM_PLANS; k++)
+                if (f->plans[k].used && f->plans[k].hour == c.d.hour) {
+                    rep->plan_missing += farm_plan_apply(f, fd, k);
+                    rep->plans_applied++;
+                    changed = true;
+                }
+            if (changed) {
+                state_free(&S);
+                if (!state_init(&S, f, fd, gd, true)) {
+                    f->last_seen = t - 1;
+                    return;
+                }
+            }
+        }
 
         for (unsigned i = 0; i < f->mon_count; i++) S.mc[i].working = false;
         for (unsigned p = 0; p < f->place_count; p++) {

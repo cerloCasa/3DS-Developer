@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatto il blocco 1 di 4 (resa completa e stato dei Pokémon). I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatti i blocchi 1 e 2 di 4 (resa completa e stato dei Pokémon; piani di turno, Agenzia e congedo). I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1013,7 +1013,7 @@ Il documento lasciava aperti alcuni dettagli. Il nucleo li fissa così, e il bil
 
 La fase 3 è divisa in 4 blocchi:
 1. Resa completa e stato dei Pokémon — **fatto**.
-2. Piani di turno, Agenzia con fasce e cromatici, congedo.
+2. Piani di turno, Agenzia con fasce e cromatici, congedo — **fatto**.
 3. Pensione e uova, catena delle schiuse, eredità del mestiere, fossili, Caramelle Rare e pietre (`pke_create_mon`, `pke_add_exp`, `pke_evolve`, servono la ROM).
 4. Esplorazioni, missioni di soccorso, prestiti, aure dei leggendari.
 
@@ -1030,6 +1030,16 @@ Scelte del blocco 1:
 - **EXP e amicizia**: 8 EXP per ogni ora di lavoro, per livello del luogo (da 8 a 40). I Pokémon interni salgono di livello subito. Le mosse nuove si imparano fuori dalla simulazione, quando c'è la ROM (blocco 3). L'amicizia sale di +1 ogni 2 ore, con un contatore intero. I prestiti non prendono EXP.
 - **Tratti**: 1 o 2, dal PID con una funzione di hash. Circa metà dei Pokémon ne ha due.
 - **Soprannomi**: massimo 10 caratteri del set Gen3, controllati con la nuova `gen3_text_encode`.
+
+Scelte del blocco 2:
+
+- **BST dalla ROM**: le fasce dell'Agenzia usano il BST, che sta solo nella ROM. Il nucleo (`roster.c`) riceve una tabella `bst[specie]` preparata dall'app, come fa la Pokébanca con le uova. I test la leggono dalla ROM se `FARMTEST_ROM` indica il file, altrimenti usano una tabella sintetica.
+- **Specie in vendita**: per ogni numero del Pokédex nazionale conta solo la forma con l'ID più basso, quindi niente Mega, forme regionali o costumi. Restano fuori le specie senza numero (quelle della Gen 8 in Unbound), quelle con BST 0, quelle di `egg_exclude.tsv` e i leggendari. Con la ROM di Unbound sono 319 comuni, 270 non comuni, 130 rari e 9 rarissimi.
+- **`leggendari.tsv`**: 92 specie, un nome per riga come nella ROM (che scrive "Blacphalon"). Il nome vale per tutte le forme. I nomi sconosciuti si contano e si saltano.
+- **Offerte**: 4 al giorno, generate dalla data (stesso seme per tutti i giorni uguali) e dalla reputazione del momento. Si fissano nella partita alla prima apertura del giorno, insieme a quelle già assunte. Le fasce bloccate escono dal sorteggio e le altre mantengono le proporzioni.
+- **Prezzo**: dentro la fascia sale con il BST (70%) e con il livello (30%), arrotondato alle centinaia. Il cromatico costa ×5. Un Pokémon interno cromatico ha il flag `FARM_MON_SHINY`; il PID definitivo si sceglie alla spedizione in banca (fase 4).
+- **Congedo**: solo per Pokémon interni non preferiti. Dà il 20% del prezzo di fascia (×5 se cromatico) e 3 unità di una risorsa a caso del luogo con più punti di mestiere: nei campi tra le risorse sbloccate al livello attuale, nei laboratori tra i prodotti delle ricette sbloccate. Chi non ha mai lavorato dà solo denaro.
+- **Piani di turno**: 4 piani con nome e orario facoltativo. A ogni ora piena la simulazione applica, in ordine, i piani di quell'ora, prima di calcolare il minuto, e ricostruisce lo stato. Il risultato non cambia se l'avanzamento si ferma proprio su un'ora piena. Il riepilogo conta i piani applicati e i posti rimasti vuoti.
 
 ## Fasi
 

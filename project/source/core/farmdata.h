@@ -125,6 +125,9 @@ typedef struct {
     unsigned tool_count;
     fd_work_move *work_moves;
     unsigned work_move_count;
+    uint16_t *legends;      // specie leggendarie (tutte le forme), da leggendari.tsv
+    unsigned legend_count;
+    unsigned legend_unknown;// nomi di leggendari.tsv che Unbound non ha (ignorati)
     char error[160];    // primo errore trovato nei TSV (file:riga)
 } farmdata;
 
@@ -144,6 +147,7 @@ float fd_talent_mult(const farmdata *fd, unsigned species, int place, int res);
 // Prodotto degli effetti della stagione per la risorsa e il luogo.
 float fd_season_mult(const farmdata *fd, fd_season s, int place, int res);
 
+bool fd_is_legend(const farmdata *fd, unsigned species);
 const fd_tool *fd_tool_for(const farmdata *fd, int res); // NULL se non e' uno strumento
 // Mosse adatte al luogo fra le 4 indicate (non limitate a FD_WORK_MOVE_MAX).
 unsigned fd_work_moves_at(const farmdata *fd, const uint16_t moves[4], int place);
