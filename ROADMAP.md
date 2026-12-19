@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocchi 1, 2 e 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1171,6 +1171,26 @@ Scelte del blocco 3:
   - oro, argento o bronzo valgono 2.000, 1.000 o 500 ₽ × (1 + reputazione/5), 5, 3 o 2 punti reputazione e una medaglia. Il quarto posto riceve solo la lettera.
 - **Posta**: nuove lettere per asta vinta, offerta restituita, uovo del venditore e concorso. Le uova si accolgono dalla lettera, se c'è un letto (cromatico per l'asta).
 - **File**: nuove sezioni `AUCT`, `VEND`, `BART` e `CONT` (con le medaglie).
+
+Scelte del blocco 4:
+
+- **Paese che cresce** (`core/town.c`):
+  - il livello non si salva: si calcola dalla reputazione e dalle opere finite, quindi non scende mai. Si salva solo l'ultimo livello annunciato, e per ogni livello nuovo arriva una lettera;
+  - livello 2: coincide con la reputazione 2, la stessa che sblocca Ammonite e Mia. Falegname ed Emporio arrivano con le decorazioni (fase 6);
+  - livello 3: ogni giorno 3 risorse vendibili, scelte dal seme della data, hanno la domanda +20% (arrotondata). La Gazzetta le annuncia;
+  - livello 4: incasso della Biglietteria ×1,25 e una visita in più del venditore ambulante, in un giorno libero della settimana; le altre visite non cambiano;
+  - livello 5: la prima domenica del mese la fiera è la grande fiera (valore ×8 invece di ×4, 10 punti reputazione). Il cliente speciale passa una seconda volta, 14 giorni prima o dopo la prima visita.
+- **Opere del paese** (`opere.tsv`):
+  - il sindaco le propone nell'ordine delle righe; ogni opera ha un effetto con il suo valore nel TSV (esplorazioni, molo, produzione, sole, attrattiva, salute) e i luoghi a cui si applica;
+  - si dona dal magazzino a rate, partendo dalle unità con meno stelle, e solo quello che manca. Un punto reputazione ogni 2.000 ₽ di valore donato (prezzi base), con il resto conservato: un ordine dà sempre di più (almeno un punto ogni 1.716 ₽);
+  - a opera finita arrivano la lettera del sindaco e il bonus. Il Ponte accorcia la durata delle esplorazioni ma non il bottino: le ore scelte restano nel viaggio. Il bonus del Faro si applica quando arriva il Molo (fase 6);
+  - nel file le opere e le donazioni si salvano per chiave: le donazioni a un'opera o a una richiesta sparita dai TSV tornano in magazzino a 1 stella.
+- **Fattoria didattica**:
+  - con la Biglietteria, a ogni ora piena dalle 10 alle 19 si somma l'attrattiva dei Pokémon al lavoro nei campi e nei laboratori, fino al tetto del livello (da 30 a 150). Alle 20 si incassano i punti × ₽ per punto (da 8 a 16) / 10;
+  - punti per fascia dell'Agenzia (BST della ROM; senza ROM tutti comuni): 1, 2, 4, 8; leggendario 15; cromatico ×3; +20 con la Piazza;
+  - i +2 per festa arrivano con le feste stagionali e i punti delle decorazioni con la fase 6.
+- **Gazzetta**: livello del paese, grande fiera, risorse del mercato coperto, opera in corso con la percentuale, ultimo incasso della Biglietteria e voce sulla seconda visita del cliente speciale.
+- **File**: nuova sezione `TOWN`; nuove lettere per il livello del paese e le opere finite.
 
 ## Fasi
 

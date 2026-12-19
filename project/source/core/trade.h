@@ -64,8 +64,10 @@ typedef struct {
     unsigned n;
     vendor_item items[FARM_VENDOR_ITEMS];
 } vendor_view;
-// Inizio delle visite della settimana che contiene `minute`. Restituisce quante (1 o 2).
-unsigned trade_vendor_visits(int64_t minute, int64_t starts[2]);
+// Inizio delle visite della settimana che contiene `minute`. Restituisce quante (1 o 2,
+// una in piu' con `extra`: la stazione del paese, dal livello 4).
+#define TRADE_VENDOR_VISITS 3
+unsigned trade_vendor_visits(int64_t minute, bool extra, int64_t starts[TRADE_VENDOR_VISITS]);
 // Il venditore adesso (present = false se non c'e').
 void trade_vendor(const farm *f, const farmdata *fd, const gamedata *gd, int64_t now, vendor_view *out);
 // Compra; un uovo arriva per posta (si accoglie dalla lettera quando c'e' un letto).

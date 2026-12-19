@@ -1,0 +1,16 @@
+# Opere del paese: il sindaco le annuncia una alla volta, nell'ordine delle righe.
+# Colonne separate da tab:
+# chiave	effetto	valore	luoghi (chiavi con virgole, - = nessuno)	richieste (risorsa:unita', con virgole)	nome_it	nome_en
+# Effetti:
+#   esplorazioni  durata delle esplorazioni x valore
+#   molo          spedizioni in piu' a settimana al Molo
+#   produzione    resa dei luoghi indicati x valore
+#   sole          resa dei luoghi indicati x valore quando c'e' il sole
+#   attrattiva    punti di attrattiva in piu' per la fattoria didattica
+#   salute        probabilita' di raffreddore x valore
+ponte	esplorazioni	0.8	-	legna:300,lingotto:80	Ponte sul fiume	River bridge
+faro	molo	1	-	vetro:120,lanterna:60,frammenti:200	Faro	Lighthouse
+mulino	produzione	1.15	cucina,caseificio	legna:400,attrezzi:50	Mulino comune	Town mill
+acquedotto	sole	1.1	orto,frutteto,prato	frammenti:500,lingotto:100	Acquedotto	Aqueduct
+piazza	attrattiva	20	-	vetro:150,frammenti:200,tintura:50	Piazza	Town square
+ambulatorio	salute	0.5	-	pozione:100,superpozione:30	Ambulatorio	Clinic

@@ -299,6 +299,8 @@ typedef enum {
     MAIL_AUCTION_LOST,      // offerta restituita (param = lotto)
     MAIL_VENDOR_EGG,        // uovo comprato dal venditore ambulante
     MAIL_CONTEST,           // risultato del concorso (param = posto 1..4)
+    MAIL_TOWN_LEVEL,        // il paese e' cresciuto (param = livello 2..5)
+    MAIL_WORK_DONE,         // opera del paese finita (param = indice in farmdata)
     MAIL_KIND_COUNT
 } farm_mail_kind;
 #define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
@@ -364,6 +366,23 @@ typedef struct {
     uint16_t score;
     uint16_t rivals[3];
 } farm_contest;
+
+// --- Fase 5, blocco 4: paese, opere e fattoria didattica ---------------------------------
+
+#define FARM_WORK_NEEDS 3
+typedef struct {
+    uint8_t level;          // livello del paese gia' annunciato per posta (1..5)
+    int8_t work;            // opera in corso (indice in farmdata), -1 = la prima non finita
+    uint16_t given[FARM_WORK_NEEDS]; // unita' donate per ogni richiesta dell'opera in corso
+    uint32_t done;          // bit = opera finita (indice in farmdata)
+    uint32_t rep_value;     // valore donato (prezzi base) non ancora diventato reputazione
+    int32_t visit_day;      // giorno (minuti / 1440) dei punti in visit_points, 0 = nessuno
+    uint32_t visit_points;  // attrattiva sommata nelle ore di apertura di oggi
+    int32_t ticket_day;     // giorno dell'ultimo incasso della Biglietteria
+    uint32_t ticket_last;   // ₽ dell'ultimo incasso
+    uint64_t ticket_total;  // ₽ incassati in tutto
+    int32_t legend2_month;  // anno * 12 + mese della seconda visita del cliente speciale (livello 5)
+} farm_town;
 
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
@@ -442,6 +461,8 @@ typedef struct {
     farm_barters barter;
     farm_contest contest;
     uint16_t medals[3];     // ori, argenti e bronzi dei concorsi
+    // Fase 5, blocco 4.
+    farm_town town;
 } farm;
 
 typedef enum {

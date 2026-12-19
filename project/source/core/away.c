@@ -1,5 +1,7 @@
 #include "away.h"
 
+#include "town.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -104,7 +106,11 @@ away_result away_explore(farm *f, const farmdata *fd, const gamedata *gd, int re
     t->kind = TRIP_EXPLORE;
     t->region = (int16_t)region;
     t->start = f->last_seen;
-    t->end = f->last_seen + (int64_t)hours * 60;
+    // Ponte sul fiume: il viaggio dura meno, il bottino resta quello delle ore scelte (in qty).
+    town_fx fx;
+    town_effects(f, fd, &fx);
+    t->end = f->last_seen + (int64_t)((float)hours * 60.0f * fx.explore + 0.5f);
+    t->qty = (uint16_t)hours;
     t->res = -1;
     t->job_place = -1;
     depart(f, k, mons, n);
@@ -289,7 +295,7 @@ static void finish_explore(farm *f, const farmdata *fd, const gamedata *gd, cons
                            sim_report *rep) {
     const fd_region *r = &fd->regions[t->region];
     uint32_t s = mix((uint32_t)t->start ^ mix((uint32_t)t->region * 977u + t->mon[0]) ^ SALT_TRIP);
-    float hours = (float)(t->end - t->start) / 60.0f, power = 0.0f;
+    float hours = t->qty ? (float)t->qty : (float)(t->end - t->start) / 60.0f, power = 0.0f;
     unsigned levels = 0, members = 0;
     for (unsigned i = 0; i < t->n; i++) {
         int m = farm_mon_find(f, t->mon[i]);

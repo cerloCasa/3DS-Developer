@@ -26,6 +26,7 @@
 #define ORDERS_GAP_MAX (8 * 60)
 #define ORDERS_EXPIRE_LOSS 2
 #define ORDERS_LEGEND_DAYS 7
+#define ORDERS_GRAND_FAIR_REP 10  // grande fiera del paese (livello 5): valore x8 invece di x4
 #define ORDERS_CONTRACT_REPUTATION 4
 #define ORDERS_HEART_BONUS 0.04f   // paga in piu' per cuore
 #define ORDERS_LOAN_DISCOUNT 0.10f // dal secondo cuore

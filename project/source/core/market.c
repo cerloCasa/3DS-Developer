@@ -1,5 +1,7 @@
 #include "market.h"
 
+#include "town.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -67,11 +69,12 @@ unsigned market_sold_today(const farm *f, int res, int64_t now) {
     return f->sold[res];
 }
 
-static uint64_t quote_from(const farmdata *fd, int res, unsigned stars, uint32_t qty, unsigned sold, int64_t now) {
+static uint64_t quote_from(const farm *f, const farmdata *fd, int res, unsigned stars, uint32_t qty, unsigned sold,
+                           int64_t now) {
     sim_date d;
     sim_date_from_minutes(now, &d);
     float full = (float)fd->res[res].price * market_factor(fd, res, &d) * market_star_mult(stars);
-    unsigned demand = fd->res[res].demand;
+    unsigned demand = town_market_demand(f, fd, res, now); // mercato coperto del paese
     uint64_t total = 0;
     for (uint32_t k = 0; k < qty; k++) {
         unsigned n = sold + k; // unita' gia' vendute oggi prima di questa
@@ -87,7 +90,7 @@ static uint64_t quote_from(const farmdata *fd, int res, unsigned stars, uint32_t
 
 uint64_t market_quote(const farm *f, const farmdata *fd, int res, unsigned stars, uint32_t qty, int64_t now) {
     if (!market_sells(fd, res)) return 0;
-    return quote_from(fd, res, stars, qty, market_sold_today(f, res, now), now);
+    return quote_from(f, fd, res, stars, qty, market_sold_today(f, res, now), now);
 }
 
 market_status market_sell(farm *f, const farmdata *fd, int res, unsigned stars, uint32_t qty, int64_t now,
@@ -110,7 +113,7 @@ market_status market_sell(farm *f, const farmdata *fd, int res, unsigned stars, 
         memset(f->sold, 0, f->sold_n * sizeof(*f->sold));
         f->market_day = day;
     }
-    uint64_t got = quote_from(fd, res, stars, qty, f->sold[res], now);
+    uint64_t got = quote_from(f, fd, res, stars, qty, f->sold[res], now);
     farm_stock_take_stars(&f->stock, res, stars, qty);
     uint32_t s = f->sold[res] + qty;
     f->sold[res] = (uint16_t)(s > UINT16_MAX ? UINT16_MAX : s);

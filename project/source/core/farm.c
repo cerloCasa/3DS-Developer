@@ -619,6 +619,8 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->contract.client = -1;
     f->contract.res = -1;
     f->contest.res = -1;
+    f->town.level = 1;
+    f->town.work = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1091,6 +1093,32 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    s = sec_begin(&b, "TOWN");
+    {
+        const farm_town *t = &f->town;
+        bool cur = t->work >= 0 && (unsigned)t->work < fd->work_count;
+        w8(&b, t->level);
+        wkey(&b, cur ? fd->works[t->work].key : "");
+        w8(&b, FARM_WORK_NEEDS);
+        for (unsigned k = 0; k < FARM_WORK_NEEDS; k++) {
+            wkey(&b, cur && k < fd->works[t->work].n ? res_key(fd, fd->works[t->work].res[k]) : "");
+            w16(&b, t->given[k]);
+        }
+        unsigned nd = 0;
+        for (unsigned w = 0; w < fd->work_count && w < 32; w++) nd += t->done >> w & 1;
+        w8(&b, (uint8_t)nd);
+        for (unsigned w = 0; w < fd->work_count && w < 32; w++)
+            if (t->done >> w & 1) wkey(&b, fd->works[w].key);
+        w32(&b, t->rep_value);
+        w32(&b, (uint32_t)t->visit_day);
+        w32(&b, t->visit_points);
+        w32(&b, (uint32_t)t->ticket_day);
+        w32(&b, t->ticket_last);
+        w64(&b, (int64_t)t->ticket_total);
+        w32(&b, (uint32_t)t->legend2_month);
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1560,6 +1588,52 @@ static bool r_contest(rbuf *b, farm *f, const farmdata *fd) {
     return true;
 }
 
+// Le donazioni a un'opera che non c'e' piu' (o a una richiesta cambiata) tornano in magazzino.
+static bool r_town(rbuf *b, farm *f, const farmdata *fd) {
+    farm_town t;
+    memset(&t, 0, sizeof(t));
+    char key[FD_KEY];
+    t.level = r8(b);
+    rkey(b, key);
+    int w = key[0] ? fd_work_find(fd, key) : -1;
+    t.work = (int8_t)(w >= 0 && w < 32 ? w : -1);
+    unsigned nn = r8(b);
+    if (nn > 16) return false;
+    for (unsigned k = 0; k < nn && !b->err; k++) {
+        rkey(b, key);
+        uint16_t given = r16(b);
+        int res = key[0] ? fd_res_find(fd, key) : -1;
+        if (t.work >= 0 && k < FARM_WORK_NEEDS && k < fd->works[t.work].n && fd->works[t.work].res[k] == res) {
+            uint16_t need = fd->works[t.work].qty[k];
+            t.given[k] = given;
+            if (given > need) { // richiesta piu' piccola nel TSV nuovo: l'eccesso torna indietro
+                farm_stock_add(&f->stock, res, 1, given - need);
+                t.given[k] = need;
+            }
+        } else if (given && res >= 0) {
+            farm_stock_add(&f->stock, res, 1, given);
+        }
+    }
+    unsigned nd = r8(b);
+    for (unsigned k = 0; k < nd && !b->err; k++) {
+        rkey(b, key);
+        int d = fd_work_find(fd, key);
+        if (d >= 0 && d < 32) t.done |= 1u << d;
+    }
+    if (t.work >= 0 && (t.done >> t.work & 1)) t.work = -1;
+    t.rep_value = r32(b);
+    t.visit_day = (int32_t)r32(b);
+    t.visit_points = r32(b);
+    t.ticket_day = (int32_t)r32(b);
+    t.ticket_last = r32(b);
+    t.ticket_total = (uint64_t)r64(b);
+    t.legend2_month = (int32_t)r32(b);
+    if (b->err) return false;
+    if (t.level < 1) t.level = 1;
+    f->town = t;
+    return true;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -1779,6 +1853,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->rescue.day = -1;
     f->loan.day = -1;
     f->loan.client = -1;
+    f->town.level = 1; // file senza sezione TOWN (prima del blocco 4 della fase 5)
+    f->town.work = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -1824,6 +1900,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "VEND", 4)) ok = r_vendor(&s, f);
         else if (!memcmp(tag, "BART", 4)) ok = r_barter(&s, f, fd);
         else if (!memcmp(tag, "CONT", 4)) ok = r_contest(&s, f, fd);
+        else if (!memcmp(tag, "TOWN", 4)) ok = r_town(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

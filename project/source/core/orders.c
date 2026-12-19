@@ -1,5 +1,7 @@
 #include "orders.h"
 
+#include "town.h"
+
 #include <string.h>
 
 #include "mail.h"
@@ -149,7 +151,8 @@ static bool new_normal(farm *f, const farmdata *fd, int64_t t, farm_order *o) {
     return true;
 }
 
-static bool new_fair(farm *f, const farmdata *fd, int64_t t, farm_order *o) {
+// Fiera della domenica; la grande fiera del paese (livello 5) vale il doppio.
+static bool new_fair(farm *f, const farmdata *fd, int64_t t, bool grand, farm_order *o) {
     uint32_t s = seed_at(t, SALT_ORDER ^ 0x46414952u);
     int16_t cand[64];
     unsigned nc = 0;
@@ -159,9 +162,9 @@ static bool new_fair(farm *f, const farmdata *fd, int64_t t, farm_order *o) {
     memset(o, 0, sizeof(*o));
     o->kind = ORDER_FAIR;
     o->client = -1;
-    fill_items(o, cand, nc, 3, order_value(f) * 4.0f, 0, 1, fd, &s);
+    fill_items(o, cand, nc, 3, order_value(f) * (grand ? 8.0f : 4.0f), 0, 1, fd, &s);
     o->money = (uint32_t)round_pos((float)items_value(o, fd) * 2.5f);
-    o->rep = 5;
+    o->rep = grand ? ORDERS_GRAND_FAIR_REP : 5;
     o->posted = t;
     o->expires = (t / SIM_MINUTES_PER_DAY + 1) * SIM_MINUTES_PER_DAY; // mezzanotte
     return true;
@@ -423,7 +426,8 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
     // All'ora piena: fiera, cliente speciale, contratti.
     sim_date d;
     sim_date_from_minutes(t, &d);
-    if (d.wday == 0 && d.hour == 8 && !f->orders[FARM_SLOT_FAIR].kind && new_fair(f, fd, t, &f->orders[FARM_SLOT_FAIR]))
+    if (d.wday == 0 && d.hour == 8 && !f->orders[FARM_SLOT_FAIR].kind &&
+        new_fair(f, fd, t, town_grand_fair(f, fd, &d), &f->orders[FARM_SLOT_FAIR]))
         rep->orders_new++;
     int sc = special_client(fd);
     int32_t ym = d.year * 12 + (d.month - 1);
@@ -434,6 +438,13 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
             f->legend_month = ym; // anche se non c'e' un leggendario da dare: uno al mese
             if (new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND])) rep->orders_new++;
         }
+    }
+    // Citta' (livello 5): una seconda visita nell'altra meta' del mese.
+    if (sc >= 0 && d.hour == 9 && f->reputation >= fd->clients[sc].reputation && f->town.legend2_month != ym &&
+        !f->orders[FARM_SLOT_LEGEND].kind && town_level(f, fd) >= 5 &&
+        (unsigned)d.day >= town_legend_day2(d.year, d.month)) {
+        f->town.legend2_month = ym;
+        if (new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND])) rep->orders_new++;
     }
     int32_t week = orders_week(t);
     farm_contract *k = &f->contract;

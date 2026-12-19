@@ -5,6 +5,7 @@
 
 #include "market.h"
 #include "orders.h"
+#include "town.h"
 #include "trade.h"
 
 #define SALT_GAZETTE 0x47415A45u
@@ -55,10 +56,13 @@ void gazette_build(const farm *f, const farmdata *fd, const gamedata *gd, int64_
 
     g->fair_today = sim_is_fair_day(&d);
     g->fair_tomorrow = sim_is_fair_day(&dt);
-    int64_t starts[2];
-    unsigned n = trade_vendor_visits(t, starts);
+    g->town_level = (uint8_t)town_level(f, fd);
+    g->grand_fair = town_grand_fair(f, fd, g->fair_today ? &d : &dt);
+    bool station = g->town_level >= 4;
+    int64_t starts[TRADE_VENDOR_VISITS];
+    unsigned n = trade_vendor_visits(t, station, starts);
     for (unsigned k = 0; k < n; k++) g->vendor_today |= starts[k] / SIM_MINUTES_PER_DAY == day;
-    n = trade_vendor_visits(tomorrow, starts);
+    n = trade_vendor_visits(tomorrow, station, starts);
     for (unsigned k = 0; k < n; k++) g->vendor_tomorrow |= starts[k] / SIM_MINUTES_PER_DAY == day + 1;
     g->auction_today = d.wday == 0;
     g->auction_tomorrow = dt.wday == 0;
@@ -74,7 +78,15 @@ void gazette_build(const farm *f, const farmdata *fd, const gamedata *gd, int64_
         int32_t ym = d.year * 12 + d.month - 1;
         unsigned lday = orders_legend_day(d.year, d.month);
         if (f->legend_month != ym && lday >= (unsigned)d.day && lday <= (unsigned)d.day + 3) g->legend_rumor = true;
+        lday = town_legend_day2(d.year, d.month);
+        if (g->town_level >= 5 && f->town.legend2_month != ym && lday >= (unsigned)d.day && lday <= (unsigned)d.day + 3)
+            g->legend_rumor = true;
     }
+    // Paese: mercato coperto e lavori dell'opera in corso.
+    if (g->town_level >= 3) g->market_boost_n = (uint8_t)town_market_boosted(fd, t, g->market_boost);
+    g->work = (int16_t)town_current_work(f, fd);
+    g->work_percent = (uint8_t)(g->work >= 0 ? town_work_percent(f, fd) : 0);
+    g->tickets = f->town.ticket_day == (int32_t)day - 1 || f->town.ticket_day == (int32_t)day ? f->town.ticket_last : 0;
     if (f->contest.week == orders_week(t)) g->contest_res = f->contest.res;
     g->contest_new = d.wday == 1;
 

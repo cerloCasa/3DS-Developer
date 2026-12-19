@@ -1,5 +1,7 @@
 #include "trade.h"
 
+#include "town.h"
+
 #include <string.h>
 
 #include "away.h"
@@ -148,7 +150,7 @@ trade_status trade_bid(farm *f, const farmdata *fd, const gamedata *gd, unsigned
 
 // --- Venditore ambulante ------------------------------------------------------------------
 
-unsigned trade_vendor_visits(int64_t minute, int64_t starts[2]) {
+unsigned trade_vendor_visits(int64_t minute, bool extra, int64_t starts[TRADE_VENDOR_VISITS]) {
     int64_t monday = monday_start(minute);
     uint32_t s = mix((uint32_t)orders_week(minute) ^ SALT_VENDOR);
     unsigned n = 1 + next(&s) % 2;
@@ -157,6 +159,18 @@ unsigned trade_vendor_visits(int64_t minute, int64_t starts[2]) {
     if (n == 1) days[0] = day0;
     for (unsigned k = 0; k < n; k++)
         starts[k] = monday + (int64_t)days[k] * SIM_MINUTES_PER_DAY + (int64_t)(9 + next(&s) % 8) * 60;
+    if (extra) {
+        // Stazione del paese: una visita in piu', in un giorno libero (le altre non cambiano).
+        uint32_t e = mix((uint32_t)orders_week(minute) ^ SALT_VENDOR ^ 0x53544E21u);
+        unsigned free_days[7], nf = 0;
+        for (unsigned dd = 0; dd < 7; dd++) {
+            bool used = false;
+            for (unsigned k = 0; k < n; k++) used |= days[k] == dd;
+            if (!used) free_days[nf++] = dd;
+        }
+        unsigned dd = free_days[next(&e) % nf];
+        starts[n++] = monday + (int64_t)dd * SIM_MINUTES_PER_DAY + (int64_t)(9 + next(&e) % 8) * 60;
+    }
     return n;
 }
 
@@ -189,10 +203,9 @@ static void vendor_items(const farmdata *fd, const gamedata *gd, int64_t start, 
 }
 
 void trade_vendor(const farm *f, const farmdata *fd, const gamedata *gd, int64_t now, vendor_view *out) {
-    (void)f;
     memset(out, 0, sizeof(*out));
-    int64_t starts[2];
-    unsigned n = trade_vendor_visits(now, starts);
+    int64_t starts[TRADE_VENDOR_VISITS];
+    unsigned n = trade_vendor_visits(now, town_level(f, fd) >= 4, starts);
     for (unsigned k = 0; k < n; k++) {
         if (now < starts[k] || now >= starts[k] + TRADE_VENDOR_HOURS * 60) continue;
         out->present = true;

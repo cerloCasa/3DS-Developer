@@ -16,6 +16,7 @@
 #include "mail.h"
 #include "orders.h"
 #include "gazette.h"
+#include "town.h"
 #include "trade.h"
 #include "farmdata.h"
 #include "gamedata.h"
@@ -2705,8 +2706,8 @@ static void test_gazette(void) {
     for (int day = 0; day < 28; day++) {
         int64_t t = morning + (int64_t)day * SIM_MINUTES_PER_DAY;
         gazette_build(&f, &FD, &GD, t, &g);
-        int64_t st[2];
-        unsigned n = trade_vendor_visits(t + SIM_MINUTES_PER_DAY, st);
+        int64_t st[TRADE_VENDOR_VISITS];
+        unsigned n = trade_vendor_visits(t + SIM_MINUTES_PER_DAY, false, st);
         bool tomorrow = false;
         for (unsigned k = 0; k < n; k++) tomorrow |= st[k] / SIM_MINUTES_PER_DAY == t / SIM_MINUTES_PER_DAY + 1;
         CHECK(g.vendor_tomorrow == tomorrow, "annuncio del venditore");
@@ -2791,8 +2792,8 @@ static void test_vendor(void) {
     unsigned eggs = 0, seen = 0;
     for (int w = 0; w < 30; w++) {
         int64_t t = T0 + (int64_t)w * 7 * SIM_MINUTES_PER_DAY;
-        int64_t st[2];
-        unsigned n = trade_vendor_visits(t, st);
+        int64_t st[TRADE_VENDOR_VISITS];
+        unsigned n = trade_vendor_visits(t, false, st);
         CHECK(n >= 1 && n <= 2, "%u visite", n);
         for (unsigned k = 0; k < n; k++) {
             sim_date d;
@@ -2950,6 +2951,270 @@ static void test_week_file(void) {
     farm_free(&f);
 }
 
+static int W(const char *key) {
+    int w = fd_work_find(&FD, key);
+    if (w < 0) printf("opera %s mancante\n", key), exit(2);
+    return w;
+}
+
+static void test_town_levels_and_works(void) {
+    printf("paese e opere\n");
+    CHECK(FD.work_count == 6, "%u opere", FD.work_count);
+    const fd_work *bridge = &FD.works[W("ponte")];
+    CHECK(W("ponte") == 0 && bridge->fx == WORK_FX_EXPLORE && bridge->n == 2 && bridge->res[0] == R("legna") &&
+          bridge->qty[0] == 300 && bridge->qty[1] == 80, "Ponte sul fiume");
+    CHECK(FD.works[W("mulino")].places == (1ull << P("cucina") | 1ull << P("caseificio")), "luoghi del Mulino");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(town_level(&f, &FD) == 1 && f.town.level == 1 && f.town.work == -1, "Borgo");
+    f.reputation = 2;
+    CHECK(town_level(&f, &FD) == 2, "Villaggio");
+    f.reputation = 6;
+    CHECK(town_level(&f, &FD) == 2, "il Paese vuole un'opera");
+    f.town.done = 1;
+    CHECK(town_level(&f, &FD) == 3, "Paese");
+    f.reputation = 9;
+    f.town.done = 0x7;
+    CHECK(town_level(&f, &FD) == 4, "Cittadina");
+    f.reputation = 10;
+    CHECK(town_level(&f, &FD) == 4, "la Citta' vuole 5 opere");
+    f.town.done = 0x1F;
+    CHECK(town_level(&f, &FD) == 5 && town_works_done(&f, &FD) == 5, "Citta'");
+    town_check_level(&f, &FD, T0);
+    unsigned letters = 0;
+    for (unsigned k = 0; k < f.mail_count; k++)
+        if (f.mail[k].kind == MAIL_TOWN_LEVEL) {
+            CHECK(f.mail[k].param == 2 + letters, "lettera del livello");
+            letters++;
+        }
+    CHECK(letters == 4 && f.town.level == 5, "%u lettere dei livelli", letters);
+    town_check_level(&f, &FD, T0 + 60);
+    CHECK(f.mail_count == letters, "le lettere arrivano una volta");
+    farm_free(&f);
+
+    // Donazioni a rate.
+    farm_new(&f, &FD, &GD, T0);
+    uint32_t got;
+    CHECK(town_current_work(&f, &FD) == W("ponte"), "prima opera");
+    CHECK(town_donate(&f, &FD, 0, 10, T0, &got) == TOWN_NO_STOCK && !got, "magazzino vuoto");
+    CHECK(town_donate(&f, &FD, 5, 10, T0, &got) == TOWN_ARGS, "richiesta sbagliata");
+    farm_stock_add(&f.stock, R("legna"), 1, 200);
+    farm_stock_add(&f.stock, R("legna"), 3, 150);
+    farm_stock_add(&f.stock, R("lingotto"), 2, 100);
+    CHECK(town_donate(&f, &FD, 0, 1000, T0, &got) == TOWN_OK && got == 300, "si dona solo quello che manca");
+    CHECK(farm_stock_count_stars(&f.stock, R("legna"), 3) == 50 && farm_stock_count(&f.stock, R("legna")) == 50,
+          "prima le stelle basse");
+    unsigned price_l = FD.res[R("legna")].price, price_i = FD.res[R("lingotto")].price;
+    CHECK(f.rep_points == 300 * price_l / TOWN_REP_VALUE && f.town.rep_value == 300 * price_l % TOWN_REP_VALUE,
+          "reputazione dal valore donato");
+    unsigned pct = town_work_percent(&f, &FD);
+    CHECK(pct == 300 * price_l * 100 / (300 * price_l + 80 * price_i), "percentuale %u", pct);
+    CHECK(town_donate(&f, &FD, 0, 5, T0, &got) == TOWN_FULL, "legna gia' abbastanza");
+    CHECK(town_donate(&f, &FD, 1, 30, T0, &got) == TOWN_OK && got == 30 && !town_work_done(&f, 0), "a rate");
+    CHECK(town_donate(&f, &FD, 1, 60, T0 + 5, &got) == TOWN_OK && got == 50, "ultima rata");
+    CHECK(town_work_done(&f, 0) && f.town.work == -1 && !f.town.given[0], "Ponte finito");
+    CHECK(f.rep_points == (300 * price_l + 80 * price_i) / TOWN_REP_VALUE, "punti in tutto");
+    const farm_mail *last = &f.mail[f.mail_count - 1];
+    CHECK(last->kind == MAIL_WORK_DONE && last->param == 0 && !mail_has_prize(last), "lettera del sindaco");
+    CHECK(town_current_work(&f, &FD) == W("faro") && town_work_percent(&f, &FD) == 0, "si passa al Faro");
+    // Un ordine da almeno un punto per prodotto: al massimo 120 x 11 x 1,3 ₽ di valore per punto.
+    CHECK(TOWN_REP_VALUE > 120 * 11 * 13 / 10, "donare rende meno degli ordini");
+
+    // Bonus.
+    town_fx fx;
+    f.town.done = 0x3F;
+    town_effects(&f, &FD, &fx);
+    CHECK(fx.explore == 0.8f && fx.dock == 1 && fx.attract == 20 && fx.health == 0.5f, "bonus delle opere");
+    CHECK(fx.prod[P("cucina")] == 1.15f && fx.prod[P("caseificio")] == 1.15f && fx.prod[P("orto")] == 1.0f,
+          "Mulino comune");
+    CHECK(fx.sun[P("orto")] == 1.1f && fx.sun[P("frutteto")] == 1.1f && fx.sun[P("cucina")] == 1.0f, "Acquedotto");
+    CHECK(town_current_work(&f, &FD) == -1 && town_donate(&f, &FD, 0, 1, T0, &got) == TOWN_NO_WORK, "tutte finite");
+    farm_free(&f);
+
+    // Acquedotto: +10% all'Orto solo col sole.
+    farm_new(&f, &FD, &GD, T0);
+    int bid = mon_by_name(&f, "Bidoof");
+    int64_t sun = day_with(WEATHER_SUN), rain = day_with(WEATHER_RAIN);
+    float r_sun = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, sun), r_rain = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, rain);
+    f.town.done = 1u << W("acquedotto");
+    float r_sun2 = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, sun), r_rain2 = sim_mon_rate(&f, &FD, &GD, (unsigned)bid, rain);
+    CHECK(r_sun2 > r_sun * 1.099f && r_sun2 < r_sun * 1.101f && r_rain2 == r_rain, "Acquedotto col sole");
+    farm_free(&f);
+
+    // Ponte: esplorazione piu' corta, stesso bottino.
+    explore_farm(&f);
+    f.town.done = 1u << W("ponte");
+    unsigned team[2] = {(unsigned)mon_by_name(&f, "Combee"), (unsigned)mon_by_name(&f, "Bidoof")};
+    CHECK(away_explore(&f, &FD, &GD, region_of("foresta"), 8, team, 2) == AWAY_OK, "partenza col Ponte");
+    const farm_trip *tr = &f.trips[f.mons[team[0]].trip];
+    CHECK(tr->end - tr->start == 384 && tr->qty == 8, "8 ore diventano 6,4");
+    farm_free(&f);
+}
+
+static void test_town_market_and_visits(void) {
+    printf("mercato coperto, stazione e citta'\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int16_t b[TOWN_MARKET_BOOSTED];
+    unsigned n = town_market_boosted(&FD, T0, b);
+    CHECK(n == 3 && b[0] != b[1] && b[1] != b[2] && b[0] != b[2], "3 risorse diverse");
+    int r = b[0];
+    unsigned demand = FD.res[r].demand, boosted = (unsigned)((float)demand * 1.2f + 0.5f);
+    CHECK(town_market_demand(&f, &FD, r, T0) == demand, "sotto il livello 3 niente");
+    uint64_t q1 = market_quote(&f, &FD, r, 1, boosted, T0);
+    f.reputation = 4;
+    f.town.done = 1;
+    CHECK(town_market_demand(&f, &FD, r, T0) == boosted, "domanda +20%%");
+    uint64_t q3 = market_quote(&f, &FD, r, 1, boosted, T0);
+    CHECK(boosted == demand || q3 > q1, "si vende di piu' a prezzo pieno");
+    int16_t b2[TOWN_MARKET_BOOSTED];
+    town_market_boosted(&FD, T0 + SIM_MINUTES_PER_DAY, b2);
+    unsigned other = 0;
+    for (int d = 1; d < 10; d++) {
+        town_market_boosted(&FD, T0 + d * SIM_MINUTES_PER_DAY, b2);
+        other += memcmp(b, b2, sizeof(b)) != 0;
+    }
+    CHECK(other >= 8, "cambiano ogni giorno");
+
+    // Stazione: una visita in piu' del venditore, in un giorno libero.
+    for (int w = 0; w < 30; w++) {
+        int64_t t = T0 + (int64_t)w * 7 * SIM_MINUTES_PER_DAY;
+        int64_t a[TRADE_VENDOR_VISITS], e[TRADE_VENDOR_VISITS];
+        unsigned na = trade_vendor_visits(t, false, a), ne = trade_vendor_visits(t, true, e);
+        CHECK(ne == na + 1 && !memcmp(a, e, na * sizeof(a[0])), "visita in piu'");
+        for (unsigned k = 0; k < na; k++) CHECK(e[na] / SIM_MINUTES_PER_DAY != a[k] / SIM_MINUTES_PER_DAY, "giorno libero");
+        CHECK(orders_week(e[na]) == orders_week(t), "stessa settimana");
+    }
+    f.reputation = 7;
+    f.town.done = 0x7;
+    int64_t a[TRADE_VENDOR_VISITS];
+    unsigned na = trade_vendor_visits(T0, true, a);
+    vendor_view v;
+    trade_vendor(&f, &FD, &GD, a[na - 1] + 30, &v);
+    CHECK(v.present && v.start == a[na - 1], "il venditore della stazione");
+    farm_free(&f);
+
+    // Citta': grande fiera la prima domenica del mese.
+    farm_new(&f, &FD, &GD, T0);
+    f.reputation = 10;
+    f.town.done = 0x1F;
+    unsigned grand = 0, normal = 0;
+    int64_t t = T0;
+    for (int k = 0; k < 6; k++) {
+        t = next_at(t, 0, 8);
+        sim_advance(&f, &FD, &GD, t, NULL);
+        sim_date d;
+        sim_date_from_minutes(t, &d);
+        farm_order *o = &f.orders[FARM_SLOT_FAIR];
+        CHECK(o->kind == ORDER_FAIR, "fiera");
+        if (d.day <= 7) {
+            CHECK(o->rep == ORDERS_GRAND_FAIR_REP, "grande fiera");
+            grand++;
+        } else {
+            CHECK(o->rep == 5, "fiera normale");
+            normal++;
+        }
+        memset(o, 0, sizeof(*o));
+    }
+    CHECK(grand >= 1 && normal >= 1, "%u grandi fiere", grand);
+    farm_free(&f);
+
+    // Citta': il cliente speciale due volte al mese.
+    farm_new(&f, &FD, &GD, sim_minutes_from_date(2026, 8, 1, 0, 0));
+    f.reputation = 10;
+    f.town.done = 0x1F;
+    f.places[P("dormitorio")].level = 5;
+    unsigned legends = 0;
+    for (int d = 1; d <= 31; d++) {
+        sim_advance(&f, &FD, &GD, sim_minutes_from_date(2026, 8, d, 23, 0), NULL);
+        farm_order *o = &f.orders[FARM_SLOT_LEGEND];
+        if (o->kind == ORDER_LEGEND) legends++, memset(o, 0, sizeof(*o));
+    }
+    CHECK(legends == 2, "%u visite del cliente speciale", legends);
+    unsigned d1 = orders_legend_day(2026, 8), d2 = town_legend_day2(2026, 8);
+    CHECK(d2 >= 1 && d2 <= 28 && (d1 > d2 ? d1 - d2 : d2 - d1) == 14, "nell'altra meta' del mese");
+    farm_free(&f);
+}
+
+static void test_town_tickets(void) {
+    printf("fattoria didattica\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int bid = mon_by_name(&f, "Bidoof");
+    CHECK(town_ticket_level(&f, &FD) == 0, "niente Biglietteria");
+    CHECK(town_mon_points(&f, &FD, (unsigned)bid) == 1 && town_attraction(&f, &FD) == 1, "un Pokemon comune");
+    int64_t day = sim_minutes_from_date(2026, 6, 12, 0, 0);
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, day + 21 * 60, &rep);
+    CHECK(!rep.tickets && !f.town.ticket_day, "senza Biglietteria nessun incasso");
+    f.places[P("biglietteria")].owned = true;
+    CHECK(town_ticket_level(&f, &FD) == 1 && town_attraction_cap(1) == 30 && town_attraction_cap(5) == 150, "tetto");
+    int64_t money = f.money;
+    sim_advance(&f, &FD, &GD, day + SIM_MINUTES_PER_DAY + 21 * 60, &rep);
+    unsigned expect = 10 * 1 * town_ticket_price(1) / 10;
+    CHECK(rep.tickets == expect && f.town.ticket_last == expect && f.town.ticket_total == expect, "%u ₽", rep.tickets);
+    CHECK(f.money - money >= (int64_t)expect, "incasso nei ₽");
+    // Cromatico x3, leggendario 15, Piazza +20, tetto e stazione.
+    f.mons[bid].flags |= FARM_MON_SHINY;
+    CHECK(town_mon_points(&f, &FD, (unsigned)bid) == 3, "cromatico x3");
+    int leg = add_plain(&f, "Mewtwo", 70, 4321);
+    f.mons[leg].place = (int16_t)P("miniera");
+    CHECK(town_mon_points(&f, &FD, (unsigned)leg) == 15, "leggendario");
+    f.mons[leg].place = -1;
+    CHECK(town_mon_points(&f, &FD, (unsigned)leg) == 0, "a riposo non conta");
+    f.mons[leg].place = (int16_t)P("pensione");
+    CHECK(town_mon_points(&f, &FD, (unsigned)leg) == 0, "in un servizio non conta");
+    f.mons[leg].place = -1;
+    f.town.done = 1u << W("piazza");
+    CHECK(town_attraction(&f, &FD) == 23, "Piazza");
+    f.reputation = 7;
+    f.town.done |= 0x7;
+    unsigned a = town_attraction(&f, &FD);
+    unsigned cap = town_attraction_cap(1);
+    sim_advance(&f, &FD, &GD, day + 2 * SIM_MINUTES_PER_DAY + 21 * 60, &rep);
+    expect = (a < cap ? a : cap) * 10 * town_ticket_price(1) * TOWN_STATION_PERCENT / 1000;
+    CHECK(rep.tickets == expect, "stazione e tetto: %u invece di %u", rep.tickets, expect);
+    // Partita nata alle 15: contano le ore piene simulate dopo (16..19).
+    farm g;
+    farm_new(&g, &FD, &GD, day + 3 * SIM_MINUTES_PER_DAY + 15 * 60);
+    g.places[P("biglietteria")].owned = true;
+    g.places[P("biglietteria")].level = 3;
+    sim_advance(&g, &FD, &GD, day + 3 * SIM_MINUTES_PER_DAY + 21 * 60, &rep);
+    CHECK(rep.tickets == 4 * 1 * town_ticket_price(3) / 10, "4 ore contate (dalle 16): %u", rep.tickets);
+    farm_free(&g);
+
+    // File.
+    f.town.work = (int8_t)W("ambulatorio");
+    f.town.given[0] = 7;
+    f.town.given[1] = 9;
+    f.town.rep_value = 123;
+    f.town.legend2_month = 777;
+    char path[300];
+    snprintf(path, sizeof(path), "%s/paese.pkf", TMP);
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK, "file");
+    CHECK(same_state(&f, &g), "stato identico");
+    CHECK(g.town.work == W("ambulatorio") && g.town.given[0] == 7 && g.town.given[1] == 9 && g.town.done == f.town.done &&
+          g.town.ticket_total == f.town.ticket_total && g.town.legend2_month == 777, "valori del paese");
+    farm_free(&g);
+    farm_free(&f);
+}
+
+// Con la ROM: i punti seguono le fasce dell'Agenzia (BST).
+static void test_town_tiers(void) {
+    printf("fattoria didattica con le fasce\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    static const char *const NAMES[] = {"Bidoof", "Pikachu", "Lapras", "Dragonite"};
+    static const uint8_t PTS[TIER_COUNT] = {1, 2, 4, 8};
+    for (unsigned k = 0; k < 4; k++) {
+        int m = add_plain(&f, NAMES[k], 30, 777 + k);
+        f.mons[m].place = (int16_t)P("orto");
+        int tier = roster_tier_of(FD.rom->bst[f.mons[m].species]);
+        CHECK(tier >= 0 && town_mon_points(&f, &FD, (unsigned)m) == PTS[tier], "%s: fascia %d", NAMES[k], tier);
+    }
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -3004,6 +3269,9 @@ int main(int argc, char **argv) {
     test_barter();
     test_contest();
     test_week_file();
+    test_town_levels_and_works();
+    test_town_market_and_visits();
+    test_town_tickets();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto
@@ -3013,6 +3281,7 @@ int main(int argc, char **argv) {
         test_items();
         test_records();
         test_vendor(); // con la ROM: anche le uova
+        test_town_tiers();
         FD.rom = NULL;
         farmrom_free(&FROM);
         gbarom_close(&ROM);

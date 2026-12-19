@@ -4,6 +4,7 @@
 #include "away.h"
 #include "nursery.h"
 #include "orders.h"
+#include "town.h"
 #include "trade.h"
 
 #include <stdlib.h>
@@ -200,6 +201,7 @@ typedef struct {
     unsigned near_count;
     unsigned mon_count; // Pokemon all'inizio dello stato (quelli nuovi entrano dal minuto dopo)
     farm_aura_state au; // aure dei leggendari al lavoro
+    town_fx tw;         // bonus delle opere del paese (cambiano solo con una donazione)
     uint64_t season_free; // luoghi che ignorano la stagione (aura di Celebi)
     bool dirty;         // assegnazioni, uova o mosse cambiate: lo stato va rifatto
     unsigned *far;      // coppie di amici con il compagno in un altro luogo (o via)
@@ -282,6 +284,7 @@ static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata
         c->job = farm_job_index(f, m->pid, m->otid, m->place, create);
     }
     farm_auras(f, fd, &S->au);
+    town_effects(f, fd, &S->tw);
     if (farm_aura_on(&S->au, AURA_SEASON)) {
         static const char *const KEYS[] = {"orto", "frutteto", "prato"};
         for (unsigned k = 0; k < 3; k++) {
@@ -352,6 +355,7 @@ static float time_part(const sim_state *S, unsigned i, const tctx *c) {
         switch (w) {
         case WEATHER_SUN:
             if (types & (BIT(T_FIRE) | BIT(T_GRASS))) r *= 1.2f;
+            if (m->place < FD_MAX_PLACES) r *= S->tw.sun[m->place]; // Acquedotto
             break;
         case WEATHER_RAIN:
             if (types & BIT(T_WATER)) r *= 1.3f;
@@ -442,7 +446,7 @@ static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
     r *= time_part(S, i, c) * tool_part(S, i, c) * company_part(S, i, c);
     r *= 1.0f - farm_mon_boredom(m, c->t) / 100.0f;
     if (farm_mon_is_cold(m, c->t)) r *= 0.5f;
-    if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place];
+    if (m->place < FD_MAX_PLACES) r *= S->au.place_mult[m->place] * S->tw.prod[m->place];
     if (m->place < 64 && (S->au.local_boost >> m->place & 1)) r *= AURA_LOCAL_BONUS;
     return r;
 }
@@ -521,7 +525,8 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
 }
 
 // A mezzanotte: piccola probabilita' di raffreddore, al massimo uno a settimana.
-static void health_roll(farm *f, const farmdata *fd, const mon_cache *mc, const tctx *c, sim_report *rep) {
+static void health_roll(farm *f, const farmdata *fd, const mon_cache *mc, float health, const tctx *c,
+                        sim_report *rep) {
     int glacier = fd_place_find(fd, "ghiacciaio");
     for (unsigned i = 0; i < f->mon_count; i++) {
         farm_mon *m = &f->mons[i];
@@ -531,6 +536,7 @@ static void health_roll(farm *f, const farmdata *fd, const mon_cache *mc, const 
         if (c->w == WEATHER_RAIN || c->w == WEATHER_SNOW) chance += 10;
         if (glacier >= 0 && m->place == glacier) chance += 10;
         if (mc[i].traits & (TRAIT_TIRELESS | TRAIT_BRAVE)) chance /= 2;
+        if (health < 1.0f) chance = (unsigned)((float)chance * health); // Ambulatorio
         if (sim_day_seed(c->d.year, c->d.month, c->d.day, SALT_COLD ^ m->pid ^ m->otid) % 1000 < chance) {
             m->cold_until = c->t + 3 * SIM_MINUTES_PER_DAY;
             m->last_cold = c->t;
@@ -668,7 +674,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
     bool first = true;
     for (int64_t t = f->last_seen + 1; t <= now; t++) {
         tctx_set(&c, t, first || (t % SIM_MINUTES_PER_DAY) == 0);
-        if (c.d.hour == 0 && c.d.minute == 0) health_roll(f, fd, S.mc, &c, rep);
+        if (c.d.hour == 0 && c.d.minute == 0) health_roll(f, fd, S.mc, S.tw.health, &c, rep);
         first = false;
         // Piani di turno: all'ora piena si applicano quelli di quell'ora, in ordine.
         if (c.d.minute == 0) {
@@ -759,6 +765,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         if (away_minute(f, fd, gd, t, rep)) S.dirty = true;
         orders_minute(f, fd, gd, t, rep);
         trade_minute(f, fd, gd, t, rep);
+        town_minute(f, fd, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);

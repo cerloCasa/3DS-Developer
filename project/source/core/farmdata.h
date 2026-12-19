@@ -166,6 +166,29 @@ typedef struct {
     char text[LANG_COUNT][FD_TEXT];
 } fd_text;
 
+// Opera del paese (opere.tsv): si dona a rate, poi da' un bonus per sempre.
+#define FD_WORK_NEEDS 3
+#define FD_WORKS_MAX 32
+typedef enum {
+    WORK_FX_EXPLORE = 0,    // durata delle esplorazioni x value
+    WORK_FX_DOCK,           // spedizioni in piu' a settimana al Molo (Molo: fase 6)
+    WORK_FX_PROD,           // resa dei luoghi `places` x value
+    WORK_FX_SUN,            // resa dei luoghi `places` x value col sole
+    WORK_FX_ATTRACT,        // attrattiva della fattoria didattica + value
+    WORK_FX_HEALTH,         // probabilita' di raffreddore x value
+    WORK_FX_COUNT
+} fd_work_fx;
+typedef struct {
+    char key[FD_KEY];
+    fd_work_fx fx;
+    float value;
+    uint64_t places;
+    uint8_t n;
+    int16_t res[FD_WORK_NEEDS];
+    uint16_t qty[FD_WORK_NEEDS];
+    char name[LANG_COUNT][FD_NAME];
+} fd_work;
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
@@ -206,6 +229,8 @@ typedef struct {
     unsigned client_count;
     fd_text *tips, *news;
     unsigned tip_count, news_count;
+    fd_work *works;
+    unsigned work_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -222,6 +247,7 @@ void farmdata_free(farmdata *fd);
 int fd_place_find(const farmdata *fd, const char *key);  // -1 se assente
 int fd_res_find(const farmdata *fd, const char *key);
 int fd_client_find(const farmdata *fd, const char *key);
+int fd_work_find(const farmdata *fd, const char *key);
 // Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
 int fd_recipe_find(const farmdata *fd, int place, int res);
 

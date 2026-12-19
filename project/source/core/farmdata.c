@@ -475,6 +475,59 @@ static bool load_gazette(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool load_works(farmdata *fd, const char *dir) {
+    static const char *const FX[WORK_FX_COUNT] = {"esplorazioni", "molo", "produzione", "sole", "attrattiva", "salute"};
+    tsv t;
+    if (!tsv_open(&t, dir, "opere.tsv")) return true; // facoltativo: senza, niente opere
+    while (tsv_next(&t)) {
+        if (t.n < 7) return tsv_close(&t), fail(fd, &t, "servono 7 colonne");
+        if (fd->work_count >= FD_WORKS_MAX) return tsv_close(&t), fail(fd, &t, "troppe opere");
+        if (!grow((void **)&fd->works, fd->work_count, sizeof(fd_work))) return tsv_close(&t), false;
+        fd_work *w = &fd->works[fd->work_count];
+        memset(w, 0, sizeof(*w));
+        copy_key(w->key, t.cols[0]);
+        int fx = -1;
+        for (int k = 0; k < WORK_FX_COUNT; k++)
+            if (!strcmp(t.cols[1], FX[k])) fx = k;
+        if (fx < 0) return tsv_close(&t), fail(fd, &t, "effetto %s", t.cols[1]);
+        w->fx = (fd_work_fx)fx;
+        w->value = (float)atof(t.cols[2]);
+        if (w->value <= 0) return tsv_close(&t), fail(fd, &t, "valore %s", t.cols[2]);
+        char buf[256];
+        if (strcmp(t.cols[3], "-")) {
+            snprintf(buf, sizeof(buf), "%s", t.cols[3]);
+            for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                int p = fd_place_find(fd, tok);
+                if (p < 0 || p >= 64) return tsv_close(&t), fail(fd, &t, "luogo %s", tok);
+                w->places |= 1ull << p;
+            }
+        }
+        snprintf(buf, sizeof(buf), "%s", t.cols[4]);
+        for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            char *colon = strchr(tok, ':');
+            if (!colon || w->n >= FD_WORK_NEEDS) return tsv_close(&t), fail(fd, &t, "richiesta %s", tok);
+            *colon = '\0';
+            int res = fd_res_find(fd, tok);
+            int qty = atoi(colon + 1);
+            if (res < 0 || qty <= 0 || qty > 60000) return tsv_close(&t), fail(fd, &t, "richiesta %s", tok);
+            w->res[w->n] = (int16_t)res;
+            w->qty[w->n++] = (uint16_t)qty;
+        }
+        if (!w->n) return tsv_close(&t), fail(fd, &t, "nessuna richiesta");
+        copy_name(w->name[LANG_IT], t.cols[5]);
+        copy_name(w->name[LANG_EN], t.cols[6]);
+        fd->work_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+int fd_work_find(const farmdata *fd, const char *key) {
+    for (unsigned i = 0; i < fd->work_count; i++)
+        if (!strncmp(fd->works[i].key, key, FD_KEY)) return (int)i;
+    return -1;
+}
+
 int fd_client_find(const farmdata *fd, const char *key) {
     for (unsigned i = 0; i < fd->client_count; i++)
         if (!strncmp(fd->clients[i].key, key, FD_KEY)) return (int)i;
@@ -567,7 +620,8 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
-              load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir);
+              load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
+              load_works(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -601,6 +655,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->clients);
     free(fd->tips);
     free(fd->news);
+    free(fd->works);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }
