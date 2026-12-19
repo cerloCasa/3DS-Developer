@@ -57,5 +57,10 @@ void away_gift_decline(farm *f, unsigned k);
 uint32_t away_species_types(const gamedata *gd, unsigned species);
 // Forma base allevabile a caso con uno dei tipi (serve la ROM: 0 senza).
 unsigned away_base_species(const farmdata *fd, const gamedata *gd, uint32_t types, uint32_t seed);
+// Come away_base_species, di tutti i tipi e solo fino alla fascia max_tier dell'Agenzia.
+unsigned away_base_species_tier(const farmdata *fd, const gamedata *gd, int max_tier, uint32_t seed);
+// Mette un uovo o un selvatico fra i regali (24 ore); PID e IV dal seme. Senza posto va perso.
+void away_add_gift(farm *f, farm_gift_kind kind, unsigned species, unsigned level, uint32_t seed, int64_t t,
+                   sim_report *rep);
 // Uovo interno di livello 1 (cicli dalla ROM, 20 senza). Restituisce l'indice o -1.
 int away_new_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned species, uint32_t pid, const uint8_t ivs[6]);

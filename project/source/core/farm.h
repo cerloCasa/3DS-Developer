@@ -45,6 +45,9 @@
 #define FARM_FRIEND_UNIT 2400u      // un punto di amicizia: 120 minuti x 20 (intero anche con x1,25 e x1,1)
 
 #define FARM_LAB_QUEUE 3        // ricette in coda in un laboratorio, oltre a quella in corso
+#define FARM_GUARD_SLOT 0xFF    // posto di guardia di un campo (dal livello 2): non produce
+#define FARM_GUARD_LEVEL 2
+#define FARM_BESTIARY_MAX 256   // specie del Bestiario
 
 // Pila del magazzino o di un deposito: una per risorsa e numero di stelle.
 typedef struct {
@@ -168,6 +171,8 @@ typedef struct {
     int64_t kit_until;      // Kit di riparazione: niente guasti
     // Fase 6, blocco 3: coda del laboratorio (ricette, -1 = vuoto), una partita ciascuna.
     int16_t queue[FARM_LAB_QUEUE];
+    // Fase 6, blocco 4: laboratorio guasto (fermo finche' non si ripara).
+    bool broken;
 } farm_place;
 
 // Offerta dell'Agenzia, fissata per tutto il giorno alla prima apertura.
@@ -311,6 +316,8 @@ typedef enum {
     MAIL_TOWN_LEVEL,        // il paese e' cresciuto (param = livello 2..5)
     MAIL_WORK_DONE,         // opera del paese finita (param = indice in farmdata)
     MAIL_SECRET,            // ricetta segreta scoperta (param = ricetta segreta, stars = come: lab_secret_source)
+    MAIL_MYSTERY_EGG,       // sorpresa: uovo misterioso (species, pid, stars con MAIL_FLAG_EGG)
+    MAIL_BESTIARY,          // traguardo del Bestiario (param = specie: 10, 25, 50) con un premio
     MAIL_KIND_COUNT
 } farm_mail_kind;
 #define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
@@ -432,6 +439,15 @@ typedef struct {
     uint8_t slot;           // posto accanto al luogo (0..livello-1)
 } farm_decor;
 
+// --- Fase 6, blocco 4: Bestiario dei selvatici ------------------------------------------
+
+typedef struct {
+    uint16_t species;
+    uint16_t seen;          // volte incontrato (imprevisti ed esplorazioni)
+    uint16_t chased;        // cacciato da una guardia
+    uint16_t kept;          // tenuto in fattoria
+} farm_beast;
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -518,6 +534,9 @@ typedef struct {
     uint8_t secret_hints[FD_SECRETS_MAX]; // bit = ingrediente gia' svelato da un indizio
     farm_decor decor[FARM_DECOR_MAX];
     unsigned decor_count;
+    // Fase 6, blocco 4.
+    farm_beast beasts[FARM_BESTIARY_MAX]; // in ordine di primo incontro
+    unsigned beast_count;
 } farm;
 
 typedef enum {
@@ -599,6 +618,7 @@ typedef enum {
     ASSIGN_NO_ROM,      // la pensione serve i dati della ROM
     ASSIGN_NOT_HERE,    // uova e prestiti non vanno in pensione
     ASSIGN_AWAY,        // in viaggio
+    ASSIGN_NO_GUARD,    // guardie solo nei campi dal livello 2 (non nella Serra), e niente uova
 } farm_assign_result;
 
 // Servizi con dei posti: Pensione e Scuola (una coppia per livello), Terme e Palestra
@@ -608,7 +628,10 @@ farm_service_kind farm_service_of(const farmdata *fd, int place);
 bool farm_is_daycare(const farmdata *fd, int place);
 unsigned farm_place_slots(const farm *f, const farmdata *fd, int place);
 
+// slot = FARM_GUARD_SLOT mette il Pokemon di guardia al campo.
 farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int place, unsigned slot);
+bool farm_guard_ok(const farm *f, const farmdata *fd, int place); // il campo ha il posto di guardia
+int farm_guard_of(const farm *f, int place);                       // indice della guardia o -1
 void farm_unassign(farm *f, unsigned mon);
 int farm_slot_mon(const farm *f, int place, unsigned slot); // indice o -1
 unsigned farm_place_workers(const farm *f, int place);
@@ -648,6 +671,8 @@ fd_flavor farm_disliked_flavor(const farm_mon *m);
 
 static inline bool farm_mon_is_egg(const farm_mon *m) { return (m->flags & FARM_MON_EGG) != 0; }
 static inline bool farm_mon_is_away(const farm_mon *m) { return m->trip >= 0; }
+// Di guardia in un campo: non lavora, riposa e affronta i selvatici.
+static inline bool farm_mon_is_guard(const farm_mon *m) { return m->place >= 0 && m->slot == FARM_GUARD_SLOT; }
 bool farm_mon_has_hidden(const farm_mon *m); // abilita' nascosta (interni: flag; banca: record)
 char farm_mon_gender(const farm_mon *m, const gamedata *gd); // 'M', 'F', 'N'
 bool farm_mon_is_cold(const farm_mon *m, int64_t now);

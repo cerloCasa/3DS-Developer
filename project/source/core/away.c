@@ -1,6 +1,8 @@
 #include "away.h"
 
+#include "incident.h"
 #include "lab.h"
+#include "roster.h"
 #include "town.h"
 
 #include <stdio.h>
@@ -209,7 +211,8 @@ away_result away_rescue_accept(farm *f, const farmdata *fd, const gamedata *gd, 
 // --- Regali ---------------------------------------------------------------------------
 
 // Una specie a caso tra le forme base allevabili con almeno uno dei tipi (0 = nessuna).
-static unsigned gift_species(const farmdata *fd, const gamedata *gd, uint32_t types, uint32_t seed) {
+// max_tier >= 0: solo le specie delle fasce dell'Agenzia fino a quella.
+static unsigned gift_species_tier(const farmdata *fd, const gamedata *gd, uint32_t types, int max_tier, uint32_t seed) {
     const farmrom *r = (const farmrom *)fd->rom;
     if (!r) return 0;
     static uint8_t seen[2048];
@@ -224,6 +227,10 @@ static unsigned gift_species(const farmdata *fd, const gamedata *gd, uint32_t ty
             if (r->prevo[id] || fd_is_legend(fd, id) || farmrom_undiscovered(r, id) || !farmrom_has(r, id) ||
                 (gd->egg_exclude && gd->egg_exclude[id]) || !(away_species_types(gd, id) & types))
                 continue;
+            if (max_tier >= 0) {
+                int tier = roster_tier_of(r->bst[id]);
+                if (tier < 0 || tier > max_tier) continue;
+            }
             if (pass == 1 && k == pick) return id;
             k++;
         }
@@ -234,6 +241,10 @@ static unsigned gift_species(const farmdata *fd, const gamedata *gd, uint32_t ty
         }
     }
     return 0;
+}
+
+static unsigned gift_species(const farmdata *fd, const gamedata *gd, uint32_t types, uint32_t seed) {
+    return gift_species_tier(fd, gd, types, -1, seed);
 }
 
 static void add_gift(farm *f, farm_gift_kind kind, unsigned species, unsigned level, uint32_t *s, int64_t t,
@@ -258,6 +269,16 @@ unsigned away_base_species(const farmdata *fd, const gamedata *gd, uint32_t type
     return gift_species(fd, gd, types, seed);
 }
 
+unsigned away_base_species_tier(const farmdata *fd, const gamedata *gd, int max_tier, uint32_t seed) {
+    return gift_species_tier(fd, gd, 0xFFFFFFFFu, max_tier, seed);
+}
+
+void away_add_gift(farm *f, farm_gift_kind kind, unsigned species, unsigned level, uint32_t seed, int64_t t,
+                   sim_report *rep) {
+    uint32_t s = seed;
+    add_gift(f, kind, species, level, &s, t, rep);
+}
+
 int away_new_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned species, uint32_t pid, const uint8_t ivs[6]) {
     const farmrom *r = (const farmrom *)fd->rom;
     int m = farm_add_internal(f, gd, (uint16_t)species, 1, pid, ivs);
@@ -272,13 +293,14 @@ int away_new_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned speci
 farm_action away_gift_accept(farm *f, const farmdata *fd, const gamedata *gd, unsigned k, int *mon) {
     if (k >= FARM_GIFTS || f->gifts[k].kind == GIFT_NONE) return ACT_WRONG_ITEM;
     const farmrom *r = (const farmrom *)fd->rom;
-    if (!r) return ACT_NO_ROM;
     if (farm_beds_used(f) >= farm_beds(f, fd)) return ACT_NO_BED;
     farm_gift g = f->gifts[k];
     int m = g.kind == GIFT_EGG ? away_new_egg(f, fd, gd, g.species, g.pid, g.ivs)
                                : farm_add_internal(f, gd, g.species, g.level, g.pid, g.ivs);
     if (m < 0) return ACT_WRONG_ITEM;
-    if (g.kind != GIFT_EGG) farmrom_initial_moves(r, g.species, g.level, f->mons[m].moves);
+    // Mosse dalla ROM; senza, quelle di farm_add_internal (i selvatici delle guardie non la chiedono).
+    if (g.kind != GIFT_EGG && r) farmrom_initial_moves(r, g.species, g.level, f->mons[m].moves);
+    if (g.kind == GIFT_WILD) bestiary_note(f, fd, g.species, BEAST_KEPT, f->last_seen, NULL);
     memset(&f->gifts[k], 0, sizeof(f->gifts[k]));
     if (mon) *mon = m;
     return ACT_OK;
@@ -326,7 +348,10 @@ static void finish_explore(farm *f, const farmdata *fd, const gamedata *gd, cons
     if (next(&s) % 100 < chance && members) {
         unsigned sp = gift_species(fd, gd, r->egg_types, next(&s));
         unsigned lvl = levels / members > 10 ? levels / members - 5 : 5;
-        if (sp) add_gift(f, GIFT_WILD, sp, lvl, &s, now, rep);
+        if (sp) {
+            add_gift(f, GIFT_WILD, sp, lvl, &s, now, rep);
+            bestiary_note(f, fd, sp, BEAST_SEEN, now, rep);
+        }
     }
     // Appunti di una ricetta segreta: 2% (4 ore), 4% (8), 12% (24). Seme a parte.
     uint32_t ns = mix(s ^ 0x4E4F5445u);

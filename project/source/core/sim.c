@@ -4,6 +4,7 @@
 #include "away.h"
 #include "build.h"
 #include "decor.h"
+#include "incident.h"
 #include "lab.h"
 #include "nursery.h"
 #include "orders.h"
@@ -250,7 +251,7 @@ static bool distinct_types(const uint32_t *fav, unsigned n, unsigned k, uint32_t
 
 // Lavora davvero: in un campo o in un laboratorio, e non e' un uovo.
 static bool is_worker(const farmdata *fd, const farm_mon *m) {
-    return m->place >= 0 && fd->places[m->place].kind != PLACE_SERVICE && !farm_mon_is_egg(m);
+    return m->place >= 0 && fd->places[m->place].kind != PLACE_SERVICE && !farm_mon_is_egg(m) && !farm_mon_is_guard(m);
 }
 
 static void state_free(sim_state *S) {
@@ -775,7 +776,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             if (!fp->owned || fp->choice < 0 || pd->kind == PLACE_SERVICE || !S.wn[p]) continue;
             unsigned cap = farm_capacity(f, fd, (int)p);
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
-            if (pd->kind == PLACE_LAB && !lab_try_start(f, fd, (int)p)) continue;
+            if (pd->kind == PLACE_LAB && (fp->broken || !lab_try_start(f, fd, (int)p))) continue; // guasto: fermo
 
             float sum = 0.0f, sum2 = 0.0f, sum3 = 0.0f, sumr = 0.0f;
             for (unsigned k = 0; k < S.wn[p]; k++) {
@@ -863,6 +864,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         trade_minute(f, fd, gd, t, rep);
         town_minute(f, fd, t, rep);
         services_minute(f, fd, t, rep);
+        incident_minute(f, fd, gd, &S.au, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);

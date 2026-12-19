@@ -23,6 +23,8 @@
 #include "town.h"
 #include "trade.h"
 #include "farmdata.h"
+#include "incident.h"
+#include "summary.h"
 #include "gamedata.h"
 #include "gbarom.h"
 #include "gen3text.h"
@@ -52,6 +54,7 @@ static int g_fail, g_checks;
 static farmdata FD;
 static gamedata GD;
 static char TMP[256];
+static uint8_t INC_CHANCE; // probabilita' degli imprevisti di fattoria.ini (nei test sono spenti)
 
 static int P(const char *key) {
     int i = fd_place_find(&FD, key);
@@ -1720,14 +1723,13 @@ static void test_gifts_and_file(void) {
     sim_report rep;
     sim_advance(&f, &FD, &GD, T0 + 61, &rep);
     CHECK(f.gifts[1].kind == GIFT_NONE && rep.gifts_lost == 1, "regalo non scaduto");
-    if (FD.rom) {
+    {
+        // Anche senza ROM (le mosse vengono da li', l'uovo no).
         int m = -1;
         CHECK(away_gift_accept(&f, &FD, &GD, 0, &m) == ACT_OK && farm_mon_is_egg(&f.mons[m]) &&
                   f.mons[m].species == species_id("Oddish") && f.mons[m].egg_left > 0,
               "uovo accolto");
         CHECK(f.gifts[0].kind == GIFT_NONE, "regalo rimasto");
-    } else {
-        CHECK(away_gift_accept(&f, &FD, &GD, 0, NULL) == ACT_NO_ROM, "regalo senza ROM");
     }
     // Determinismo con un viaggio in corso, salvando e ricaricando.
     farm a, b;
@@ -3744,6 +3746,367 @@ static void test_decor(void) {
     farm_free(&f);
 }
 
+
+// Imprevisti con un solo tipo possibile (probabilita' 100%).
+static void inc_only(incident_type type) {
+    FD.cfg.inc_chance = 100;
+    for (unsigned k = 0; k < INCIDENT_TYPES; k++) FD.cfg.inc_weight[k] = k == type ? 1 : 0;
+}
+
+static void inc_off(void) {
+    fd_cfg_parse(&FD.cfg, "");
+    FD.cfg.inc_chance = 0;
+}
+
+// Minuto dell'imprevisto della prossima mezza giornata da `from` in poi.
+static int64_t inc_next(int64_t from) {
+    for (int64_t w = from - from % INCIDENT_WINDOW;; w += INCIDENT_WINDOW) {
+        int64_t at;
+        if (incident_planned(&FD, w, NULL, &at) && at >= from) return at;
+    }
+}
+
+static void test_incidents(void) {
+    printf("imprevisti\n");
+    CHECK(FD.wild_count == 36, "%u selvatici", FD.wild_count);
+    CHECK(INC_CHANCE == 40, "probabilita' in fattoria.ini");
+    fd_cfg c;
+    fd_cfg_parse(&c, "[imprevisti]\nprobabilita = 70\npeso_guasti = 5\npeso_sorprese = 300\n");
+    CHECK(c.inc_chance == 70 && c.inc_weight[0] == 50 && c.inc_weight[1] == 5 && c.inc_weight[2] == 25 &&
+          c.bad_keys == 1, "[imprevisti]");
+    for (unsigned k = 0; k < FD.wild_count; k++)
+        CHECK(FD.places[FD.wilds[k].place].kind == PLACE_FIELD && FD.wilds[k].species, "selvatico %u", k);
+
+    // Pianificazione: uno al massimo ogni 12 ore, circa il 40% delle mezze giornate.
+    fd_cfg_parse(&FD.cfg, "");
+    unsigned planned = 0, types[INCIDENT_TYPES] = {0};
+    for (int64_t w = T0 - T0 % INCIDENT_WINDOW, k = 0; k < 2000; k++, w += INCIDENT_WINDOW) {
+        incident_type ty;
+        int64_t at;
+        if (!incident_planned(&FD, w, &ty, &at)) continue;
+        CHECK(at >= w && at < w + INCIDENT_WINDOW, "minuto nella mezza giornata");
+        planned++;
+        types[ty]++;
+    }
+    CHECK(planned > 700 && planned < 900, "%u imprevisti in 1000 giorni", planned);
+    CHECK(types[0] > types[1] * 3 / 2 && types[0] > types[2] * 3 / 2, "i selvatici sono i piu' frequenti (%u %u %u)",
+          types[0], types[1], types[2]);
+    printf("  %u imprevisti in 1000 giorni (%u selvatici, %u guasti, %u sorprese)\n", planned, types[0], types[1],
+           types[2]);
+
+    // Guardie.
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int orto = P("orto"), bid = mon_by_name(&f, "Bidoof");
+    CHECK(farm_assign(&f, &FD, (unsigned)bid, orto, FARM_GUARD_SLOT) == ASSIGN_NO_GUARD, "guardia dal livello 2");
+    f.places[orto].level = 2;
+    CHECK(farm_assign(&f, &FD, (unsigned)bid, orto, FARM_GUARD_SLOT) == ASSIGN_OK && farm_guard_of(&f, orto) == bid &&
+          farm_mon_is_guard(&f.mons[bid]), "di guardia all'Orto");
+    int other = bid == 0 ? 1 : 0;
+    CHECK(farm_assign(&f, &FD, (unsigned)other, orto, FARM_GUARD_SLOT) == ASSIGN_TAKEN, "una guardia per campo");
+    CHECK(sim_mon_rate(&f, &FD, &GD, (unsigned)bid, T0) == 0.0f || farm_place_slots(&f, &FD, orto) == 2,
+          "la guardia non occupa un posto di lavoro");
+    f.money = 1000000;
+    build_buy(&f, &FD, P("serra"));
+    f.places[P("serra")].level = 3;
+    CHECK(farm_assign(&f, &FD, (unsigned)other, P("serra"), FARM_GUARD_SLOT) == ASSIGN_NO_GUARD, "niente guardie in Serra");
+    CHECK(!build_use_ok(&FD, P("cucina"), R("repellente")) && build_use_ok(&FD, orto, R("repellente")),
+          "Repellente solo nei campi");
+    farm_plan_store(&f, 0, "guardia", -1);
+    farm_unassign(&f, (unsigned)bid);
+    CHECK(farm_plan_apply(&f, &FD, 0) == 0 && farm_guard_of(&f, orto) == bid, "piano con la guardia");
+    // La guardia riposa: non lavora e non produce.
+    f.mons[bid].energy = 50.0f;
+    sim_advance(&f, &FD, &GD, T0 + 60, NULL);
+    CHECK(f.mons[bid].energy > 50.0f && f.mons[bid].work_min == 0, "la guardia riposa");
+
+    // Selvatici senza guardia: mangiano dal 10 al 25% del deposito.
+    inc_only(INCIDENT_WILD);
+    farm_unassign(&f, (unsigned)bid);
+    int64_t at = inc_next(f.last_seen + 1);
+    f.last_seen = at - 1;
+    farm_stock_add(&f.places[orto].deposit, R("bacche"), 1, 60);
+    farm_stock_add(&f.places[orto].deposit, R("bacche"), 3, 40);
+    int64_t money = f.money;
+    sim_report rep;
+    memset(&rep, 0, sizeof(rep));
+    incident_minute(&f, &FD, &GD, NULL, at, &rep);
+    uint32_t left = farm_stock_total(&f.places[orto].deposit);
+    CHECK(rep.incident_count == 1 && rep.incidents[0].kind == INC_WILD_ATE && rep.incidents[0].place == orto,
+          "un selvatico all'Orto");
+    CHECK(left >= 75 && left <= 90 && rep.eaten == 100 - left && rep.incidents[0].qty == 100 - left,
+          "ha mangiato %u unita'", 100 - left);
+    CHECK(farm_stock_count_stars(&f.places[orto].deposit, R("bacche"), 3) == 40, "prima le stelle basse");
+    CHECK(f.beast_count == 1 && f.beasts[0].seen == 1 && f.money == money + BESTIARY_NEW_MONEY && rep.beasts_new == 1,
+          "Bestiario: specie nuova");
+    unsigned sp = rep.incidents[0].species;
+    bool from_orto = false;
+    for (unsigned k = 0; k < FD.wild_count; k++) from_orto |= FD.wilds[k].place == orto && FD.wilds[k].species == sp;
+    CHECK(from_orto && rep.incidents[0].level >= 3 && rep.incidents[0].level <= 12, "specie e livello dell'Orto");
+    char line[SUMMARY_LINE];
+    summary_incident(&FD, &GD, &rep.incidents[0], line, sizeof(line));
+    CHECK(strstr(line, "Orto") && strstr(line, GD.species[sp].name), "riga: %s", line);
+
+    // Repellente: nessun selvatico.
+    farm_stock_add(&f.stock, R("repellente"), 1, 1);
+    f.last_seen = at;
+    CHECK(build_use(&f, &FD, orto, R("repellente")) == BUILD_OK, "Repellente all'Orto");
+    int64_t at2 = inc_next(at + 1);
+    memset(&rep, 0, sizeof(rep));
+    left = farm_stock_total(&f.places[orto].deposit);
+    incident_minute(&f, &FD, &GD, NULL, at2, &rep);
+    CHECK(at2 >= f.places[orto].repel_until || (rep.incident_total == 0 && farm_stock_total(&f.places[orto].deposit) == left),
+          "il Repellente li tiene lontani");
+    f.places[orto].repel_until = 0;
+
+    // Guardia: forte vince quasi sempre, debole quasi mai.
+    farm_assign(&f, &FD, (unsigned)bid, orto, FARM_GUARD_SLOT);
+    unsigned won[2] = {0, 0}, fights[2] = {0, 0};
+    int64_t t = at2;
+    for (unsigned round = 0; round < 2; round++) {
+        f.mons[bid].level = round == 0 ? 100 : 1;
+        for (unsigned k = 0; k < 60; k++) {
+            t = inc_next(t + 1);
+            farm_stock_add(&f.places[orto].deposit, R("bacche"), 1, 50);
+            memset(&f.gifts, 0, sizeof(f.gifts));
+            memset(&rep, 0, sizeof(rep));
+            incident_minute(&f, &FD, &GD, NULL, t, &rep);
+            if (!rep.incident_count) continue;
+            fights[round]++;
+            if (rep.incidents[0].kind == INC_WILD_CHASED) {
+                won[round]++;
+                CHECK(f.gifts[0].kind == GIFT_WILD && f.gifts[0].species == rep.incidents[0].species &&
+                      rep.incidents[0].mon == f.mons[bid].id, "il selvatico cacciato aspetta fra i regali");
+            } else {
+                CHECK(rep.incidents[0].kind == INC_WILD_LOST, "la guardia ha perso");
+            }
+        }
+    }
+    CHECK(fights[0] == 60 && won[0] >= 50 && won[1] <= 15, "vittorie: %u/%u forte, %u/%u debole", won[0], fights[0],
+          won[1], fights[1]);
+    printf("  guardia: %u/%u (liv. 100), %u/%u (liv. 1)\n", won[0], fights[0], won[1], fights[1]);
+    // Tenere il selvatico: entra nel Bestiario come tenuto.
+    f.mons[bid].level = 100;
+    do {
+        t = inc_next(t + 1);
+        farm_stock_add(&f.places[orto].deposit, R("bacche"), 1, 50);
+        memset(&f.gifts, 0, sizeof(f.gifts));
+        memset(&rep, 0, sizeof(rep));
+        incident_minute(&f, &FD, &GD, NULL, t, &rep);
+    } while (rep.incidents[0].kind != INC_WILD_CHASED);
+    unsigned kept_sp = f.gifts[0].species, before = f.mon_count;
+    int bk = bestiary_find(&f, kept_sp);
+    unsigned chased = f.beasts[bk].chased;
+    f.last_seen = t;
+    int nm = -1;
+    CHECK(away_gift_accept(&f, &FD, &GD, 0, &nm) == ACT_OK && f.mon_count == before + 1 &&
+          f.mons[nm].species == kept_sp && f.beasts[bk].kept == 1 && chased >= 1, "selvatico tenuto");
+    farm_remove_mon(&f, (unsigned)nm);
+    // Spaventapasseri: meta' dei selvatici scappano.
+    farm_unassign(&f, (unsigned)bid);
+    farm_stock_add(&f.stock, R("spaventapasseri"), 1, 1);
+    CHECK(decor_place(&f, &FD, R("spaventapasseri"), orto, 0) == DECOR_OK, "Spaventapasseri all'Orto");
+    unsigned scared = 0;
+    for (unsigned k = 0; k < 60; k++) {
+        t = inc_next(t + 1);
+        farm_stock_add(&f.places[orto].deposit, R("bacche"), 1, 50);
+        memset(&rep, 0, sizeof(rep));
+        incident_minute(&f, &FD, &GD, NULL, t, &rep);
+        scared += rep.incident_count && rep.incidents[0].kind == INC_WILD_SCARED;
+    }
+    CHECK(scared >= 18 && scared <= 42, "%u selvatici in fuga su 60", scared);
+    farm_free(&f);
+
+    // Guasti.
+    inc_only(INCIDENT_BREAKDOWN);
+    farm_new(&f, &FD, &GD, T0);
+    f.money = 1000000;
+    int cucina = P("cucina");
+    build_buy(&f, &FD, cucina);
+    int rec = -1;
+    for (unsigned k = 0; k < FD.recipe_count && rec < 0; k++)
+        if (FD.recipes[k].place == cucina && FD.recipes[k].level == 1 && FD.recipes[k].secret < 0) rec = (int)k;
+    farm_set_choice(&f, &FD, cucina, rec);
+    t = inc_next(T0 + 1);
+    memset(&rep, 0, sizeof(rep));
+    incident_minute(&f, &FD, &GD, NULL, t, &rep);
+    CHECK(f.places[cucina].broken && rep.incidents[0].kind == INC_BREAKDOWN && rep.incidents[0].place == cucina,
+          "al livello 1 il guasto e' certo");
+    // Un laboratorio guasto non lavora.
+    const fd_recipe *r = &FD.recipes[rec];
+    for (unsigned k = 0; k < r->n_in; k++) farm_stock_add(&f.stock, r->in[k].res, 1, 100);
+    farm_assign(&f, &FD, (unsigned)bid, cucina, 0);
+    f.last_seen = t;
+    inc_off();
+    sim_advance(&f, &FD, &GD, t + 120, NULL);
+    CHECK(!f.places[cucina].batch && f.places[cucina].progress == 0.0f && f.mons[bid].work_min == 0, "fermo");
+    CHECK(incident_repair(&f, &FD, cucina) == REPAIR_NO_STOCK, "servono gli Attrezzi");
+    farm_stock_add(&f.stock, R("attrezzi"), 1, 3);
+    CHECK(incident_repair_cost(&f, cucina) == 1 && incident_repair(&f, &FD, cucina) == REPAIR_OK &&
+          !f.places[cucina].broken && farm_stock_count(&f.stock, R("attrezzi")) == 2, "riparato con un Attrezzi");
+    CHECK(incident_repair(&f, &FD, cucina) == REPAIR_NOT_BROKEN, "non e' guasto");
+    sim_advance(&f, &FD, &GD, t + 240, NULL);
+    CHECK(f.mons[bid].work_min > 0, "riparato, lavora");
+    f.places[cucina].level = 3;
+    CHECK(incident_repair_cost(&f, cucina) == 2, "dal livello 3 due Attrezzi");
+    // Kit: ripara e impedisce i guasti per 72 ore.
+    inc_only(INCIDENT_BREAKDOWN);
+    f.places[cucina].broken = true;
+    farm_stock_add(&f.stock, R("kit"), 1, 1);
+    CHECK(build_use(&f, &FD, cucina, R("kit")) == BUILD_OK && !f.places[cucina].broken, "il Kit ripara");
+    unsigned broken = 0, windows = 0;
+    for (int64_t x = f.last_seen + 1; x < f.places[cucina].kit_until; x = inc_next(x) + 1) {
+        int64_t y = inc_next(x);
+        if (y >= f.places[cucina].kit_until) break;
+        incident_minute(&f, &FD, &GD, NULL, y, NULL);
+        broken += f.places[cucina].broken;
+        windows++;
+    }
+    CHECK(windows >= 5 && !broken, "niente guasti con il Kit (%u mezze giornate)", windows);
+    // Livello 4: un guasto su 4; livello 5: mai.
+    for (unsigned lvl = 4; lvl <= 5; lvl++) {
+        f.places[cucina].level = (uint8_t)lvl;
+        f.places[cucina].kit_until = 0;
+        unsigned n = 0;
+        t = T0;
+        for (unsigned k = 0; k < 200; k++) {
+            t = inc_next(t + 1);
+            incident_minute(&f, &FD, &GD, NULL, t, NULL);
+            n += f.places[cucina].broken;
+            f.places[cucina].broken = false;
+        }
+        if (lvl == 4) CHECK(n >= 30 && n <= 75, "livello 4: %u guasti su 200", n);
+        else CHECK(n == 0, "livello 5: nessun guasto");
+    }
+    // File: guasto e Bestiario.
+    f.places[cucina].broken = true;
+    bestiary_note(&f, &FD, species_id("Rattata"), BEAST_SEEN, t, NULL);
+    bestiary_note(&f, &FD, species_id("Rattata"), BEAST_CHASED, t, NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/imprevisti.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.places[cucina].broken && g.beast_count == 1 && g.beasts[0].species == species_id("Rattata") &&
+          g.beasts[0].seen == 1 && g.beasts[0].chased == 1, "valori nel file");
+    farm_free(&g);
+    // Una guardia in un posto non piu' valido torna libera.
+    f.places[orto].level = 2;
+    farm_assign(&f, &FD, (unsigned)bid, orto, FARM_GUARD_SLOT);
+    f.places[orto].level = 1;
+    copy_farm(&g, &f);
+    CHECK(g.mons[bid].place < 0, "guardia non valida al caricamento");
+    farm_free(&g);
+    farm_free(&f);
+
+    // Sorprese.
+    inc_only(INCIDENT_SURPRISE);
+    farm_new(&f, &FD, &GD, T0);
+    unsigned kinds[INC_KIND_COUNT] = {0};
+    uint64_t visitor = 0;
+    t = T0;
+    money = f.money;
+    for (unsigned k = 0; k < 200; k++) {
+        t = inc_next(t + 1);
+        memset(&rep, 0, sizeof(rep));
+        incident_minute(&f, &FD, &GD, NULL, t, &rep);
+        CHECK(rep.incident_count == 1, "una sorpresa");
+        const sim_incident *x = &rep.incidents[0];
+        kinds[x->kind]++;
+        if (x->kind == INC_VISITOR) {
+            CHECK(x->money >= INCIDENT_VISITOR_MIN && x->money <= INCIDENT_VISITOR_MAX, "%u ₽", x->money);
+            visitor += x->money;
+        } else if (x->kind == INC_RARE) {
+            CHECK(x->place == orto && (x->res == R("erbe") || x->res == R("pietrafoglia")), "rara dell'Orto");
+        }
+    }
+    CHECK(f.money == money + (int64_t)visitor, "i visitatori pagano");
+    CHECK(kinds[INC_RARE] > 60 && kinds[INC_VISITOR] > 60, "%u rare, %u visitatori, %u uova", kinds[INC_RARE],
+          kinds[INC_VISITOR], kinds[INC_EGG]);
+    if (FD.rom) {
+        CHECK(kinds[INC_EGG] > 5, "uova misteriose");
+        int letter = -1;
+        for (unsigned k = 0; k < f.mail_count && letter < 0; k++)
+            if (f.mail[k].kind == MAIL_MYSTERY_EGG) letter = (int)k;
+        f.last_seen = t;
+        int em = -1;
+        CHECK(letter >= 0 && mail_claim(&f, &FD, &GD, (unsigned)letter, &em) == MAIL_CLAIM_OK && em >= 0 &&
+              farm_mon_is_egg(&f.mons[em]), "uovo misterioso dalla posta");
+        const farmrom *rr = (const farmrom *)FD.rom;
+        CHECK(roster_tier_of(rr->bst[f.mons[em].species]) == TIER_COMMON, "della fascia sbloccata");
+    } else {
+        CHECK(kinds[INC_EGG] == 0, "senza ROM niente uova");
+    }
+    // Aura di Jirachi: una sorpresa in piu' al giorno, fra le 8 e le 20.
+    inc_off();
+    farm_aura_state au;
+    memset(&au, 0, sizeof(au));
+    au.kinds = 1u << AURA_SURPRISE;
+    int64_t day = sim_minutes_from_date(2026, 7, 1, 0, 0);
+    memset(&rep, 0, sizeof(rep));
+    for (int64_t x = day; x < day + SIM_MINUTES_PER_DAY; x++) incident_minute(&f, &FD, &GD, &au, x, &rep);
+    sim_date d;
+    sim_date_from_minutes(rep.incidents[0].t, &d);
+    CHECK(rep.incident_total == 1 && d.hour >= 8 && d.hour < 20, "sorpresa di Jirachi alle %d", d.hour);
+    farm_free(&f);
+
+    // Bestiario: traguardi.
+    farm_new(&f, &FD, &GD, T0);
+    unsigned mails = f.mail_count;
+    for (unsigned k = 0; k < 10; k++) bestiary_note(&f, &FD, FD.wilds[k].species, BEAST_SEEN, T0, NULL);
+    bestiary_note(&f, &FD, FD.wilds[0].species, BEAST_SEEN, T0, NULL);
+    CHECK(f.beast_count == 10 && f.beasts[0].seen == 2 && f.mail_count == mails + 1 &&
+          f.mail[mails].kind == MAIL_BESTIARY && f.mail[mails].param == 10 && f.mail[mails].res == R("caramella") &&
+          f.mail[mails].qty == 2, "10 specie: 2 Caramelle Rare");
+    farm_free(&f);
+
+    // Determinismo con gli imprevisti accesi, salvando a meta'.
+    fd_cfg_parse(&FD.cfg, "[imprevisti]\nprobabilita = 100\n");
+    farm a, b;
+    for (farm *x = &a; x; x = x == &a ? &b : NULL) {
+        farm_new(x, &FD, &GD, T0);
+        x->money = 1000000;
+        build_buy(x, &FD, cucina);
+        farm_set_choice(x, &FD, cucina, rec);
+        x->places[orto].level = 2;
+        farm_assign(x, &FD, 0, orto, FARM_GUARD_SLOT);
+        farm_assign(x, &FD, 1, orto, 0); // il deposito si riempie: i selvatici hanno cosa mangiare
+        farm_assign(x, &FD, 2, orto, 1);
+    }
+    sim_report ra;
+    sim_advance(&a, &FD, &GD, T0 + 5 * SIM_MINUTES_PER_DAY, &ra);
+    for (int64_t x = T0 + 997; x < T0 + 5 * SIM_MINUTES_PER_DAY; x += 997) {
+        sim_advance(&b, &FD, &GD, x, NULL);
+        farm c2;
+        copy_farm(&c2, &b);
+        farm_free(&b);
+        b = c2;
+    }
+    sim_advance(&b, &FD, &GD, T0 + 5 * SIM_MINUTES_PER_DAY, NULL);
+    CHECK(same_state(&a, &b), "stesso stato a pezzi e in una volta");
+    CHECK(ra.incident_total >= 5 && ra.incident_total <= 10, "%u imprevisti in 5 giorni", ra.incident_total);
+    // Riepilogo.
+    summary_line lines[SUMMARY_MAX];
+    unsigned nl = summary_build(&FD, &GD, &ra, lines, SUMMARY_MAX);
+    CHECK(summary_worth(&ra) && nl >= 3 && strstr(lines[0].text, "Mentre eri via") && strstr(lines[0].text, "5 giorni"),
+          "riepilogo: %s", nl ? lines[0].text : "");
+    bool listed = false;
+    for (unsigned k = 0; k < nl; k++) {
+        char want[SUMMARY_LINE];
+        summary_incident(&FD, &GD, &ra.incidents[0], want, sizeof(want));
+        listed |= !strcmp(lines[k].text, want);
+    }
+    CHECK(listed, "gli imprevisti nel riepilogo");
+    printf("  riepilogo di 5 giorni: %u righe\n", nl);
+    for (unsigned k = 0; k < nl && k < 6; k++) printf("    %s\n", lines[k].text);
+    sim_report empty;
+    memset(&empty, 0, sizeof(empty));
+    empty.simulated = 10;
+    CHECK(!summary_worth(&empty), "10 minuti: niente riepilogo");
+    farm_free(&a);
+    farm_free(&b);
+    inc_off();
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -3757,6 +4120,9 @@ int main(int argc, char **argv) {
         return 2;
     }
     T0 = sim_minutes_from_date(2026, 6, 10, 8, 0);
+    // Gli imprevisti cambiano ₽ e depositi a caso: spenti, tranne nei loro test.
+    INC_CHANCE = FD.cfg.inc_chance;
+    FD.cfg.inc_chance = 0;
 
     test_data();
     test_calendar();
@@ -3810,6 +4176,7 @@ int main(int argc, char **argv) {
     test_secrets();
     test_lab_queue();
     test_decor();
+    test_incidents();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

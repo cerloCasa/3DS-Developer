@@ -108,7 +108,7 @@ bool build_use_ok(const farmdata *fd, int place, int res) {
     if (!strcmp(k, "batteria") || !strcmp(k, "kit")) return p->kind == PLACE_LAB;
     if (!strcmp(k, "esca")) return is_key(fd, place, "lago");
     if (!strcmp(k, "semi")) return is_key(fd, place, "orto") || is_key(fd, place, "prato");
-    if (!strcmp(k, "repellente")) return p->kind != PLACE_SERVICE;
+    if (!strcmp(k, "repellente")) return p->kind == PLACE_FIELD && !p->greenhouse; // selvatici solo nei campi
     return false;
 }
 
@@ -124,6 +124,7 @@ build_status build_use(farm *f, const farmdata *fd, int place, int res) {
                    : u->kind == USE_REPEL ? &p->repel_until : &p->kit_until;
     int64_t from = *until > f->last_seen ? *until : f->last_seen;
     *until = from + (int64_t)u->hours * 60;
+    if (u->kind == USE_KIT) p->broken = false; // il Kit ripara anche il guasto in corso
     return BUILD_OK;
 }
 

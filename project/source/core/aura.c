@@ -11,7 +11,7 @@ void farm_auras(const farm *f, const farmdata *fd, farm_aura_state *out) {
     for (unsigned i = 0; i < f->mon_count; i++) {
         const farm_mon *m = &f->mons[i];
         if (m->place < 0 || (unsigned)m->place >= fd->place_count || fd->places[m->place].kind == PLACE_SERVICE ||
-            farm_mon_is_egg(m) || farm_mon_is_away(m))
+            farm_mon_is_egg(m) || farm_mon_is_away(m) || farm_mon_is_guard(m))
             continue;
         const fd_aura *a = fd_legend_aura(fd, m->species);
         if (!a) continue;

@@ -203,7 +203,8 @@ unsigned town_mon_points(const farm *f, const farmdata *fd, unsigned mon) {
     static const uint8_t TIER_PTS[TIER_COUNT] = {1, 2, 4, 8};
     if (mon >= f->mon_count) return 0;
     const farm_mon *m = &f->mons[mon];
-    if (m->place < 0 || fd->places[m->place].kind == PLACE_SERVICE || farm_mon_is_egg(m) || farm_mon_is_away(m))
+    if (m->place < 0 || fd->places[m->place].kind == PLACE_SERVICE || farm_mon_is_egg(m) || farm_mon_is_away(m) ||
+        farm_mon_is_guard(m))
         return 0;
     unsigned pts = 1;
     if (fd_is_legend(fd, m->species)) {

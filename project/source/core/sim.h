@@ -61,6 +61,32 @@ float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsi
 // campi in unita'/ora, laboratori in ore di lavoro all'ora.
 float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int64_t minute);
 
+// Imprevisto accaduto durante la simulazione (per il riepilogo "Mentre eri via...").
+typedef enum {
+    INC_NONE = 0,
+    INC_WILD_ATE,       // un selvatico ha mangiato qty unita' dal deposito di place
+    INC_WILD_CHASED,    // la guardia (mon = id) ha cacciato il selvatico: si puo' tenere
+    INC_WILD_LOST,      // la guardia ha perso: il selvatico ha mangiato qty unita'
+    INC_WILD_SCARED,    // lo Spaventapasseri l'ha messo in fuga
+    INC_BREAKDOWN,      // il laboratorio place si e' guastato
+    INC_RARE,           // risorsa rara res trovata nel deposito di place
+    INC_VISITOR,        // un visitatore ha lasciato money ₽
+    INC_EGG,            // uovo misterioso di species, arrivato per posta
+    INC_KIND_COUNT
+} sim_incident_kind;
+typedef struct {
+    uint8_t kind;               // sim_incident_kind
+    int16_t place;              // -1 = nessuno
+    uint16_t species;           // selvatico o uovo
+    uint8_t level;              // selvatico
+    int16_t res;
+    uint16_t qty;
+    uint32_t money;
+    uint32_t mon;               // id della guardia
+    int64_t t;
+} sim_incident;
+#define SIM_INCIDENT_LOG 24
+
 typedef struct {
     int64_t simulated;          // minuti simulati
     int64_t lost;               // minuti oltre i 7 giorni, persi senza penalita'
@@ -94,6 +120,14 @@ typedef struct {
     uint32_t ship_money;        // ₽ delle spedizioni tornate dal Molo
     uint16_t ships;             // spedizioni tornate
     uint8_t secrets;            // ricette segrete scoperte con gli appunti delle esplorazioni
+    // Fase 6, blocco 4: imprevisti e Bestiario.
+    uint16_t incident_total;    // imprevisti accaduti (anche oltre il registro)
+    uint8_t incident_count;     // voci in incidents (le prime SIM_INCIDENT_LOG)
+    sim_incident incidents[SIM_INCIDENT_LOG];
+    uint32_t eaten;             // unita' mangiate dai selvatici
+    uint32_t surprise_money;    // ₽ dei visitatori
+    uint16_t beasts_new;        // specie nuove nel Bestiario
+    uint32_t beast_money;       // ₽ dei premi per le specie nuove
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

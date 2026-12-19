@@ -330,8 +330,26 @@ unsigned farm_place_slots(const farm *f, const farmdata *fd, int place) {
     return fd_level_slots(lvl);
 }
 
+bool farm_guard_ok(const farm *f, const farmdata *fd, int place) {
+    if (place < 0 || (unsigned)place >= f->place_count || !f->places[place].owned) return false;
+    const fd_place *p = &fd->places[place];
+    return p->kind == PLACE_FIELD && !p->greenhouse && f->places[place].level >= FARM_GUARD_LEVEL;
+}
+
+int farm_guard_of(const farm *f, int place) { return farm_slot_mon(f, place, FARM_GUARD_SLOT); }
+
 farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int place, unsigned slot) {
     if (mon >= f->mon_count || place < 0 || (unsigned)place >= f->place_count) return ASSIGN_NOT_OWNED;
+    if (slot == FARM_GUARD_SLOT) {
+        if (!f->places[place].owned) return ASSIGN_NOT_OWNED;
+        if (farm_mon_is_away(&f->mons[mon])) return ASSIGN_AWAY;
+        if (!farm_guard_ok(f, fd, place) || farm_mon_is_egg(&f->mons[mon])) return ASSIGN_NO_GUARD;
+        int other = farm_guard_of(f, place);
+        if (other >= 0 && (unsigned)other != mon) return ASSIGN_TAKEN;
+        f->mons[mon].place = (int16_t)place;
+        f->mons[mon].slot = FARM_GUARD_SLOT;
+        return ASSIGN_OK;
+    }
     farm_service_kind sk = farm_service_of(fd, place);
     bool daycare = sk == SERVICE_DAYCARE;
     if (fd->places[place].kind == PLACE_SERVICE && sk == SERVICE_NONE) return ASSIGN_NOT_WORK;
@@ -1256,6 +1274,25 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    // Laboratori guasti (per chiave) e Bestiario (per numero di specie).
+    s = sec_begin(&b, "INCD");
+    {
+        unsigned n = 0;
+        for (unsigned p = 0; p < f->place_count; p++) n += f->places[p].broken;
+        w32(&b, n);
+        for (unsigned p = 0; p < f->place_count; p++)
+            if (f->places[p].broken) wkey(&b, place_key(fd, (int)p));
+        w32(&b, f->beast_count);
+        for (unsigned k = 0; k < f->beast_count; k++) {
+            const farm_beast *x = &f->beasts[k];
+            w16(&b, x->species);
+            w16(&b, x->seen);
+            w16(&b, x->chased);
+            w16(&b, x->kept);
+        }
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1897,6 +1934,29 @@ static bool r_decor(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+// Un guasto in un luogo che non e' piu' un laboratorio si perde.
+static bool r_incidents(rbuf *b, farm *f, const farmdata *fd) {
+    uint32_t n = r32(b);
+    if (n > 1024) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        char key[FD_KEY];
+        rkey(b, key);
+        int p = key_place(fd, key);
+        if (p >= 0 && fd->places[p].kind == PLACE_LAB) f->places[p].broken = true;
+    }
+    uint32_t nb = r32(b);
+    if (nb > 65535) return false;
+    for (uint32_t k = 0; k < nb && !b->err; k++) {
+        farm_beast x;
+        x.species = r16(b);
+        x.seen = r16(b);
+        x.chased = r16(b);
+        x.kept = r16(b);
+        if (!b->err && f->beast_count < FARM_BESTIARY_MAX) f->beasts[f->beast_count++] = x;
+    }
+    return !b->err;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -2171,6 +2231,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "SECR", 4)) ok = r_secrets(&s, f, fd);
         else if (!memcmp(tag, "LABQ", 4)) ok = r_lab_queues(&s, f, fd);
         else if (!memcmp(tag, "DECO", 4)) ok = r_decor(&s, f, fd);
+        else if (!memcmp(tag, "INCD", 4)) ok = r_incidents(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {
@@ -2185,6 +2246,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         if (m->place < 0) continue;
         int other = farm_slot_mon(f, m->place, m->slot);
         bool bad_place = fd->places[m->place].kind == PLACE_SERVICE && farm_service_of(fd, m->place) == SERVICE_NONE;
+        if (farm_mon_is_guard(m) && (!farm_guard_ok(f, fd, m->place) || farm_mon_is_egg(m))) bad_place = true;
         if (bad_place || (other >= 0 && (unsigned)other != i))
             farm_unassign(f, i);
     }

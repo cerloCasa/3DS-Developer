@@ -260,6 +260,28 @@ static bool load_talents(farmdata *fd, const char *dir, const gamedata *gd) {
     return true;
 }
 
+// Selvatici dei campi: specie (nome inglese), peso e livelli. Senza gamedata la tabella resta vuota.
+static bool load_wilds(farmdata *fd, const char *dir, const gamedata *gd) {
+    tsv t;
+    if (!tsv_open(&t, dir, "selvatici.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 5) return tsv_close(&t), fail(fd, &t, "servono 5 colonne");
+        int place = fd_place_find(fd, t.cols[0]);
+        if (place < 0 || fd->places[place].kind != PLACE_FIELD || fd->places[place].greenhouse)
+            return tsv_close(&t), fail(fd, &t, "campo sconosciuto %s", t.cols[0]);
+        int w = atoi(t.cols[2]), lo = atoi(t.cols[3]), hi = atoi(t.cols[4]);
+        if (w < 1 || w > 255 || lo < 1 || hi < lo || hi > 100) return tsv_close(&t), fail(fd, &t, "peso o livelli");
+        if (!gd) continue;
+        unsigned id = 1;
+        while (id < gd->species_count && (!gd->species[id].name || strcmp(gd->species[id].name, t.cols[1]))) id++;
+        if (id >= gd->species_count) return tsv_close(&t), fail(fd, &t, "specie sconosciuta %s", t.cols[1]);
+        if (!grow((void **)&fd->wilds, fd->wild_count, sizeof(fd_wild))) return tsv_close(&t), false;
+        fd->wilds[fd->wild_count++] = (fd_wild){(int16_t)place, (uint16_t)id, (uint8_t)w, (uint8_t)lo, (uint8_t)hi};
+    }
+    tsv_close(&t);
+    return true;
+}
+
 static bool load_seasons(farmdata *fd, const char *dir) {
     tsv t;
     if (!tsv_open(&t, dir, "stagioni.tsv")) return true; // facoltativo
@@ -646,6 +668,10 @@ void fd_cfg_default(fd_cfg *c) {
     c->coin_price = 100;
     c->coin_value = 50;
     c->coin_max = 300;
+    c->inc_chance = 40;
+    c->inc_weight[0] = 50;
+    c->inc_weight[1] = 25;
+    c->inc_weight[2] = 25;
 }
 
 static char *cfg_trim(char *s) {
@@ -701,6 +727,14 @@ void fd_cfg_parse(fd_cfg *c, const char *text) {
         } else if (!strcmp(sec, "cambio") && !strcmp(k, "monete_max")) {
             if (cfg_uint(v, 1, 9999, &n)) c->coin_max = (uint16_t)n;
             else c->bad_keys++;
+        } else if (!strcmp(sec, "imprevisti") && !strcmp(k, "probabilita")) {
+            if (cfg_uint(v, 0, 100, &n)) c->inc_chance = (uint8_t)n;
+            else c->bad_keys++;
+        } else if (!strcmp(sec, "imprevisti") &&
+                   (!strcmp(k, "peso_selvatici") || !strcmp(k, "peso_guasti") || !strcmp(k, "peso_sorprese"))) {
+            unsigned w = !strcmp(k, "peso_selvatici") ? 0 : !strcmp(k, "peso_guasti") ? 1 : 2;
+            if (cfg_uint(v, 0, 100, &n)) c->inc_weight[w] = (uint8_t)n;
+            else c->bad_keys++;
         }
     }
     // Una Moneta comprata e rivenduta deve rendere meno di quanto e' costata.
@@ -726,7 +760,8 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
-              load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir);
+              load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir) &&
+              load_wilds(fd, dir, gd);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -762,6 +797,7 @@ void farmdata_free(farmdata *fd) {
     free(fd->news);
     free(fd->works);
     free(fd->decors);
+    free(fd->wilds);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }

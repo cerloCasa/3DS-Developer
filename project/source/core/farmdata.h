@@ -217,12 +217,22 @@ typedef struct {
 } fd_decor;
 #define FD_SECRETS_MAX 16
 
+// Selvatico di un campo (selvatici.tsv), per gli imprevisti.
+typedef struct {
+    int16_t place;
+    uint16_t species;   // prima forma con quel nome
+    uint8_t weight;
+    uint8_t level_min, level_max;
+} fd_wild;
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
     uint32_t coin_value;    // [cambio] valore_moneta: ₽ ricevuti per una Moneta (50)
     uint16_t coin_max;      // [cambio] monete_max: tetto delle Monete di gioco (300)
     bool coin_loop;         // valori che fanno guadagnare con un giro di cambio: avviso all'avvio
+    uint8_t inc_chance;     // [imprevisti] probabilita: % di un imprevisto ogni 12 ore (40)
+    uint8_t inc_weight[3];  // [imprevisti] peso_selvatici, peso_guasti, peso_sorprese (50, 25, 25)
     unsigned bad_keys;      // valori scartati
 } fd_cfg;
 
@@ -264,6 +274,8 @@ typedef struct {
     unsigned secret_count;
     fd_decor *decors;
     unsigned decor_count;
+    fd_wild *wilds;
+    unsigned wild_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;

@@ -866,7 +866,7 @@ L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si l
 - Effetti:
   - ogni decorazione dà **attrattiva** alla fattoria didattica (da 1 a 10 punti);
   - quelle vicino a un luogo danno **umore** ai Pokémon che ci lavorano: si annoiano un giorno più tardi;
-  - alcune hanno un effetto proprio: i **lampioni** tolgono il −10% notturno ai tipi non notturni del luogo accanto, gli **spaventapasseri** dimezzano i selvatici nell'Orto.
+  - alcune hanno un effetto proprio: i **lampioni** tolgono il −10% notturno ai tipi non notturni del luogo accanto, gli **spaventapasseri** dimezzano i selvatici nel campo accanto.
 - Il numero di caselle per decorazioni cresce con il livello dei luoghi. Non si vendono: si possono solo mettere in un deposito.
 
 ### Profilo del 3DS
@@ -1212,7 +1212,7 @@ Scelte del blocco 1:
   - il tiro è deterministico, dal minuto, dal luogo e dall'indice dell'unità.
 - **Consumabili**:
   - si usano su un luogo comprato e l'effetto si allunga se si usano di nuovo: Concime (campi all'aperto ×1,5, 24 ore), Batteria (laboratori ×2, 6 ore), Esca (Lago, rare ×3, 12 ore), Semi rari (Orto e Prato fiorito, rare ×2, 24 ore);
-  - Repellente (48 ore) e Kit di riparazione (72 ore) si possono già usare, ma i loro effetti arrivano con gli imprevisti del blocco 4;
+  - Repellente (48 ore, solo nei campi dal blocco 4) e Kit di riparazione (72 ore): i loro effetti sono arrivati con gli imprevisti del blocco 4;
   - i Semi rari sono una risorsa nuova, senza ricetta: li vende il venditore ambulante (e il mercato a ×3,5).
 - **Serra**:
   - si sceglie una risorsa grezza di un campo comprato, sbloccata dal livello di quel campo, e la si può cambiare;
@@ -1251,8 +1251,28 @@ Scelte del blocco 3:
   - le decorazioni sono una categoria nuova di risorse, che il mercato non compra;
   - il Falegname apre con il Villaggio (paese di livello 2) e vende Staccionata, Aiuola, Panchina, Spaventapasseri e Statua di Pokémon; il Lampione si costruisce in Fucina, la Fontana in Vetreria;
   - una decorazione si mette accanto a un luogo comprato, in uno dei suoi posti (uno per livello del luogo), e si sposta o si toglie gratis: tolta, torna in magazzino. La mappa con il cursore arriva con l'interfaccia;
-  - effetti: attrattiva da 1 a 10 punti per la fattoria didattica; chi lavora in un luogo con una decorazione si annoia un giorno più tardi; il Lampione toglie il −10% notturno ai tipi non notturni del luogo; lo Spaventapasseri dimezzerà i selvatici (blocco 4).
+  - effetti: attrattiva da 1 a 10 punti per la fattoria didattica; chi lavora in un luogo con una decorazione si annoia un giorno più tardi; il Lampione toglie il −10% notturno ai tipi non notturni del luogo; lo Spaventapasseri dimezza i selvatici (blocco 4).
 - **File**: nuove sezioni `SECR` (ricette scoperte e indizi), `LABQ` (code) e `DECO` (decorazioni messe; quelle senza luogo valido tornano in magazzino).
+
+Scelte del blocco 4:
+
+- **Quando** (`core/incident.c`): ogni mezza giornata (0–12 e 12–24) il seme del giorno decide se c'è un imprevisto, a che minuto e di che tipo. In `fattoria.ini`, sezione `[imprevisti]`: probabilità 40% (circa 0,8 imprevisti al giorno) e pesi 50 selvatici, 25 guasti, 25 sorprese. Si risolve al suo minuto con lo stato di quel momento; se non c'è un bersaglio adatto (nessun deposito con qualcosa, nessun laboratorio che può guastarsi) non succede niente.
+- **Selvatici** (`selvatici.tsv`, 3 specie per campo, 36 in tutto, con peso e livelli):
+  - entrano in un campo comprato con il deposito non vuoto; mai nella Serra, mai con il Repellente, che ora si usa solo nei campi;
+  - lo Spaventapasseri accanto al campo li mette in fuga nel 50% dei casi;
+  - la **guardia** sta in un posto apposito dei campi dal livello 2 (`FARM_GUARD_SLOT`), uno per campo, anche nei piani di turno. Non produce, non conta per aure e fattoria didattica e riposa come un Pokémon libero. Vince con il 50% + 5% per livello di differenza, fra il 10% e il 95%; il Coraggioso vale 10 livelli in più;
+  - se la guardia vince, il selvatico aspetta 24 ore fra i regali, come quelli delle esplorazioni, e si tiene se c'è un letto. Ora i regali si accolgono anche senza ROM: dalla ROM vengono solo le mosse;
+  - altrimenti mangia dal 10 al 25% del deposito (almeno un'unità), partendo dalle stelle più basse.
+- **Guasti**: colpiscono un laboratorio comprato con una ricetta, con probabilità (5 − livello) / 4: certo al livello 1, mai al 5, mai con il Kit attivo. Il laboratorio guasto si ferma, ma la partita in corso resta. Si ripara con 1 Attrezzi (livelli 1–2) o 2 (livelli 3–4), oppure con un Kit di riparazione, che ripara subito e protegge per 72 ore.
+- **Sorprese**:
+  - una risorsa rara (pesi di `rare.tsv`) nel deposito di un campo che ne ha (45%);
+  - un visitatore che lascia 200–2.000 ₽ (45%);
+  - un uovo misterioso per posta (10%), di una forma base fino alla fascia dell'Agenzia sbloccata dalla reputazione. Serve la ROM: senza, o se la rara non è possibile, arriva il visitatore;
+  - l'aura di Jirachi aggiunge una sorpresa garantita al giorno, fra le 8 e le 20, fuori dal limite delle 12 ore.
+- **Bestiario**: ogni specie incontrata (imprevisti ed esplorazioni) con le volte vista, cacciata e tenuta. Una specie nuova dà 100 ₽ subito; a 10, 25 e 50 specie arriva una lettera con 2, 5 e 10 Caramelle Rare. La pagina del Diario arriva con la fase 7.
+- **Riepilogo "Mentre eri via…"** (`core/summary.c`): righe pronte dal `sim_report` con il tempo passato, la produzione (le 3 risorse principali), i laboratori, i Pokémon, i viaggi, l'economia e un registro dei primi 24 imprevisti. Si mostra dopo almeno 30 minuti di assenza, o se c'è stato un imprevisto. Lo disegna l'interfaccia della fase 8.
+- **Rimandati**: "Guasti −30%" e "Selvatici −20%" con le migliorie, "Anno difficile" con la Rifondazione (fase 7); Spegni l'incendio con i minigiochi (fase 8).
+- **File**: nuova sezione `INCD`, con i laboratori guasti (per chiave) e il Bestiario.
 
 ## Fasi
 
