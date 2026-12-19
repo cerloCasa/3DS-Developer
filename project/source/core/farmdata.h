@@ -160,6 +160,12 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_client;
 
+// Testi della Gazzetta (gazzetta.tsv): consigli del vecchio fattore e notizie buffe.
+#define FD_TEXT 200
+typedef struct {
+    char text[LANG_COUNT][FD_TEXT];
+} fd_text;
+
 // Valori di fattoria.ini (facoltativo): chiavi mancanti o non valide -> predefinite.
 typedef struct {
     uint32_t coin_price;    // [cambio] prezzo_moneta: ₽ per comprare una Moneta di gioco (100)
@@ -198,6 +204,8 @@ typedef struct {
     unsigned region_count;
     fd_client *clients;
     unsigned client_count;
+    fd_text *tips, *news;
+    unsigned tip_count, news_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;

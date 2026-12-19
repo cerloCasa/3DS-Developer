@@ -618,6 +618,7 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->loan.client = -1;
     f->contract.client = -1;
     f->contract.res = -1;
+    f->contest.res = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1043,6 +1044,53 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     for (unsigned i = 0; i < f->legends_got_n; i++) w16(&b, f->legends_got[i]);
     sec_end(&b, s);
 
+    s = sec_begin(&b, "AUCT");
+    w32(&b, (uint32_t)f->auction.week);
+    w8(&b, f->auction.resolved);
+    w32(&b, FARM_LOTS);
+    for (unsigned k = 0; k < FARM_LOTS; k++) {
+        const farm_lot *l = &f->auction.lots[k];
+        w8(&b, l->kind);
+        wkey(&b, res_key(fd, l->res));
+        w8(&b, l->stars);
+        w16(&b, l->qty);
+        w16(&b, l->species);
+        w32(&b, l->value);
+        w32(&b, l->rival);
+        w32(&b, l->bid);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "VEND");
+    w64(&b, f->vendor.visit);
+    wbytes(&b, f->vendor.bought, FARM_VENDOR_ITEMS);
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "BART");
+    w32(&b, (uint32_t)f->barter.day);
+    w8(&b, f->barter.n);
+    for (unsigned k = 0; k < f->barter.n; k++) {
+        const farm_barter *o = &f->barter.offers[k];
+        wkey(&b, res_key(fd, o->give));
+        wkey(&b, res_key(fd, o->get));
+        w16(&b, o->give_qty);
+        w16(&b, o->get_qty);
+        w8(&b, o->taken);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "CONT");
+    {
+        const farm_contest *c = &f->contest;
+        w32(&b, (uint32_t)c->week);
+        wkey(&b, res_key(fd, c->res));
+        w8(&b, (uint8_t)(c->delivered | (c->resolved << 1)));
+        w16(&b, c->score);
+        for (unsigned k = 0; k < 3; k++) w16(&b, c->rivals[k]);
+        for (unsigned k = 0; k < 3; k++) w16(&b, f->medals[k]);
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1435,6 +1483,83 @@ static bool r_legends(rbuf *b, farm *f) {
     return !b->err;
 }
 
+static int key_res(const farmdata *fd, const char *key);
+
+static bool r_auction(rbuf *b, farm *f, const farmdata *fd) {
+    farm_auction a;
+    memset(&a, 0, sizeof(a));
+    a.week = (int32_t)r32(b);
+    a.resolved = r8(b) != 0;
+    uint32_t n = r32(b);
+    if (n > 16 || b->err) return false;
+    for (uint32_t k = 0; k < n && !b->err; k++) {
+        farm_lot l;
+        char key[FD_KEY];
+        l.kind = r8(b);
+        rkey(b, key);
+        l.res = (int16_t)key_res(fd, key);
+        l.stars = r8(b);
+        l.qty = r16(b);
+        l.species = r16(b);
+        l.value = r32(b);
+        l.rival = r32(b);
+        l.bid = r32(b);
+        if ((l.kind == LOT_RES && l.res < 0) || l.kind > LOT_EGG) {
+            f->money += l.bid; // lotto sparito dai TSV: l'offerta torna indietro
+            memset(&l, 0, sizeof(l));
+        }
+        if (k < FARM_LOTS) a.lots[k] = l;
+    }
+    if (b->err) return false;
+    f->auction = a;
+    return true;
+}
+
+static bool r_vendor(rbuf *b, farm *f) {
+    f->vendor.visit = r64(b);
+    rbytes(b, f->vendor.bought, FARM_VENDOR_ITEMS);
+    return !b->err;
+}
+
+static bool r_barter(rbuf *b, farm *f, const farmdata *fd) {
+    farm_barters x;
+    memset(&x, 0, sizeof(x));
+    x.day = (int32_t)r32(b);
+    unsigned n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        farm_barter o;
+        char key[FD_KEY];
+        rkey(b, key);
+        o.give = (int16_t)key_res(fd, key);
+        rkey(b, key);
+        o.get = (int16_t)key_res(fd, key);
+        o.give_qty = r16(b);
+        o.get_qty = r16(b);
+        o.taken = r8(b) != 0;
+        if (o.give >= 0 && o.get >= 0 && x.n < FARM_BARTERS) x.offers[x.n++] = o;
+    }
+    if (b->err) return false;
+    f->barter = x;
+    return true;
+}
+
+static bool r_contest(rbuf *b, farm *f, const farmdata *fd) {
+    farm_contest c;
+    char key[FD_KEY];
+    c.week = (int32_t)r32(b);
+    rkey(b, key);
+    c.res = (int16_t)key_res(fd, key);
+    uint8_t fl = r8(b);
+    c.delivered = fl & 1;
+    c.resolved = (fl >> 1) & 1;
+    c.score = r16(b);
+    for (unsigned k = 0; k < 3; k++) c.rivals[k] = r16(b);
+    for (unsigned k = 0; k < 3; k++) f->medals[k] = r16(b);
+    if (b->err) return false;
+    f->contest = c;
+    return true;
+}
+
 static bool r_trainer(rbuf *b, farm *f) {
     farm_trainer t;
     t.known = r8(b) != 0;
@@ -1695,6 +1820,10 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "CTRT", 4)) ok = r_contract(&s, f, fd);
         else if (!memcmp(tag, "MAIL", 4)) ok = r_mail(&s, f, fd);
         else if (!memcmp(tag, "LEGC", 4)) ok = r_legends(&s, f);
+        else if (!memcmp(tag, "AUCT", 4)) ok = r_auction(&s, f, fd);
+        else if (!memcmp(tag, "VEND", 4)) ok = r_vendor(&s, f);
+        else if (!memcmp(tag, "BART", 4)) ok = r_barter(&s, f, fd);
+        else if (!memcmp(tag, "CONT", 4)) ok = r_contest(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

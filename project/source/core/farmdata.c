@@ -456,6 +456,25 @@ static bool load_clients(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool load_gazette(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "gazzetta.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 3) return tsv_close(&t), fail(fd, &t, "servono 3 colonne");
+        bool tip = !strcmp(t.cols[0], "consiglio");
+        if (!tip && strcmp(t.cols[0], "notizia")) return tsv_close(&t), fail(fd, &t, "tipo %s", t.cols[0]);
+        fd_text **arr = tip ? &fd->tips : &fd->news;
+        unsigned *n = tip ? &fd->tip_count : &fd->news_count;
+        if (!grow((void **)arr, *n, sizeof(fd_text))) return tsv_close(&t), false;
+        fd_text *x = &(*arr)[*n];
+        snprintf(x->text[LANG_IT], FD_TEXT, "%s", t.cols[1]);
+        snprintf(x->text[LANG_EN], FD_TEXT, "%s", t.cols[2]);
+        (*n)++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
 int fd_client_find(const farmdata *fd, const char *key) {
     for (unsigned i = 0; i < fd->client_count; i++)
         if (!strncmp(fd->clients[i].key, key, FD_KEY)) return (int)i;
@@ -548,7 +567,7 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
               load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd) &&
               load_legends(fd, dir, gd) && load_fossils(fd, dir, gd) &&
-              load_regions(fd, dir) && load_clients(fd, dir);
+              load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -580,6 +599,8 @@ void farmdata_free(farmdata *fd) {
     free(fd->legend_auras);
     free(fd->regions);
     free(fd->clients);
+    free(fd->tips);
+    free(fd->news);
     free(fd->fossils);
     memset(fd, 0, sizeof(*fd));
 }

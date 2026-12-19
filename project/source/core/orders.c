@@ -239,6 +239,8 @@ static bool new_legend(farm *f, const farmdata *fd, const gamedata *gd, int clie
 
 // --- Contratti -------------------------------------------------------------------------------
 
+unsigned orders_legend_day(int year, int month) { return 1 + sim_day_seed(year, month, 1, SALT_LEGEND) % 28; }
+
 int32_t orders_week(int64_t minute) {
     sim_date d;
     sim_date_from_minutes(minute, &d);
@@ -427,7 +429,7 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
     int32_t ym = d.year * 12 + (d.month - 1);
     if (sc >= 0 && d.hour == 9 && f->reputation >= fd->clients[sc].reputation && f->legend_month != ym &&
         !f->orders[FARM_SLOT_LEGEND].kind) {
-        unsigned day = 1 + sim_day_seed(d.year, d.month, 1, SALT_LEGEND) % 28;
+        unsigned day = orders_legend_day(d.year, d.month);
         if ((unsigned)d.day >= day) {
             f->legend_month = ym; // anche se non c'e' un leggendario da dare: uno al mese
             if (new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND])) rep->orders_new++;

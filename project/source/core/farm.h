@@ -295,8 +295,14 @@ typedef enum {
     MAIL_LEGEND,            // leggendario del cliente speciale
     MAIL_CONTRACT_DONE,
     MAIL_CONTRACT_BROKEN,
+    MAIL_AUCTION_WON,       // lotto vinto (param = lotto)
+    MAIL_AUCTION_LOST,      // offerta restituita (param = lotto)
+    MAIL_VENDOR_EGG,        // uovo comprato dal venditore ambulante
+    MAIL_CONTEST,           // risultato del concorso (param = posto 1..4)
     MAIL_KIND_COUNT
 } farm_mail_kind;
+#define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
+#define MAIL_FLAG_SHINY 0x80
 typedef struct {
     uint8_t kind;           // farm_mail_kind
     int8_t client;          // -1 = nessuno
@@ -312,6 +318,52 @@ typedef struct {
 } farm_mail;
 
 #define FARM_LEGENDS_GOT 64
+
+// --- Fase 5, blocco 3: asta, venditore ambulante, baratto, concorsi --------------------
+
+#define FARM_LOTS 3
+typedef enum { LOT_NONE = 0, LOT_RES, LOT_EGG } farm_lot_kind;
+typedef struct {
+    uint8_t kind;           // farm_lot_kind
+    int16_t res;
+    uint8_t stars;
+    uint16_t qty;
+    uint16_t species;       // LOT_EGG: uovo cromatico garantito
+    uint32_t value;         // valore del lotto (prezzi base)
+    uint32_t rival;         // offerta piu' alta degli NPC, mai mostrata prima della fine
+    uint32_t bid;           // offerta del fattore (i ₽ sono gia' tolti)
+} farm_lot;
+typedef struct {
+    int32_t week;           // settimana dei lotti (0 = nessuna)
+    bool resolved;
+    farm_lot lots[FARM_LOTS];
+} farm_auction;
+
+#define FARM_VENDOR_ITEMS 6
+typedef struct {
+    int64_t visit;          // minuto d'inizio della visita a cui si riferisce `bought`
+    uint8_t bought[FARM_VENDOR_ITEMS];
+} farm_vendor;
+
+#define FARM_BARTERS 3
+typedef struct {
+    int16_t give, get;      // risorse
+    uint16_t give_qty, get_qty;
+    bool taken;
+} farm_barter;
+typedef struct {
+    int32_t day;            // giorno delle offerte (0 = nessuno)
+    uint8_t n;
+    farm_barter offers[FARM_BARTERS];
+} farm_barters;
+
+typedef struct {
+    int32_t week;           // settimana del concorso (0 = nessuno)
+    int16_t res;            // prodotto della settimana
+    bool delivered, resolved;
+    uint16_t score;
+    uint16_t rivals[3];
+} farm_contest;
 
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
@@ -384,6 +436,12 @@ typedef struct {
     uint16_t legends_got[FARM_LEGENDS_GOT]; // collezione dei leggendari (specie)
     unsigned legends_got_n;
     uint32_t orders_done;
+    // Fase 5, blocco 3.
+    farm_auction auction;
+    farm_vendor vendor;
+    farm_barters barter;
+    farm_contest contest;
+    uint16_t medals[3];     // ori, argenti e bronzi dei concorsi
 } farm;
 
 typedef enum {

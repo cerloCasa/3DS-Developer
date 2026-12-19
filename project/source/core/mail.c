@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "away.h"
 #include "farmrom.h"
 
 bool mail_has_prize(const farm_mail *m) {
@@ -58,7 +59,17 @@ mail_claim_result mail_claim(farm *f, const farmdata *fd, const gamedata *gd, un
     farm_mail *m = &f->mail[idx];
     m->read = true;
     if (!mail_has_prize(m)) return MAIL_CLAIM_NOTHING;
-    if (m->species) {
+    if (m->species && (m->stars & MAIL_FLAG_EGG)) {
+        // Uovo (asta o venditore ambulante): IV dal PID.
+        if (farm_beds_used(f) >= farm_beds(f, fd)) return MAIL_CLAIM_NO_BED;
+        uint8_t ivs[6];
+        uint32_t h = mix(m->pid ^ 0x45474721u);
+        for (int k = 0; k < 6; k++) ivs[k] = (uint8_t)((h >> (k * 5)) & 31);
+        int x = away_new_egg(f, fd, gd, m->species, m->pid, ivs);
+        if (x < 0) return MAIL_CLAIM_ARGS;
+        if (m->stars & MAIL_FLAG_SHINY) f->mons[x].flags |= FARM_MON_SHINY;
+        if (mon) *mon = x;
+    } else if (m->species) {
         if (farm_beds_used(f) >= farm_beds(f, fd)) return MAIL_CLAIM_NO_BED;
         // IV del leggendario: tre statistiche perfette, le altre dal PID.
         uint8_t ivs[6];
@@ -74,7 +85,7 @@ mail_claim_result mail_claim(farm *f, const farmdata *fd, const gamedata *gd, un
         if (mon) *mon = x;
     }
     f->money += m->money;
-    if (m->res >= 0 && m->qty) farm_stock_add(&f->stock, m->res, m->stars ? m->stars : 1, m->qty);
+    if (m->res >= 0 && m->qty) farm_stock_add(&f->stock, m->res, m->stars >= 1 && m->stars <= 3 ? m->stars : 1, m->qty);
     m->claimed = true;
     return MAIL_CLAIM_OK;
 }

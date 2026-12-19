@@ -1,0 +1,21 @@
+# Testi della Gazzetta della fattoria. Colonne separate da tab:
+# tipo (consiglio, notizia)	testo_it	testo_en
+# Nelle notizie {nome} diventa il nome di un Pokemon della fattoria.
+consiglio	Vendi tante risorse diverse: il mercato paga meno chi porta sempre la stessa cosa.	Sell many different goods: the market pays less to those who always bring the same thing.
+consiglio	Un Pokémon che lavora sempre nello stesso posto diventa un vero esperto.	A Pokémon that always works in the same place becomes a true expert.
+consiglio	Le stelle contano: gli ordini migliori le chiedono e il mercato le paga di più.	Stars matter: the best orders ask for them and the market pays more for them.
+consiglio	Un deposito pieno ferma il lavoro. Passa a raccogliere spesso!	A full deposit stops the work. Collect often!
+consiglio	Il cibo preferito rimette in forze il doppio. Il gusto dipende dalla natura.	A favourite food restores twice the energy. The taste depends on the nature.
+consiglio	La domenica c'è la fiera: i prezzi salgono e arriva un cliente con un ordine grande.	On Sundays there is the fair: prices go up and a customer brings a big order.
+consiglio	I clienti affezionati pagano di più e prima o poi fanno un regalo.	Loyal customers pay more and sooner or later give a present.
+consiglio	Due Pokémon che lavorano spesso insieme diventano amici e rendono di più.	Two Pokémon that often work together become friends and work better.
+consiglio	Un contratto rotto non si recupera: consegna ogni settimana.	A broken contract cannot be saved: deliver every week.
+consiglio	All'asta nessuno vede le offerte degli altri: offri quanto vale per te.	At the auction nobody sees the other bids: offer what it is worth to you.
+notizia	{nome} è stato visto ballare sotto la pioggia dietro il fienile.	{nome} was seen dancing in the rain behind the barn.
+notizia	{nome} giura di aver visto una Bacca grande come un'anguria.	{nome} swears it saw a Berry as big as a watermelon.
+notizia	Mistero in fattoria: chi ha mangiato la merenda del fattore? {nome} non commenta.	Mystery on the farm: who ate the farmer's snack? {nome} declines to comment.
+notizia	{nome} ha imparato a contare fino a tre. Il quattro resta un problema.	{nome} has learned to count to three. Four is still a problem.
+notizia	Record di sbadigli: {nome} ne ha fatti diciassette in un'ora.	Yawning record: {nome} did seventeen in one hour.
+notizia	{nome} ha trovato un sasso a forma di cuore e non lo lascia più.	{nome} found a heart-shaped stone and won't let go of it.
+notizia	I visitatori chiedono un autografo a {nome}. Per ora firma con l'impronta.	Visitors ask {nome} for an autograph. For now it signs with a footprint.
+notizia	{nome} ha deciso che il secchio dell'acqua è il suo nuovo cappello.	{nome} has decided that the water bucket is its new hat.

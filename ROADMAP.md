@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocchi 1 e 2 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate, fase 5 in corso (blocchi 1, 2 e 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1144,6 +1144,33 @@ Scelte del blocco 2:
   - una settimana saltata rompe il contratto: arriva una lettera e le consegne fatte restano pagate.
 - **Posta** (`core/mail.c`): fino a 50 lettere. Quando è piena se ne va la più vecchia letta e senza premi, poi la più vecchia letta, poi la più vecchia. I premi (₽, risorse con stelle, leggendari) si ritirano dalla lettera. Anche le ricompense del soccorso ora arrivano per posta; i punti reputazione arrivano subito.
 - **File**: nuove sezioni `ORDR`, `CLNT`, `CTRT`, `MAIL` e `LEGC`. Il prestito ha in coda la chiave del suo cliente. Un ordine il cui cliente o prodotto non esiste più nei TSV si scarta.
+
+Scelte del blocco 3:
+
+- **Gazzetta** (`core/gazette.c`, testi in `gazzetta.tsv`):
+  - non si salva: ogni numero è calcolato dai semi della data e dallo stato della partita. Esce alle 6, e prima vale quello del giorno prima;
+  - tendenze: le 3 risorse che la fattoria sa fare con il cambio più forte fra il prezzo di oggi e quello di domani;
+  - meteo di oggi, più 3 giorni con la Torre meteo posseduta;
+  - voci su fiera, venditore ambulante (il giorno prima e il giorno stesso), asta (sabato e domenica, con l'anteprima dei lotti senza le offerte degli NPC) e cliente speciale (se arriva entro 3 giorni);
+  - il prodotto del concorso, annunciato il lunedì;
+  - un consiglio e una notizia buffa con il nome di un Pokémon della fattoria al posto di `{nome}`. I numeri vecchi nel Registro degli eventi arrivano con la fase 8.
+- **Asta** (`core/trade.c`):
+  - 3 lotti diversi dal seme della settimana, fra Fossili, Perle, Cristalli e Polvere di stella a 3 stelle, una pietra, 2 Caramelle Rare e un uovo cromatico garantito (con la ROM, valore 6.000 ₽);
+  - si offre la domenica fino alle 20 e si può solo rilanciare. I ₽ si tolgono subito;
+  - il miglior NPC offre da 0,9 a 1,49 volte il valore e vince a parità;
+  - alle 20 arrivano per posta il lotto vinto, oppure l'offerta restituita. Se un lotto sparisce dai TSV l'offerta torna indietro.
+- **Venditore ambulante**:
+  - 1 o 2 visite a settimana in giorni diversi, dalle 9 alle 16, per 4 ore;
+  - vende 4–6 cose fra Cristalli, strumenti, consumabili e oggetti (pietre, Caramelle Rare, Filo Rosso…), con un limite di 1–5 (1–2 per gli oggetti), a ×3,6–×4,5 il prezzo base: sempre sopra il prezzo d'acquisto del mercato;
+  - nel 25% delle visite c'è anche un uovo di una forma base qualsiasi (3.000–8.000 ₽), che arriva per posta;
+  - le sementi rare e gli appunti delle ricette segrete arrivano con la fase 6.
+- **Baratto**: 2–3 scambi al giorno, fissati alla prima occhiata del giorno. Si dà una risorsa che la fattoria sa fare e se ne riceve un'altra a 1 stella, per un valore fra il 75% e il 90% (prezzi base). Ogni scambio si fa una volta.
+- **Concorsi**:
+  - il lunedì esce un prodotto dei laboratori (cibo o materiale) e 3 rivali da 140 a 259 punti;
+  - entro domenica alle 21 si consegnano le 5 unità migliori del magazzino. Punteggio: stelle × 20 + livello del luogo che lo produce × 10;
+  - oro, argento o bronzo valgono 2.000, 1.000 o 500 ₽ × (1 + reputazione/5), 5, 3 o 2 punti reputazione e una medaglia. Il quarto posto riceve solo la lettera.
+- **Posta**: nuove lettere per asta vinta, offerta restituita, uovo del venditore e concorso. Le uova si accolgono dalla lettera, se c'è un letto (cromatico per l'asta).
+- **File**: nuove sezioni `AUCT`, `VEND`, `BART` e `CONT` (con le medaglie).
 
 ## Fasi
 

@@ -60,6 +60,8 @@ orders_status orders_deliver(farm *f, const farmdata *fd, unsigned slot, int64_t
 
 // --- Contratti -------------------------------------------------------------------------
 int32_t orders_week(int64_t minute); // numero della settimana (da lunedi')
+// Giorno del mese da cui puo' arrivare il cliente speciale (alle 9).
+unsigned orders_legend_day(int year, int month);
 typedef enum {
     CONTRACT_OK = 0,
     CONTRACT_NONE,        // nessuna proposta o nessun contratto attivo

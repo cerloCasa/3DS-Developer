@@ -247,22 +247,31 @@ static void add_gift(farm *f, farm_gift_kind kind, unsigned species, unsigned le
     rep->gifts_lost++; // nessun posto: il regalo va perso
 }
 
+unsigned away_base_species(const farmdata *fd, const gamedata *gd, uint32_t types, uint32_t seed) {
+    return gift_species(fd, gd, types, seed);
+}
+
+int away_new_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned species, uint32_t pid, const uint8_t ivs[6]) {
+    const farmrom *r = (const farmrom *)fd->rom;
+    int m = farm_add_internal(f, gd, (uint16_t)species, 1, pid, ivs);
+    if (m < 0) return -1;
+    farm_mon *x = &f->mons[m];
+    x->flags |= FARM_MON_EGG;
+    unsigned cycles = r && r->egg_cycles[species] ? r->egg_cycles[species] : 20;
+    x->egg_left = (uint16_t)(cycles * 60u);
+    return m;
+}
+
 farm_action away_gift_accept(farm *f, const farmdata *fd, const gamedata *gd, unsigned k, int *mon) {
     if (k >= FARM_GIFTS || f->gifts[k].kind == GIFT_NONE) return ACT_WRONG_ITEM;
     const farmrom *r = (const farmrom *)fd->rom;
     if (!r) return ACT_NO_ROM;
     if (farm_beds_used(f) >= farm_beds(f, fd)) return ACT_NO_BED;
     farm_gift g = f->gifts[k];
-    int m = farm_add_internal(f, gd, g.species, g.kind == GIFT_EGG ? 1 : g.level, g.pid, g.ivs);
+    int m = g.kind == GIFT_EGG ? away_new_egg(f, fd, gd, g.species, g.pid, g.ivs)
+                               : farm_add_internal(f, gd, g.species, g.level, g.pid, g.ivs);
     if (m < 0) return ACT_WRONG_ITEM;
-    farm_mon *x = &f->mons[m];
-    if (g.kind == GIFT_EGG) {
-        x->flags |= FARM_MON_EGG;
-        unsigned cycles = r->egg_cycles[g.species] ? r->egg_cycles[g.species] : 1;
-        x->egg_left = (uint16_t)(cycles * 60u);
-    } else {
-        farmrom_initial_moves(r, g.species, g.level, x->moves);
-    }
+    if (g.kind != GIFT_EGG) farmrom_initial_moves(r, g.species, g.level, f->mons[m].moves);
     memset(&f->gifts[k], 0, sizeof(f->gifts[k]));
     if (mon) *mon = m;
     return ACT_OK;

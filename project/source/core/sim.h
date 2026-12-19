@@ -86,6 +86,8 @@ typedef struct {
     uint16_t orders_new;        // ordini arrivati (normali, fiera, cliente speciale)
     uint16_t orders_expired;
     uint16_t contracts_broken;
+    uint8_t auctions_won;       // lotti vinti all'asta della domenica
+    uint8_t contest_rank;       // posto al concorso chiuso (1..4, 0 = nessuno)
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

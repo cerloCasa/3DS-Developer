@@ -15,6 +15,8 @@
 #include "market.h"
 #include "mail.h"
 #include "orders.h"
+#include "gazette.h"
+#include "trade.h"
 #include "farmdata.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -2652,6 +2654,302 @@ static void test_mail_and_file(void) {
     farm_free(&f);
 }
 
+// --- Fase 5, blocco 3: Gazzetta, asta, venditore, baratto, concorsi -----------------------
+
+// Primo minuto dopo `from` con quel giorno della settimana e quell'ora.
+static int64_t next_at(int64_t from, int wday, int hour) {
+    for (int64_t t = from - from % 60 + 60;; t += 60) {
+        sim_date d;
+        sim_date_from_minutes(t, &d);
+        if (d.wday == wday && d.hour == hour && d.minute == 0) return t;
+    }
+}
+
+static void test_gazette(void) {
+    printf("Gazzetta\n");
+    CHECK(FD.tip_count >= 5 && FD.news_count >= 5, "gazzetta.tsv");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    sim_advance(&f, &FD, &GD, T0 + 60, NULL);
+    gazette g, h;
+    int64_t morning = T0 / SIM_MINUTES_PER_DAY * SIM_MINUTES_PER_DAY + 7 * 60;
+    gazette_build(&f, &FD, &GD, morning, &g);
+    gazette_build(&f, &FD, &GD, morning + 21 * 60, &h); // 4 del mattino dopo: ancora lo stesso numero
+    CHECK(!memcmp(&g, &h, sizeof(g)), "il numero cambia alle 6");
+    gazette_build(&f, &FD, &GD, morning + 23 * 60, &h);
+    CHECK(h.date.day != g.date.day, "numero nuovo alle 6");
+    CHECK(g.weather == sim_weather_for(g.date.year, g.date.month, g.date.day) && !g.forecast_n, "meteo, senza Torre");
+    CHECK(g.trend_n >= 1 && g.trend_res[0] == R("bacche"), "tendenza delle Bacche");
+    sim_date d1;
+    sim_date_from_minutes(morning + SIM_MINUTES_PER_DAY, &d1);
+    float ratio = market_factor(&FD, R("bacche"), &d1) / market_factor(&FD, R("bacche"), &g.date);
+    CHECK(g.trend[0] > ratio - 1e-4f && g.trend[0] < ratio + 1e-4f, "tendenza = prezzo di domani / oggi");
+    CHECK(g.tip >= 0 && g.news >= 0 && g.news_mon, "consiglio e notizia");
+    char txt[300];
+    CHECK(gazette_news_text(&f, &FD, &g, LANG_IT, txt, sizeof(txt)) && !strstr(txt, "{nome}") &&
+          strstr(txt, f.mons[farm_mon_find(&f, g.news_mon)].nickname), "notizia: %s", txt);
+    f.places[P("torre")].owned = true;
+    gazette_build(&f, &FD, &GD, morning, &g);
+    CHECK(g.forecast_n == 3 && g.forecast[0] == sim_weather_for(d1.year, d1.month, d1.day), "previsioni della Torre");
+
+    // Sabato: fiera e asta domani, con l'anteprima dei lotti (senza le offerte degli NPC).
+    int64_t sat = next_at(T0, 6, 7);
+    gazette_build(&f, &FD, &GD, sat, &g);
+    CHECK(g.fair_tomorrow && g.auction_tomorrow && !g.fair_today, "fiera e asta domani");
+    farm_lot lots[FARM_LOTS];
+    trade_auction_lots(&FD, &GD, orders_week(sat), lots);
+    for (unsigned k = 0; k < FARM_LOTS; k++)
+        CHECK(g.lots[k].kind == lots[k].kind && g.lots[k].res == lots[k].res && !g.lots[k].rival, "anteprima del lotto %u", k);
+    // Venditore: annunciato il giorno prima.
+    unsigned announced = 0, visits = 0;
+    for (int day = 0; day < 28; day++) {
+        int64_t t = morning + (int64_t)day * SIM_MINUTES_PER_DAY;
+        gazette_build(&f, &FD, &GD, t, &g);
+        int64_t st[2];
+        unsigned n = trade_vendor_visits(t + SIM_MINUTES_PER_DAY, st);
+        bool tomorrow = false;
+        for (unsigned k = 0; k < n; k++) tomorrow |= st[k] / SIM_MINUTES_PER_DAY == t / SIM_MINUTES_PER_DAY + 1;
+        CHECK(g.vendor_tomorrow == tomorrow, "annuncio del venditore");
+        announced += g.vendor_tomorrow;
+        visits += g.vendor_today;
+    }
+    CHECK(announced >= 4 && visits >= 4, "%u annunci, %u visite in 4 settimane", announced, visits);
+    // Voce sul cliente speciale.
+    f.reputation = 7;
+    sim_date dd;
+    sim_date_from_minutes(morning, &dd);
+    unsigned lday = orders_legend_day(dd.year, dd.month);
+    int64_t before = morning + (int64_t)((int)lday - 2 - dd.day) * SIM_MINUTES_PER_DAY;
+    gazette_build(&f, &FD, &GD, before, &g);
+    if (lday > (unsigned)dd.day + 2) CHECK(g.legend_rumor, "voce sulla Viaggiatrice");
+    f.legend_month = dd.year * 12 + dd.month - 1;
+    gazette_build(&f, &FD, &GD, before, &g);
+    CHECK(!g.legend_rumor, "nessuna voce se e' gia' passata");
+    farm_free(&f);
+}
+
+static void test_auction(void) {
+    printf("asta della domenica\n");
+    farm_lot a[FARM_LOTS], b[FARM_LOTS];
+    for (int32_t w = 100; w < 140; w++) {
+        trade_auction_lots(&FD, &GD, w, a);
+        trade_auction_lots(&FD, &GD, w, b);
+        CHECK(!memcmp(a, b, sizeof(a)), "lotti fissi per la settimana");
+        for (unsigned k = 0; k < FARM_LOTS; k++) {
+            CHECK(a[k].kind && a[k].value && a[k].rival >= a[k].value * 9 / 10 && a[k].rival < a[k].value * 3 / 2,
+                  "lotto %u: valore %u, rivale %u", k, a[k].value, a[k].rival);
+            for (unsigned j = 0; j < k; j++)
+                CHECK(a[j].kind != a[k].kind || a[j].res != a[k].res, "lotti diversi");
+        }
+    }
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int64_t sat = next_at(T0, 6, 10), sun = next_at(T0, 0, 10);
+    sim_advance(&f, &FD, &GD, sat, NULL);
+    f.money = 1000000;
+    CHECK(trade_bid(&f, &FD, &GD, 0, 100, sat) == TRADE_CLOSED, "il sabato no");
+    sim_advance(&f, &FD, &GD, sun, NULL);
+    farm_lot l0 = f.auction.lots[0], l1 = f.auction.lots[1];
+    CHECK(trade_bid(&f, &FD, &GD, 0, l0.rival + 1, sun) == TRADE_OK && f.money == 1000000 - (int64_t)l0.rival - 1,
+          "offerta: ₽ tolti subito");
+    CHECK(trade_bid(&f, &FD, &GD, 0, l0.rival, sun) == TRADE_LOW_BID, "offerta piu' bassa");
+    CHECK(trade_bid(&f, &FD, &GD, 1, l1.rival, sun) == TRADE_OK, "offerta pari al rivale: perde");
+    CHECK(trade_bid(&f, &FD, &GD, 3, 10, sun) == TRADE_ARGS, "lotto inesistente");
+    int64_t keep = f.money;
+    f.money = 5;
+    CHECK(trade_bid(&f, &FD, &GD, 2, 100, sun) == TRADE_NO_MONEY, "senza soldi");
+    f.money = keep;
+    sim_report rep;
+    unsigned mails = f.mail_count;
+    sim_advance(&f, &FD, &GD, sun + 10 * 60, &rep); // fino alle 20
+    CHECK(rep.auctions_won == 1 && f.auction.resolved && f.mail_count == mails + 2, "asta chiusa");
+    CHECK(trade_bid(&f, &FD, &GD, 2, 100, f.last_seen) == TRADE_CLOSED, "dopo le 20");
+    farm_mail *won = &f.mail[mails], *lost = &f.mail[mails + 1];
+    CHECK(won->kind == MAIL_AUCTION_WON && lost->kind == MAIL_AUCTION_LOST && lost->money == l1.rival, "lettere");
+    CHECK(mail_claim(&f, &FD, &GD, mails + 1, NULL) == MAIL_CLAIM_OK && f.money == keep + (int64_t)l1.rival,
+          "offerta restituita");
+    int mon;
+    CHECK(mail_claim(&f, &FD, &GD, mails, &mon) == MAIL_CLAIM_OK, "lotto ritirato");
+    if (l0.kind == LOT_EGG)
+        CHECK(mon >= 0 && farm_mon_is_egg(&f.mons[mon]) && (f.mons[mon].flags & FARM_MON_SHINY), "uovo cromatico");
+    else
+        CHECK(farm_stock_count_stars(&f.stock, l0.res, l0.stars) >= l0.qty, "risorse del lotto");
+    farm_free(&f);
+
+    // Uovo cromatico garantito (con la ROM): si accoglie dalla lettera.
+    farm_mail m = {.kind = MAIL_AUCTION_WON, .client = -1, .res = -1, .species = (uint16_t)species_id("Eevee"),
+                   .stars = MAIL_FLAG_EGG | MAIL_FLAG_SHINY, .pid = 77};
+    farm_new(&f, &FD, &GD, T0);
+    mail_post(&f, &m);
+    CHECK(mail_claim(&f, &FD, &GD, 0, &mon) == MAIL_CLAIM_OK && farm_mon_is_egg(&f.mons[mon]) &&
+          (f.mons[mon].flags & FARM_MON_SHINY) && f.mons[mon].egg_left > 0, "uovo dalla lettera");
+    farm_free(&f);
+}
+
+static void test_vendor(void) {
+    printf("venditore ambulante\n");
+    unsigned eggs = 0, seen = 0;
+    for (int w = 0; w < 30; w++) {
+        int64_t t = T0 + (int64_t)w * 7 * SIM_MINUTES_PER_DAY;
+        int64_t st[2];
+        unsigned n = trade_vendor_visits(t, st);
+        CHECK(n >= 1 && n <= 2, "%u visite", n);
+        for (unsigned k = 0; k < n; k++) {
+            sim_date d;
+            sim_date_from_minutes(st[k], &d);
+            CHECK(orders_week(st[k]) == orders_week(t) && d.hour >= 9 && d.hour <= 16 && !d.minute, "visita");
+            if (k) CHECK(st[k] / SIM_MINUTES_PER_DAY != st[0] / SIM_MINUTES_PER_DAY, "giorni diversi");
+        }
+        farm f;
+        farm_new(&f, &FD, &GD, T0);
+        vendor_view v;
+        trade_vendor(&f, &FD, &GD, st[0] - 1, &v);
+        CHECK(!v.present, "non ancora arrivato");
+        trade_vendor(&f, &FD, &GD, st[0] + 10, &v);
+        CHECK(v.present && v.n >= 4 && v.n <= FARM_VENDOR_ITEMS && v.end == st[0] + 240, "presente %u cose", v.n);
+        for (unsigned k = 0; k < v.n; k++) {
+            const vendor_item *it = &v.items[k];
+            if (it->kind == VENDOR_EGG) {
+                eggs++;
+                continue;
+            }
+            seen++;
+            CHECK(it->price * 100 >= FD.res[it->res].price * 360u && it->limit >= 1, "prezzo da x3,6");
+            sim_date d;
+            sim_date_from_minutes(st[0], &d);
+            CHECK(market_price(&FD, it->res, 1, &d) * 1.0f < it->price, "rivendibile con profitto");
+        }
+        // Acquisto.
+        f.money = 1000000;
+        unsigned item = v.items[0].kind == VENDOR_EGG && v.n > 1 ? 1 : 0;
+        unsigned limit = v.items[item].limit;
+        CHECK(trade_vendor_buy(&f, &FD, &GD, item, limit + 1, st[0] + 10) == TRADE_SOLD_OUT, "oltre il limite");
+        CHECK(trade_vendor_buy(&f, &FD, &GD, item, limit, st[0] + 10) == TRADE_OK &&
+              f.money == 1000000 - (int64_t)limit * v.items[item].price, "acquisto");
+        CHECK(trade_vendor_left(&f, &v, item) == 0 && trade_vendor_buy(&f, &FD, &GD, item, 1, st[0] + 20) == TRADE_SOLD_OUT,
+              "esaurito");
+        CHECK(trade_vendor_buy(&f, &FD, &GD, item, 1, st[0] + 240) == TRADE_CLOSED, "se ne e' andato");
+        if (v.items[0].kind == VENDOR_EGG) {
+            unsigned mails = f.mail_count;
+            CHECK(trade_vendor_buy(&f, &FD, &GD, 0, 1, st[0] + 10) == TRADE_OK && f.mail_count == mails + 1 &&
+                  f.mail[mails].kind == MAIL_VENDOR_EGG && (f.mail[mails].stars & MAIL_FLAG_EGG), "uovo per posta");
+        }
+        farm_free(&f);
+    }
+    printf("  %u oggetti e %u uova in 30 settimane\n", seen, eggs);
+    CHECK(!FD.rom || eggs > 0, "nessun uovo con la ROM");
+    if (FD.rom) {
+        unsigned egg_lots = 0;
+        farm_lot l[FARM_LOTS];
+        for (int32_t w = 100; w < 160; w++) {
+            trade_auction_lots(&FD, &GD, w, l);
+            for (unsigned k = 0; k < FARM_LOTS; k++)
+                if (l[k].kind == LOT_EGG) {
+                    egg_lots++;
+                    CHECK(l[k].species && !fd_is_legend(&FD, l[k].species) && l[k].value == 6000, "uovo all'asta");
+                }
+        }
+        printf("  %u uova all'asta in 60 settimane\n", egg_lots);
+        CHECK(egg_lots > 5, "uova all'asta");
+    }
+}
+
+static void test_barter(void) {
+    printf("baratto\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    for (int day = 0; day < 30; day++) {
+        int64_t t = T0 + (int64_t)day * SIM_MINUTES_PER_DAY;
+        trade_barter_refresh(&f, &FD, t);
+        CHECK(f.barter.n >= 2 && f.barter.n <= 3, "%u scambi", f.barter.n);
+        for (unsigned k = 0; k < f.barter.n; k++) {
+            const farm_barter *o = &f.barter.offers[k];
+            float give = (float)o->give_qty * FD.res[o->give].price, get = (float)o->get_qty * FD.res[o->get].price;
+            CHECK(orders_can_make(&f, &FD, o->give) && o->give != o->get, "si da' cio' che la fattoria fa");
+            CHECK(get <= give * 0.9f + 0.01f && get >= give * 0.75f, "si riceve il 90%%: %.0f per %.0f", get, give);
+        }
+    }
+    int64_t t = T0 + 31 * SIM_MINUTES_PER_DAY;
+    trade_barter_refresh(&f, &FD, t);
+    farm_barter o = f.barter.offers[0];
+    CHECK(trade_barter_accept(&f, &FD, 0, t) == TRADE_NO_STOCK, "senza merce");
+    farm_stock_add(&f.stock, o.give, 2, o.give_qty);
+    CHECK(trade_barter_accept(&f, &FD, 0, t) == TRADE_OK && farm_stock_count(&f.stock, o.get) == o.get_qty &&
+          !farm_stock_count(&f.stock, o.give), "scambio");
+    CHECK(trade_barter_accept(&f, &FD, 0, t) == TRADE_DONE, "una volta al giorno");
+    trade_barter_refresh(&f, &FD, t + SIM_MINUTES_PER_DAY);
+    CHECK(!f.barter.offers[0].taken, "offerte nuove a mezzanotte");
+    farm_free(&f);
+}
+
+static void test_contest(void) {
+    printf("concorsi settimanali\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int64_t mon = next_at(T0, 1, 9);
+    sim_advance(&f, &FD, &GD, mon, NULL);
+    farm_contest *c = &f.contest;
+    CHECK(c->week == orders_week(mon) && c->res >= 0 && fd_recipe_find(&FD, -1, -1) == -1, "prodotto della settimana");
+    for (unsigned k = 0; k < 3; k++) CHECK(c->rivals[k] >= 140 && c->rivals[k] < 260, "rivale %u", c->rivals[k]);
+    CHECK(trade_contest_deliver(&f, &FD, mon) == TRADE_NO_STOCK, "senza prodotti");
+    farm_stock_add(&f.stock, c->res, 3, 4);
+    farm_stock_add(&f.stock, c->res, 1, 3);
+    unsigned score = trade_contest_preview(&f, &FD);
+    CHECK(score == (4 * 3 + 1) * 20 + 10, "punteggio %u: le 5 migliori", score);
+    CHECK(trade_contest_deliver(&f, &FD, mon) == TRADE_OK && c->score == score && farm_stock_count(&f.stock, c->res) == 2,
+          "consegna");
+    CHECK(trade_contest_deliver(&f, &FD, mon) == TRADE_DONE, "una consegna a settimana");
+    unsigned rank = 1;
+    for (unsigned k = 0; k < 3; k++) rank += c->rivals[k] >= score;
+    sim_report rep;
+    int64_t sun = next_at(mon, 0, 21);
+    unsigned mails = f.mail_count;
+    sim_advance(&f, &FD, &GD, sun, &rep);
+    CHECK(rep.contest_rank == rank && f.contest.resolved, "posto %u", rep.contest_rank);
+    int letter = -1;
+    for (unsigned k = mails; k < f.mail_count; k++)
+        if (f.mail[k].kind == MAIL_CONTEST) letter = (int)k;
+    CHECK(letter >= 0 && f.mail[letter].param == rank, "lettera del concorso");
+    if (rank <= 3) CHECK(f.medals[rank - 1] == 1 && mail_has_prize(&f.mail[letter]), "medaglia e premio");
+    // Settimana dopo, 5 unita' a 3 stelle con il laboratorio al livello 3: oro sicuro.
+    int64_t mon2 = next_at(sun, 1, 9);
+    sim_advance(&f, &FD, &GD, mon2, NULL);
+    unsigned gold = f.medals[0];
+    for (unsigned k = 0; k < FD.recipe_count; k++)
+        if (FD.recipes[k].product == c->res) f.places[FD.recipes[k].place].owned = true, f.places[FD.recipes[k].place].level = 3;
+    farm_stock_add(&f.stock, c->res, 3, 5);
+    CHECK(trade_contest_deliver(&f, &FD, mon2) == TRADE_OK && c->score >= 300 + 30, "punteggio alto %u", c->score);
+    sim_advance(&f, &FD, &GD, next_at(mon2, 0, 22), &rep);
+    CHECK(rep.contest_rank == 1 && f.medals[0] == gold + 1, "oro");
+    CHECK(trade_contest_deliver(&f, &FD, f.last_seen) == TRADE_CLOSED, "chiuso la domenica sera");
+    farm_free(&f);
+}
+
+static void test_week_file(void) {
+    printf("asta, baratto e concorso nel file\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int64_t sun = next_at(T0, 0, 10);
+    sim_advance(&f, &FD, &GD, sun, NULL);
+    f.money = 100000;
+    trade_bid(&f, &FD, &GD, 1, 1234, sun);
+    f.barter.offers[0].taken = true;
+    f.contest.delivered = true;
+    f.contest.score = 222;
+    f.medals[2] = 4;
+    f.vendor.visit = sun - 100;
+    f.vendor.bought[3] = 2;
+    char path[300];
+    snprintf(path, sizeof(path), "%s/settimana.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK, "file");
+    CHECK(same_state(&f, &g), "stato identico");
+    CHECK(g.auction.lots[1].bid == 1234 && g.barter.offers[0].taken && g.contest.score == 222 && g.medals[2] == 4 &&
+          g.vendor.bought[3] == 2, "valori");
+    farm_free(&g);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -2700,6 +2998,12 @@ int main(int argc, char **argv) {
     test_fair_and_legend();
     test_contract();
     test_mail_and_file();
+    test_gazette();
+    test_auction();
+    test_vendor();
+    test_barter();
+    test_contest();
+    test_week_file();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto
@@ -2708,6 +3012,7 @@ int main(int argc, char **argv) {
         test_fossils();
         test_items();
         test_records();
+        test_vendor(); // con la ROM: anche le uova
         FD.rom = NULL;
         farmrom_free(&FROM);
         gbarom_close(&ROM);

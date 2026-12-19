@@ -55,3 +55,7 @@ void away_gift_decline(farm *f, unsigned k);
 
 // Tipi della specie come bit (numerazione CFRU).
 uint32_t away_species_types(const gamedata *gd, unsigned species);
+// Forma base allevabile a caso con uno dei tipi (serve la ROM: 0 senza).
+unsigned away_base_species(const farmdata *fd, const gamedata *gd, uint32_t types, uint32_t seed);
+// Uovo interno di livello 1 (cicli dalla ROM, 20 senza). Restituisce l'indice o -1.
+int away_new_egg(farm *f, const farmdata *fd, const gamedata *gd, unsigned species, uint32_t pid, const uint8_t ivs[6]);
