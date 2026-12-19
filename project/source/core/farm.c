@@ -109,9 +109,15 @@ void farm_stock_free(farm_stock *s) {
     memset(s, 0, sizeof(*s));
 }
 
-unsigned farm_capacity(const farm *f, int place) {
+unsigned farm_capacity(const farm *f, const farmdata *fd, int place) {
     if (place < 0 || (unsigned)place >= f->place_count) return 0;
-    return fd_level_capacity(f->places[place].level);
+    unsigned cap = fd_level_capacity(f->places[place].level);
+    if (fd && fd->places[place].kind == PLACE_FIELD) {
+        int silo = fd_place_find(fd, "silo");
+        if (silo >= 0 && (unsigned)silo < f->place_count && f->places[silo].owned)
+            cap += cap * 25u * f->places[silo].level / 100u;
+    }
+    return cap;
 }
 
 uint32_t farm_collect(farm *f, int place) {
@@ -297,26 +303,44 @@ unsigned farm_place_workers(const farm *f, int place) {
     return n;
 }
 
-bool farm_is_daycare(const farmdata *fd, int place) {
-    return place >= 0 && (unsigned)place < fd->place_count && !strcmp(fd->places[place].key, "pensione");
+farm_service_kind farm_service_of(const farmdata *fd, int place) {
+    if (place < 0 || (unsigned)place >= fd->place_count || fd->places[place].kind != PLACE_SERVICE) return SERVICE_NONE;
+    const char *k = fd->places[place].key;
+    if (!strcmp(k, "pensione")) return SERVICE_DAYCARE;
+    if (!strcmp(k, "terme")) return SERVICE_SPA;
+    if (!strcmp(k, "palestra")) return SERVICE_GYM;
+    if (!strcmp(k, "scuola")) return SERVICE_SCHOOL;
+    return SERVICE_NONE;
 }
+
+bool farm_is_daycare(const farmdata *fd, int place) { return farm_service_of(fd, place) == SERVICE_DAYCARE; }
 
 unsigned farm_place_slots(const farm *f, const farmdata *fd, int place) {
     if (place < 0 || (unsigned)place >= f->place_count || !f->places[place].owned) return 0;
     unsigned lvl = f->places[place].level;
-    if (farm_is_daycare(fd, place)) return 2 * (lvl < 1 ? 1 : lvl > FARM_DAYCARE_MAX ? FARM_DAYCARE_MAX : lvl);
+    lvl = lvl < 1 ? 1 : lvl > FD_MAX_LEVEL ? FD_MAX_LEVEL : lvl;
+    switch (farm_service_of(fd, place)) {
+    case SERVICE_DAYCARE:
+    case SERVICE_SCHOOL: return 2 * lvl;
+    case SERVICE_SPA:
+    case SERVICE_GYM: return fd_level_slots(lvl);
+    default: break;
+    }
     if (fd->places[place].kind == PLACE_SERVICE) return 0;
     return fd_level_slots(lvl);
 }
 
 farm_assign_result farm_assign(farm *f, const farmdata *fd, unsigned mon, int place, unsigned slot) {
     if (mon >= f->mon_count || place < 0 || (unsigned)place >= f->place_count) return ASSIGN_NOT_OWNED;
-    bool daycare = farm_is_daycare(fd, place);
-    if (fd->places[place].kind == PLACE_SERVICE && !daycare) return ASSIGN_NOT_WORK;
+    farm_service_kind sk = farm_service_of(fd, place);
+    bool daycare = sk == SERVICE_DAYCARE;
+    if (fd->places[place].kind == PLACE_SERVICE && sk == SERVICE_NONE) return ASSIGN_NOT_WORK;
     const farm_place *p = &f->places[place];
     if (!p->owned) return ASSIGN_NOT_OWNED;
     if (farm_mon_is_away(&f->mons[mon])) return ASSIGN_AWAY;
-    if (daycare && (farm_mon_is_egg(&f->mons[mon]) || f->mons[mon].origin == MON_LOAN)) return ASSIGN_NOT_HERE;
+    // Uova solo nei posti di lavoro; i prestiti non vanno in pensione, in Palestra o a Scuola.
+    if (sk != SERVICE_NONE && farm_mon_is_egg(&f->mons[mon])) return ASSIGN_NOT_HERE;
+    if (sk != SERVICE_NONE && sk != SERVICE_SPA && f->mons[mon].origin == MON_LOAN) return ASSIGN_NOT_HERE;
     if (daycare && !fd->rom) return ASSIGN_NO_ROM;
     if (slot >= farm_place_slots(f, fd, place)) return ASSIGN_NO_SLOT;
     int other = farm_slot_mon(f, place, slot);
@@ -615,6 +639,13 @@ static uint16_t species_by_name(const gamedata *gd, const char *name, uint16_t f
     return fallback;
 }
 
+void farm_services_reset(farm_services *sv) {
+    memset(sv, 0, sizeof(*sv));
+    for (unsigned k = 0; k < FD_MAX_LEVEL; k++) sv->school_place[k] = -1;
+    for (unsigned k = 0; k < FARM_STALLS; k++) sv->stalls[k].res = -1;
+    for (unsigned k = 0; k < FARM_SHIPS; k++) sv->ships[k].res = -1;
+}
+
 bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     memset(f, 0, sizeof(*f));
     f->created = f->last_seen = now;
@@ -627,6 +658,7 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->contest.res = -1;
     f->town.level = 1;
     f->town.work = -1;
+    farm_services_reset(&f->sv);
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1146,6 +1178,38 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    s = sec_begin(&b, "SERV");
+    {
+        const farm_services *v = &f->sv;
+        w32(&b, (uint32_t)v->spa_day);
+        w8(&b, FD_MAX_LEVEL);
+        for (unsigned k = 0; k < FD_MAX_LEVEL; k++) {
+            w64(&b, v->gym_fed[k]);
+            wkey(&b, v->school_place[k] >= 0 ? place_key(fd, v->school_place[k]) : "");
+        }
+        w8(&b, FARM_STALLS);
+        for (unsigned k = 0; k < FARM_STALLS; k++) {
+            wkey(&b, v->stalls[k].res >= 0 ? res_key(fd, v->stalls[k].res) : "");
+            w32(&b, v->stalls[k].keep);
+        }
+        w8(&b, (uint8_t)v->museum_n);
+        for (unsigned k = 0; k < v->museum_n; k++) wkey(&b, res_key(fd, v->museum[k]));
+        w32(&b, v->museum_value);
+        w8(&b, FARM_SHIPS);
+        for (unsigned k = 0; k < FARM_SHIPS; k++) {
+            const farm_ship *x = &v->ships[k];
+            wkey(&b, x->res >= 0 ? res_key(fd, x->res) : "");
+            w8(&b, x->stars);
+            w16(&b, x->qty);
+            w32(&b, x->money);
+            w64(&b, x->start);
+            w64(&b, x->end);
+        }
+        w32(&b, (uint32_t)v->ship_week);
+        w8(&b, v->ships_week_n);
+    }
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -1539,6 +1603,7 @@ static bool r_legends(rbuf *b, farm *f) {
 }
 
 static int key_res(const farmdata *fd, const char *key);
+static int key_place(const farmdata *fd, const char *key);
 
 static bool r_auction(rbuf *b, farm *f, const farmdata *fd) {
     farm_auction a;
@@ -1678,6 +1743,57 @@ static bool r_place_fx(rbuf *b, farm *f, const farmdata *fd) {
         q->kit_until = v[3];
     }
     return !b->err;
+}
+
+// Una nave con una risorsa sparita dai TSV paga lo stesso al ritorno (i ₽ sono gia' fissati).
+static bool r_services(rbuf *b, farm *f, const farmdata *fd) {
+    farm_services v;
+    farm_services_reset(&v);
+    char key[FD_KEY];
+    v.spa_day = (int32_t)r32(b);
+    unsigned n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        int64_t fed = r64(b);
+        rkey(b, key);
+        int p = key[0] ? key_place(fd, key) : -1;
+        if (k < FD_MAX_LEVEL) {
+            v.gym_fed[k] = fed;
+            v.school_place[k] = (int16_t)(p >= 0 && fd->places[p].kind != PLACE_SERVICE ? p : -1);
+        }
+    }
+    n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        uint32_t keep = r32(b);
+        int r = key_res(fd, key);
+        if (k < FARM_STALLS && r >= 0) v.stalls[k].res = (int16_t)r, v.stalls[k].keep = keep;
+    }
+    n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        int r = key_res(fd, key);
+        if (r >= 0 && v.museum_n < FARM_MUSEUM_MAX) v.museum[v.museum_n++] = (int16_t)r;
+    }
+    v.museum_value = r32(b);
+    n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        farm_ship x;
+        rkey(b, key);
+        bool used = key[0] != 0;
+        x.res = (int16_t)key_res(fd, key);
+        x.stars = r8(b);
+        x.qty = r16(b);
+        x.money = r32(b);
+        x.start = r64(b);
+        x.end = r64(b);
+        if (used && x.res < 0) x.res = 0; // risorsa sparita: la nave torna e paga comunque
+        if (k < FARM_SHIPS && used) v.ships[k] = x;
+    }
+    v.ship_week = (int32_t)r32(b);
+    v.ships_week_n = r8(b);
+    if (b->err) return false;
+    f->sv = v;
+    return true;
 }
 
 static bool r_trainer(rbuf *b, farm *f) {
@@ -1901,6 +2017,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->loan.client = -1;
     f->town.level = 1; // file senza sezione TOWN (prima del blocco 4 della fase 5)
     f->town.work = -1;
+    farm_services_reset(&f->sv);
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -1948,6 +2065,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "CONT", 4)) ok = r_contest(&s, f, fd);
         else if (!memcmp(tag, "TOWN", 4)) ok = r_town(&s, f, fd);
         else if (!memcmp(tag, "PLFX", 4)) ok = r_place_fx(&s, f, fd);
+        else if (!memcmp(tag, "SERV", 4)) ok = r_services(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {
@@ -1961,7 +2079,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         if (m->trip >= 0) m->place = -1;
         if (m->place < 0) continue;
         int other = farm_slot_mon(f, m->place, m->slot);
-        bool bad_place = fd->places[m->place].kind == PLACE_SERVICE && !farm_is_daycare(fd, m->place);
+        bool bad_place = fd->places[m->place].kind == PLACE_SERVICE && farm_service_of(fd, m->place) == SERVICE_NONE;
         if (bad_place || (other >= 0 && (unsigned)other != i))
             farm_unassign(f, i);
     }

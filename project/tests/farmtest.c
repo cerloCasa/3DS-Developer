@@ -17,6 +17,7 @@
 #include "orders.h"
 #include "gazette.h"
 #include "build.h"
+#include "services.h"
 #include "town.h"
 #include "trade.h"
 #include "farmdata.h"
@@ -2692,7 +2693,13 @@ static void test_gazette(void) {
           strstr(txt, f.mons[farm_mon_find(&f, g.news_mon)].nickname), "notizia: %s", txt);
     f.places[P("torre")].owned = true;
     gazette_build(&f, &FD, &GD, morning, &g);
-    CHECK(g.forecast_n == 3 && g.forecast[0] == sim_weather_for(d1.year, d1.month, d1.day), "previsioni della Torre");
+    CHECK(g.forecast_n == 1 && g.forecast[0] == sim_weather_for(d1.year, d1.month, d1.day), "previsioni della Torre");
+    f.places[P("torre")].level = 2;
+    gazette_build(&f, &FD, &GD, morning, &g);
+    CHECK(g.forecast_n == 2, "Torre al livello 2");
+    f.places[P("torre")].level = 5;
+    gazette_build(&f, &FD, &GD, morning, &g);
+    CHECK(g.forecast_n == 3, "Torre al livello 5");
 
     // Sabato: fiera e asta domani, con l'anteprima dei lotti (senza le offerte degli NPC).
     int64_t sat = next_at(T0, 6, 7);
@@ -3370,6 +3377,153 @@ static void test_greenhouse(void) {
     farm_free(&f);
 }
 
+static void test_services_rest(void) {
+    printf("Silo, Terme, Palestra e Scuola\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int orto = P("orto"), silo = P("silo"), terme = P("terme"), gym = P("palestra"), school = P("scuola");
+    // Silo: +25% per livello ai campi, non ai laboratori.
+    CHECK(farm_capacity(&f, &FD, orto) == 24, "Orto senza Silo");
+    f.places[silo].owned = true;
+    CHECK(farm_capacity(&f, &FD, orto) == 30, "Silo 1");
+    f.places[silo].level = 5;
+    f.places[orto].level = 5;
+    CHECK(farm_capacity(&f, &FD, orto) == 540, "Silo 5: +125%%");
+    CHECK(farm_capacity(&f, &FD, P("cucina")) == 24, "il Silo non vale per i laboratori");
+    farm_free(&f);
+
+    // Terme: riposo x3 con 2 Carbone al giorno.
+    farm_new(&f, &FD, &GD, T0);
+    int bid = mon_by_name(&f, "Bidoof"), rog = mon_by_name(&f, "Roggenrola"), comb = mon_by_name(&f, "Combee");
+    CHECK(farm_assign(&f, &FD, (unsigned)rog, terme, 0) == ASSIGN_NOT_OWNED, "Terme non comprate");
+    f.places[terme].owned = true;
+    f.places[gym].owned = true;
+    f.places[school].owned = true;
+    CHECK(farm_place_slots(&f, &FD, terme) == 2 && farm_place_slots(&f, &FD, school) == 2, "posti dei servizi");
+    CHECK(farm_assign(&f, &FD, (unsigned)rog, terme, 0) == ASSIGN_OK, "Roggenrola alle Terme");
+    CHECK(farm_assign(&f, &FD, (unsigned)rog, P("silo"), 0) == ASSIGN_NOT_WORK, "nel Silo non si sta");
+    f.mons[rog].energy = 10.0f;
+    f.mons[comb].energy = 10.0f;
+    sim_advance(&f, &FD, &GD, T0 + 60, NULL);
+    float normal = f.mons[comb].energy - 10.0f;
+    CHECK(f.mons[rog].energy - 10.0f > normal * 0.99f && f.mons[rog].energy - 10.0f < normal * 1.01f,
+          "senza Carbone riposo normale");
+    farm_stock_add(&f.stock, R("carbone"), 1, 3);
+    f.mons[rog].energy = 10.0f;
+    f.mons[comb].energy = 10.0f;
+    sim_advance(&f, &FD, &GD, T0 + 120, NULL);
+    CHECK(f.mons[rog].energy - 10.0f > normal * 2.99f && f.mons[rog].energy - 10.0f < normal * 3.01f, "riposo x3");
+    CHECK(farm_stock_count(&f.stock, R("carbone")) == 1, "2 Carbone al giorno");
+    int64_t next_day = (T0 / SIM_MINUTES_PER_DAY + 1) * SIM_MINUTES_PER_DAY + 60;
+    sim_advance(&f, &FD, &GD, next_day, NULL);
+    CHECK(farm_stock_count(&f.stock, R("carbone")) == 1 && f.sv.spa_day != next_day / SIM_MINUTES_PER_DAY,
+          "il giorno dopo non basta");
+
+    // Palestra: EXP x3 con il cibo, senza fatica.
+    farm_unassign(&f, (unsigned)rog);
+    CHECK(farm_assign(&f, &FD, (unsigned)rog, gym, 0) == ASSIGN_OK, "Roggenrola in Palestra");
+    uint32_t exp = f.mons[rog].exp;
+    float en = f.mons[rog].energy;
+    int64_t t = f.last_seen;
+    sim_advance(&f, &FD, &GD, t + 120, NULL);
+    CHECK(f.mons[rog].exp == exp && f.mons[rog].energy == en, "senza cibo niente allenamento");
+    farm_stock_add(&f.stock, R("torta"), 1, 5);
+    farm_stock_add(&f.stock, R("succo"), 1, 5);
+    sim_advance(&f, &FD, &GD, t + 120 + 8 * 60, NULL);
+    CHECK(f.mons[rog].exp >= exp + 8u * 8u * 3u && f.mons[rog].energy == en, "EXP x3 per 8 ore");
+    CHECK(farm_stock_count(&f.stock, R("succo")) == 3 && farm_stock_count(&f.stock, R("torta")) == 5,
+          "un cibo ogni 4 ore, il piu' economico");
+
+    // Scuola: l'allievo impara dal maestro.
+    farm_unassign(&f, (unsigned)rog);
+    farm_unassign(&f, (unsigned)bid);
+    CHECK(farm_assign(&f, &FD, (unsigned)bid, school, 0) == ASSIGN_OK &&
+          farm_assign(&f, &FD, (unsigned)rog, school, 1) == ASSIGN_OK, "maestro e allievo");
+    CHECK(services_school_set(&f, &FD, 1, orto) == SERV_ARGS && services_school_set(&f, &FD, 0, terme) == SERV_ARGS,
+          "coppia o luogo sbagliati");
+    CHECK(services_school_set(&f, &FD, 0, orto) == SERV_OK, "insegna l'Orto");
+    uint32_t master = farm_job_points(&f, f.mons[bid].pid, f.mons[bid].otid, orto);
+    t = f.last_seen;
+    sim_advance(&f, &FD, &GD, t + 60, NULL);
+    CHECK(farm_job_points(&f, f.mons[rog].pid, f.mons[rog].otid, orto) == 0, "maestro sotto il livello 6");
+    farm_job_add(&f, f.mons[bid].pid, f.mons[bid].otid, orto, farm_job_points_for(6) - master);
+    master = farm_job_points(&f, f.mons[bid].pid, f.mons[bid].otid, orto);
+    sim_advance(&f, &FD, &GD, t + 120, NULL);
+    unsigned per_min = (farm_traits(f.mons[rog].pid) & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
+    CHECK(farm_job_points(&f, f.mons[rog].pid, f.mons[rog].otid, orto) == 60 * per_min * SERVICES_SCHOOL_MULT,
+          "mestiere x3");
+    CHECK(farm_job_points(&f, f.mons[bid].pid, f.mons[bid].otid, orto) == master, "il maestro non lavora");
+    sim_advance(&f, &FD, &GD, t + 7 * SIM_MINUTES_PER_DAY, NULL);
+    CHECK(farm_job_points(&f, f.mons[rog].pid, f.mons[rog].otid, orto) == master, "fino al maestro");
+    farm_free(&f);
+}
+
+static void test_services_trade(void) {
+    printf("Bancarella, Museo e Molo\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int stall = P("bancarella"), museum = P("museo"), dock = P("molo"), bac = R("bacche");
+    CHECK(services_stall_set(&f, &FD, 0, bac, 10) == SERV_NOT_OWNED, "Bancarella non comprata");
+    f.places[stall].owned = true;
+    CHECK(services_stall_set(&f, &FD, 1, bac, 10) == SERV_ARGS, "un posto al livello 1");
+    CHECK(services_stall_set(&f, &FD, 0, bac, 10) == SERV_OK, "Bacche in vendita");
+    farm_stock_add(&f.stock, bac, 1, 200);
+    farm_unassign(&f, (unsigned)mon_by_name(&f, "Bidoof")); // niente Bacche nuove
+    int64_t day = (T0 / SIM_MINUTES_PER_DAY + 1) * SIM_MINUTES_PER_DAY;
+    sim_report rep;
+    sim_advance(&f, &FD, &GD, day + 21 * 60, &rep);
+    unsigned demand = town_market_demand(&f, &FD, bac, day + 12 * 60);
+    CHECK(market_sold_today(&f, bac, day + 21 * 60) == demand, "venduta tutta la domanda (%u)",
+          market_sold_today(&f, bac, day + 21 * 60));
+    CHECK(rep.stall_money > 0, "%u ₽", rep.stall_money);
+    sim_advance(&f, &FD, &GD, day + 3 * SIM_MINUTES_PER_DAY, NULL);
+    CHECK(farm_stock_count(&f.stock, bac) == 10, "resta la scorta");
+
+    // Museo.
+    farm_stock_add(&f.stock, R("pietrafocaia"), 1, 3);
+    farm_stock_add(&f.stock, R("fossile"), 1, 30);
+    unsigned pts;
+    CHECK(services_museum_donate(&f, &FD, R("fossile"), 1, &pts) == SERV_NOT_OWNED, "Museo non comprato");
+    f.places[museum].owned = true;
+    CHECK(services_museum_donate(&f, &FD, bac, 1, &pts) == SERV_NOT_ALLOWED, "le Bacche no");
+    CHECK(services_museum_donate(&f, &FD, R("pietrafocaia"), 5, &pts) == SERV_NO_STOCK, "non bastano");
+    CHECK(services_museum_donate(&f, &FD, R("pietrafocaia"), 1, &pts) == SERV_OK && pts == 3 &&
+          services_museum_has(&f, R("pietrafocaia")) && f.sv.museum_n == 1, "vetrina della Pietrafocaia");
+    CHECK(services_museum_donate(&f, &FD, R("fossile"), 30, &pts) == SERV_OK && pts == 3 + 29 * 150 / 2000, "Fossili");
+    CHECK(f.sv.museum_n == 2 && f.sv.museum_value == 29 * 150 % 2000, "resto del valore");
+
+    // Molo.
+    farm_stock_add(&f.stock, R("lingotto"), 2, 300);
+    CHECK(services_ship(&f, &FD, R("lingotto"), 2, 10, 1, day) == SERV_NOT_OWNED, "Molo non comprato");
+    f.places[dock].owned = true;
+    CHECK(services_ship(&f, &FD, R("lingotto"), 2, 41, 1, day) == SERV_LIMIT, "41 unita' in un giorno");
+    CHECK(services_ship(&f, &FD, R("lingotto"), 1, 10, 1, day) == SERV_NO_STOCK, "a 1 stella non ce ne sono");
+    int64_t now = f.last_seen;
+    int64_t money = f.money;
+    uint32_t pay = services_ship_pay(&FD, R("lingotto"), 2, 100);
+    CHECK(services_ship(&f, &FD, R("lingotto"), 2, 100, 2, now) == SERV_OK && farm_stock_count(&f.stock, R("lingotto")) == 200,
+          "partita");
+    CHECK(services_ships_left(&f, &FD, now) == 0 && services_ship(&f, &FD, R("lingotto"), 2, 5, 1, now) == SERV_LIMIT,
+          "una a settimana al livello 1");
+    f.town.done = 1u << W("faro");
+    CHECK(services_ships_left(&f, &FD, now) == 1, "il Faro ne aggiunge una");
+    CHECK(pay == (uint32_t)(FD.res[R("lingotto")].price * 2.5f * market_star_mult(2) * 100 + 0.5f), "x2,5");
+    char path[300];
+    snprintf(path, sizeof(path), "%s/servizi.pkf", TMP);
+    farm g;
+    CHECK(farm_save(&f, &FD, path) && farm_load(&g, &FD, path) == FARM_OK && same_state(&f, &g), "file");
+    CHECK(g.sv.ships[0].res == R("lingotto") && g.sv.museum_n == 2 && g.sv.stalls[0].res == bac &&
+          g.sv.stalls[0].keep == 10, "servizi nel file");
+    farm_free(&g);
+    sim_advance(&f, &FD, &GD, now + 2 * SIM_MINUTES_PER_DAY - 1, &rep);
+    CHECK(f.sv.ships[0].res == R("lingotto") && !rep.ships, "ancora in viaggio");
+    int64_t before = f.money;
+    sim_advance(&f, &FD, &GD, now + 2 * SIM_MINUTES_PER_DAY, &rep);
+    CHECK(rep.ships == 1 && rep.ship_money == pay && f.money - before >= pay && f.sv.ships[0].res < 0, "ritorno");
+    (void)money;
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -3431,6 +3585,8 @@ int main(int argc, char **argv) {
     test_consumables();
     test_rare();
     test_greenhouse();
+    test_services_rest();
+    test_services_trade();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

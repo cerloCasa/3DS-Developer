@@ -389,6 +389,35 @@ typedef struct {
     int32_t legend2_month;  // anno * 12 + mese della seconda visita del cliente speciale (livello 5)
 } farm_town;
 
+// --- Fase 6, blocco 2: servizi ----------------------------------------------------------
+
+#define FARM_STALLS 5           // posti della Bancarella (uno per livello)
+#define FARM_SHIPS 8            // spedizioni del Molo in viaggio insieme
+#define FARM_MUSEUM_MAX 64      // vetrine del Museo
+typedef struct {
+    int16_t res;            // risorsa in vendita, -1 = posto vuoto
+    uint32_t keep;          // unita' da non vendere (scorta)
+} farm_stall;
+typedef struct {
+    int16_t res;            // -1 = nessuna spedizione
+    uint8_t stars;
+    uint16_t qty;
+    uint32_t money;         // ₽ al ritorno
+    int64_t start, end;
+} farm_ship;
+typedef struct {
+    int32_t spa_day;        // giorno (minuti / 1440) gia' pagato alle Terme
+    int64_t gym_fed[FD_MAX_LEVEL]; // Palestra: per posto, fino a quando il cibo dato basta
+    int16_t school_place[FD_MAX_LEVEL]; // Scuola: mestiere insegnato da ogni coppia (-1 = nessuno)
+    farm_stall stalls[FARM_STALLS];
+    int16_t museum[FARM_MUSEUM_MAX]; // risorse esposte, in ordine di dono
+    unsigned museum_n;
+    uint32_t museum_value;  // valore donato non ancora diventato reputazione
+    farm_ship ships[FARM_SHIPS];
+    int32_t ship_week;      // settimana delle spedizioni contate in ships_week_n
+    uint8_t ships_week_n;
+} farm_services;
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -468,6 +497,8 @@ typedef struct {
     uint16_t medals[3];     // ori, argenti e bronzi dei concorsi
     // Fase 5, blocco 4.
     farm_town town;
+    // Fase 6, blocco 2.
+    farm_services sv;
 } farm;
 
 typedef enum {
@@ -483,6 +514,7 @@ const char *farm_status_str(farm_status s);
 // Partita nuova: Orto e Dormitorio, 3 lavoratori iniziali di livello 5.
 // `gd` serve per trovare le specie e la loro EXP (NULL = specie per ID fisso).
 bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now);
+void farm_services_reset(farm_services *sv); // servizi vuoti (Bancarella, Molo, Scuola...)
 void farm_free(farm *f);
 
 // Serializzazione completa (header compreso). *out va liberato con free.
@@ -506,7 +538,8 @@ bool farm_stock_take_stars(farm_stock *s, int res, unsigned stars, uint32_t qty)
 uint32_t farm_stock_total(const farm_stock *s);
 void farm_stock_free(farm_stock *s);
 
-unsigned farm_capacity(const farm *f, int place);
+// Capienza del deposito (nei campi +25% per livello del Silo).
+unsigned farm_capacity(const farm *f, const farmdata *fd, int place);
 // Sposta tutto il deposito nel magazzino. Restituisce le unita' spostate.
 uint32_t farm_collect(farm *f, int place);
 uint32_t farm_collect_all(farm *f);
@@ -549,7 +582,10 @@ typedef enum {
     ASSIGN_AWAY,        // in viaggio
 } farm_assign_result;
 
-// La pensione e' l'unico luogo di servizio con dei posti (2 per livello).
+// Servizi con dei posti: Pensione e Scuola (una coppia per livello), Terme e Palestra
+// (posti come i luoghi di lavoro).
+typedef enum { SERVICE_NONE = 0, SERVICE_DAYCARE, SERVICE_SPA, SERVICE_GYM, SERVICE_SCHOOL } farm_service_kind;
+farm_service_kind farm_service_of(const farmdata *fd, int place);
 bool farm_is_daycare(const farmdata *fd, int place);
 unsigned farm_place_slots(const farm *f, const farmdata *fd, int place);
 

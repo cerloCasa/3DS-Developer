@@ -90,6 +90,9 @@ typedef struct {
     uint8_t contest_rank;       // posto al concorso chiuso (1..4, 0 = nessuno)
     uint32_t tickets;           // ₽ incassati dalla Biglietteria
     uint32_t rares;             // risorse rare trovate nei campi
+    uint32_t stall_money;       // ₽ della Bancarella
+    uint32_t ship_money;        // ₽ delle spedizioni tornate dal Molo
+    uint16_t ships;             // spedizioni tornate
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.

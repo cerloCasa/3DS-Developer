@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocchi 1 e 2 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1219,6 +1219,22 @@ Scelte del blocco 1:
   - rende a metà velocità, senza stagioni né meteo e senza risorse rare;
   - per statistica, tipi favoriti, talenti, mosse e strumenti conta il campo copiato.
 - **File**: nuova sezione `PLFX` con i tempi dei consumabili per luogo, salvati per chiave.
+
+Scelte del blocco 2:
+
+- **Silo**: +25% di capienza per livello solo ai depositi dei campi (al livello 5 +125%). I laboratori non cambiano.
+- **Torre meteo**: le previsioni nella Gazzetta coprono 1, 2 o 3 giorni ai livelli 1, 2 e 3–5.
+- **Terme, Palestra e Scuola** (`core/services.c`) sono servizi con dei posti, come la Pensione:
+  - le uova non ci vanno, e i prestiti vanno solo alle Terme;
+  - Terme: posti come un luogo di lavoro; chi ci riposa recupera energia ×3. Il primo che ci riposa in un giorno paga 2 Carbone dal magazzino (gratis con l'aura di Heatran); senza Carbone riposa normalmente e il pagamento si riprova al minuto dopo;
+  - Palestra: posti come un luogo di lavoro. Si guadagna EXP come lavorando in un luogo di livello pari a 3 × il livello della Palestra, senza fatica né riposo. Ogni posto mangia 1 cibo ogni 4 ore (il più economico in magazzino); senza cibo non ci si allena. Valgono anche i Pokémon della banca;
+  - Scuola: una coppia di posti per livello, maestro e allievo, e per ogni coppia si sceglie il mestiere da insegnare. Con il maestro almeno al livello 6 in quel mestiere, l'allievo prende i punti ×3, fino ai punti del maestro. Nessuno dei due produce, e il maestro non perde né guadagna punti.
+- **Bancarella**: un posto per livello, con una risorsa e una scorta da non vendere. A ogni ora piena dalle 8 alle 19 vende la domanda rimasta divisa per le ore che mancano (prima le unità con meno stelle), al prezzo del giorno: non supera mai la domanda.
+- **Museo**: accetta gli oggetti e le risorse grezze con prezzo base ≥ 40 (Perle, Ossidiana, Fossili, Polvere di stella, Cristalli, Calamite). La prima unità di una risorsa riempie una vetrina e dà 2 + prezzo/100 punti; il resto dà un punto ogni 2.000 ₽ di valore, con il resto conservato. Le vetrine diventano collezioni del Diario nella fase 7.
+- **Molo**:
+  - spedizioni di 1, 2 o 3 giorni con fino a 40, 100 o 200 unità di una risorsa con certe stelle. Partono subito e al ritorno pagano ×2,5 il prezzo base per le stelle, fuori dalla domanda del mercato;
+  - a settimana se ne fanno tante quanti i livelli del Molo, più una con il Faro, fino a 8 in viaggio insieme.
+- **File**: nuova sezione `SERV` (Terme, Palestra, Scuola, Bancarella, vetrine, navi). `farm_capacity` ora chiede anche `farmdata`, per il Silo.
 
 ## Fasi
 

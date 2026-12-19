@@ -5,6 +5,7 @@
 
 #include "market.h"
 #include "orders.h"
+#include "services.h"
 #include "town.h"
 #include "trade.h"
 
@@ -26,10 +27,11 @@ void gazette_build(const farm *f, const farmdata *fd, const gamedata *gd, int64_
     sim_date_from_minutes(tomorrow, &dt);
     g->date = d;
     g->weather = sim_weather_for(d.year, d.month, d.day);
-    int torre = fd_place_find(fd, "torre");
-    if (torre >= 0 && (unsigned)torre < f->place_count && f->places[torre].owned) {
-        g->forecast_n = GAZETTE_FORECAST;
-        for (unsigned k = 0; k < GAZETTE_FORECAST; k++) {
+    // Torre meteo: 1, 2 o 3 giorni secondo il livello.
+    g->forecast_n = services_forecast_days(f, fd);
+    if (g->forecast_n > GAZETTE_FORECAST) g->forecast_n = GAZETTE_FORECAST;
+    {
+        for (unsigned k = 0; k < g->forecast_n; k++) {
             sim_date x;
             sim_date_from_minutes(t + (int64_t)(k + 1) * SIM_MINUTES_PER_DAY, &x);
             g->forecast[k] = sim_weather_for(x.year, x.month, x.day);

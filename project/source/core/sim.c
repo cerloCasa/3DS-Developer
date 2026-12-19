@@ -6,6 +6,7 @@
 #include "nursery.h"
 #include "orders.h"
 #include "town.h"
+#include "services.h"
 #include "trade.h"
 
 #include <stdlib.h>
@@ -537,7 +538,7 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     const fd_recipe *r = &fd->recipes[fp->choice];
     if (makes_pokemon(fd, r)) {
         if (!fd->rom || !fd->fossil_count) return false; // Laboratorio fossili chiuso senza ROM
-    } else if (farm_stock_total(&fp->deposit) + r->qty > farm_capacity(f, place)) {
+    } else if (farm_stock_total(&fp->deposit) + r->qty > farm_capacity(f, fd, place)) {
         return false;
     }
     for (unsigned i = 0; i < r->n_in; i++)
@@ -620,6 +621,25 @@ static bool gain_exp(const farmdata *fd, const gamedata *gd, farm_mon *m, unsign
     return learned > 0;
 }
 
+// Scuola: l'allievo (posto dispari) impara dal maestro (posto pari della stessa coppia)
+// il mestiere scelto, 3 volte piu' in fretta, finche' non lo raggiunge.
+static void school_minute(sim_state *S, unsigned i, unsigned job_pts) {
+    farm *f = S->f;
+    const farm_mon *m = &f->mons[i];
+    unsigned pair = m->slot / 2u;
+    if (pair >= FD_MAX_LEVEL) return;
+    int place = f->sv.school_place[pair];
+    int master = farm_slot_mon(f, m->place, m->slot - 1u);
+    if (place < 0 || master < 0 || farm_mon_is_egg(&f->mons[master])) return;
+    const farm_mon *x = &f->mons[master];
+    uint32_t top = farm_job_points(f, x->pid, x->otid, place);
+    if (farm_job_level(top) < SERVICES_SCHOOL_MASTER) return;
+    int j = farm_job_index(f, m->pid, m->otid, place, true);
+    if (j < 0 || f->jobs[j].points >= top) return;
+    uint32_t add = job_pts * SERVICES_SCHOOL_MULT;
+    f->jobs[j].points = f->jobs[j].points + add > top ? top : f->jobs[j].points + add;
+}
+
 static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep) {
     farm *f = S->f;
     farm_mon *m = &f->mons[i];
@@ -650,7 +670,20 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
         return;
     }
     if (!mc->working) {
-        m->energy += REST_PER_MIN;
+        float rest = REST_PER_MIN;
+        farm_service_kind sk = m->place >= 0 ? farm_service_of(S->fd, m->place) : SERVICE_NONE;
+        if (sk == SERVICE_SPA && services_spa_paid(f, S->fd, farm_aura_on(&S->au, AURA_SPA), c->t)) {
+            rest *= SERVICES_SPA_REST;
+        } else if (sk == SERVICE_GYM) {
+            // Palestra: niente riposo e niente fatica, EXP x3 se il posto ha mangiato.
+            if (services_gym_fed(f, S->fd, m->slot, c->t, NULL) &&
+                gain_exp(S->fd, S->gd, m, SERVICES_GYM_EXP * f->places[m->place].level, rep))
+                S->dirty = true;
+            return;
+        } else if (sk == SERVICE_SCHOOL && (m->slot & 1)) {
+            school_minute(S, i, job_pts);
+        }
+        m->energy += rest;
         if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
         return;
     }
@@ -732,7 +765,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
             farm_place *fp = &f->places[p];
             const fd_place *pd = &fd->places[p];
             if (!fp->owned || fp->choice < 0 || pd->kind == PLACE_SERVICE || !S.wn[p]) continue;
-            unsigned cap = farm_capacity(f, (int)p);
+            unsigned cap = farm_capacity(f, fd, (int)p);
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
             if (pd->kind == PLACE_LAB && !lab_try_start(f, fd, (int)p)) continue;
 
@@ -815,6 +848,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         orders_minute(f, fd, gd, t, rep);
         trade_minute(f, fd, gd, t, rep);
         town_minute(f, fd, t, rep);
+        services_minute(f, fd, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);
