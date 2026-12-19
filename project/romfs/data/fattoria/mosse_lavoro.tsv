@@ -1,0 +1,40 @@
+# Mosse da lavoro: +20% per ogni mossa adatta al luogo, al massimo 2.
+# Colonne separate da tab: mossa (nome inglese, come in moves.tsv di Unbound)	luoghi (chiavi, virgole)
+Razor Leaf	orto,bosco,frutteto
+Dig	orto,miniera,cratere,dune
+Synthesis	orto,erboristeria
+Bullet Seed	orto,frutteto
+Milk Drink	pascolo,caseificio
+Rest	pascolo
+Stomp	pascolo,caseificio
+Cut	bosco
+Strength	bosco,miniera
+Gust	bosco,frutteto,eolico
+Rock Smash	miniera,ghiacciaio
+Rock Slide	miniera,cratere
+Surf	lago
+Dive	lago
+Waterfall	lago
+Whirlpool	lago
+Flamethrower	cucina,fucina,cratere,vetreria
+Ember	cucina,fucina,vetreria
+Fire Blast	cucina,fucina
+String Shot	telaio
+Spider Web	telaio
+Aromatherapy	erboristeria,prato
+PoisonPowder	erboristeria
+ThunderShock	officina,eolico,ricerca,fossili
+Iron Defense	officina
+Gyro Ball	officina
+Petal Dance	prato,tintoria
+Sweet Scent	prato
+Earthquake	dune
+Sand Tomb	dune
+Dark Pulse	grotta
+Shadow Ball	grotta
+Psychic	grotta,ricerca,fossili
+Ice Beam	ghiacciaio
+Blizzard	ghiacciaio
+Twister	eolico
+Water Gun	tintoria
+Calm Mind	ricerca,fossili

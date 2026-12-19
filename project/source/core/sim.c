@@ -136,8 +136,6 @@ float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsi
     float r = 1.0f;
     // Tipo: x1,5 se almeno un tipo e' favorito, nessun malus.
     if (mon_types(gd, m->species) & p->types) r *= 1.5f;
-    // Livello.
-    r *= 0.5f + m->level / 100.0f;
     // Natura e IV della statistica del luogo. Natura = 5 * (statistica alzata) +
     // (statistica abbassata), nell'ordine Att, Dif, Vel, AtSp, DfSp.
     if (p->stat >= PK_ATK) {
@@ -146,17 +144,174 @@ float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsi
         r *= 1.0f + m->ivs[p->stat] / 310.0f;
     }
     r *= fd_talent_mult(fd, m->species, m->place, place_output(f, fd, m->place));
+    // Mosse da lavoro: +20% ciascuna, al massimo 2.
+    unsigned moves = fd_work_moves_at(fd, m->moves, m->place);
+    r *= 1.0f + FD_WORK_MOVE_BONUS * (float)(moves > FD_WORK_MOVE_MAX ? FD_WORK_MOVE_MAX : moves);
+    uint32_t tr = farm_traits(m->pid);
+    if (tr & TRAIT_FUSSY) r *= 0.9f;
+    if (tr & TRAIT_HASTY) r *= 1.1f;
     return r;
 }
 
-// Parte che cambia con l'ora: stagione, meteo, giorno e notte.
-static float time_mult(const farmdata *fd, int place, int output, uint32_t types, const sim_date *d,
-                       sim_weather w) {
-    const fd_place *p = &fd->places[place];
+static float base_rate(const farm *f, const farmdata *fd, int place) {
+    const farm_place *fp = &f->places[place];
+    if (fp->choice < 0) return 0.0f;
+    float speed = fd_level_speed(fp->level);
+    if (fd->places[place].kind == PLACE_FIELD) return fd->res[fp->choice].rate * speed;
+    if (fd->places[place].kind == PLACE_LAB) return speed; // ore di lavoro all'ora
+    return 0.0f;
+}
+
+// --- Stato di una chiamata ---------------------------------------------------------------
+// Solo valori che restano fissi per tutta la chiamata (le assegnazioni non cambiano
+// durante la simulazione): cosi' il risultato non dipende da come si divide il tempo.
+
+#define MAX_WORKERS 8
+#define NIGHT_TYPES (BIT(T_DARK) | BIT(T_GHOST) | BIT(T_PSYCHIC))
+
+typedef struct {
+    float fixed;        // sim_mon_static
+    uint32_t types, traits;
+    int job;            // voce del mestiere nel luogo, -1 se assente
+    bool squad;         // squadra di tipi nel suo luogo
+    bool working;       // ha lavorato in questo minuto
+    unsigned far_start, far_count; // coppie di amici lontani (indici in far[])
+} mon_cache;
+
+typedef struct {
+    unsigned a, b;      // Pokemon nello stesso luogo
+    int pair;           // indice in f->pairs, -1 se assente
+} near_pair;
+
+typedef struct {
+    farm *f;
+    const farmdata *fd;
+    const gamedata *gd;
+    mon_cache *mc;
+    unsigned (*wk)[MAX_WORKERS]; // Pokemon per luogo, in ordine di posto
+    unsigned *wn;
+    near_pair *near;
+    unsigned near_count;
+    unsigned *far;      // coppie di amici con il compagno in un altro luogo (o via)
+    unsigned far_count;
+} sim_state;
+
+typedef struct {
+    int64_t t;
+    sim_date d;
+    sim_weather w;
+    fd_season season;
+    bool night;
+} tctx;
+
+static void tctx_set(tctx *c, int64_t t, bool new_day) {
+    c->t = t;
+    sim_date_from_minutes(t, &c->d);
+    if (new_day) c->w = sim_weather_for(c->d.year, c->d.month, c->d.day);
+    c->season = sim_season(&c->d);
+    c->night = sim_is_night(c->d.hour);
+}
+
+// Esiste un modo di dare a ogni Pokemon un tipo favorito diverso? (al massimo 8 Pokemon)
+static bool distinct_types(const uint32_t *fav, unsigned n, unsigned k, uint32_t used) {
+    if (k == n) return true;
+    for (unsigned t = 0; t < 32; t++)
+        if ((fav[k] >> t & 1) && !(used >> t & 1) && distinct_types(fav, n, k + 1, used | 1u << t)) return true;
+    return false;
+}
+
+static void state_free(sim_state *S) {
+    free(S->mc);
+    free(S->wk);
+    free(S->wn);
+    free(S->near);
+    free(S->far);
+}
+
+// create = true: crea le voci di mestiere e coppia che mancano (solo in sim_advance).
+static bool state_init(sim_state *S, farm *f, const farmdata *fd, const gamedata *gd, bool create) {
+    memset(S, 0, sizeof(*S));
+    S->f = f;
+    S->fd = fd;
+    S->gd = gd;
+    unsigned nm = f->mon_count ? f->mon_count : 1, np = f->place_count ? f->place_count : 1;
+    S->mc = calloc(nm, sizeof(*S->mc));
+    S->wk = calloc(np, sizeof(*S->wk));
+    S->wn = calloc(np, sizeof(*S->wn));
+    S->near = calloc(nm * MAX_WORKERS, sizeof(*S->near));
+    if (!S->mc || !S->wk || !S->wn || !S->near) return state_free(S), false;
+
+    // Lavoratori per luogo, in ordine di posto.
+    for (unsigned slot = 0; slot < MAX_WORKERS; slot++)
+        for (unsigned i = 0; i < f->mon_count; i++) {
+            const farm_mon *m = &f->mons[i];
+            if (m->place >= 0 && m->slot == slot && S->wn[m->place] < MAX_WORKERS)
+                S->wk[m->place][S->wn[m->place]++] = i;
+        }
+    for (unsigned i = 0; i < f->mon_count; i++) {
+        const farm_mon *m = &f->mons[i];
+        mon_cache *c = &S->mc[i];
+        c->types = mon_types(gd, m->species);
+        c->traits = farm_traits(m->pid);
+        c->job = -1;
+        if (m->place < 0) continue;
+        c->fixed = sim_mon_static(f, fd, gd, i);
+        c->job = farm_job_index(f, m->pid, m->otid, m->place, create);
+    }
+    // Squadra di tipi: almeno 3 Pokemon, ognuno con un tipo favorito diverso.
+    for (unsigned p = 0; p < f->place_count; p++) {
+        unsigned n = S->wn[p];
+        if (n < 3) continue;
+        uint32_t fav[MAX_WORKERS];
+        for (unsigned k = 0; k < n; k++) fav[k] = S->mc[S->wk[p][k]].types & fd->places[p].types;
+        if (distinct_types(fav, n, 0, 0))
+            for (unsigned k = 0; k < n; k++) S->mc[S->wk[p][k]].squad = true;
+    }
+    // Coppie nello stesso luogo (create prima del ciclo: gli indici restano validi).
+    for (unsigned p = 0; p < f->place_count; p++)
+        for (unsigned x = 0; x < S->wn[p]; x++)
+            for (unsigned y = x + 1; y < S->wn[p]; y++) {
+                unsigned a = S->wk[p][x], b = S->wk[p][y];
+                int k = farm_pair_index(f, &f->mons[a], &f->mons[b], create);
+                S->near[S->near_count++] = (near_pair){a, b, k};
+            }
+    // Amici lontani: coppie di amici in cui il compagno non lavora nello stesso luogo.
+    S->far = calloc(f->pair_count ? f->pair_count * 2 : 1, sizeof(unsigned));
+    if (!S->far) return state_free(S), false;
+    for (unsigned i = 0; i < f->mon_count; i++) {
+        const farm_mon *m = &f->mons[i];
+        S->mc[i].far_start = S->far_count;
+        for (unsigned k = 0; k < f->pair_count; k++) {
+            const farm_pair *pr = &f->pairs[k];
+            if (!(pr->flags & FARM_PAIR_FRIENDS) || !farm_pair_has(pr, m)) continue;
+            bool near = false;
+            for (unsigned q = 0; q < S->near_count; q++)
+                if (S->near[q].pair == (int)k && (S->near[q].a == i || S->near[q].b == i)) near = true;
+            if (!near) S->far[S->far_count++] = k;
+        }
+        S->mc[i].far_count = S->far_count - S->mc[i].far_start;
+    }
+    return true;
+}
+
+static unsigned job_level_now(const sim_state *S, unsigned i) {
+    const mon_cache *c = &S->mc[i];
+    unsigned lvl = farm_job_level(c->job >= 0 ? S->f->jobs[c->job].points : 0);
+    if (S->f->mons[i].buff_block && lvl < FARM_JOB_MAX) lvl++; // PokeBlocco: +1 per un'ora
+    return lvl;
+}
+
+// Stagione, meteo, giorno e notte, tratti legati all'ora, Lanterna e Zuppa.
+static float time_part(const sim_state *S, unsigned i, const tctx *c) {
+    const farm_mon *m = &S->f->mons[i];
+    const fd_place *p = &S->fd->places[m->place];
+    uint32_t types = S->mc[i].types, tr = S->mc[i].traits;
+    const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
+    bool lantern = tool && tool->fx == TOOL_FX_LANTERN;
     float r = 1.0f;
-    if (p->kind == PLACE_FIELD) r *= fd_season_mult(fd, sim_season(d), place, output);
+    if (p->kind == PLACE_FIELD) r *= fd_season_mult(S->fd, c->season, m->place, place_output(S->f, S->fd, m->place));
     if (p->outdoor) {
-        switch (w) {
+        switch (c->w) {
         case WEATHER_SUN:
             if (types & (BIT(T_FIRE) | BIT(T_GRASS))) r *= 1.2f;
             break;
@@ -173,49 +328,102 @@ static float time_mult(const farmdata *fd, int place, int output, uint32_t types
             break;
         default: break;
         }
-    } else if (w == WEATHER_STORM && !strcmp(p->key, "eolico")) {
+    } else if (c->w == WEATHER_STORM && !strcmp(p->key, "eolico")) {
         r *= 1.3f; // il Parco eolico e' al chiuso, ma il vento del temporale aiuta
     }
-    bool night = sim_is_night(d->hour);
-    if (night) r *= types & (BIT(T_DARK) | BIT(T_GHOST) | BIT(T_PSYCHIC)) ? 1.25f : 0.9f;
-    r *= night ? p->night_mult : p->day_mult;
+    if (tr & TRAIT_RAIN) r *= c->w == WEATHER_RAIN ? 1.15f : c->w == WEATHER_SUN ? 0.95f : 1.0f;
+    if (c->night) {
+        if (types & NIGHT_TYPES) r *= 1.25f;
+        else if (!lantern) r *= 0.9f;
+        r *= p->night_mult;
+    } else {
+        r *= lantern && p->day_mult < 1.0f ? 1.0f : p->day_mult;
+    }
+    int h = c->d.hour;
+    if ((tr & TRAIT_EARLY) && h >= 6 && h < 10) r *= 1.2f;
+    if ((tr & TRAIT_NIGHT_OWL) && (h >= 22 || h < 2)) r *= 1.2f;
+    if (m->buff_soup && (types & NIGHT_TYPES)) r *= 1.1f;
     return r;
 }
 
-static float base_rate(const farm *f, const farmdata *fd, int place) {
-    const farm_place *fp = &f->places[place];
-    if (fp->choice < 0) return 0.0f;
-    float speed = fd_level_speed(fp->level);
-    if (fd->places[place].kind == PLACE_FIELD) return fd->res[fp->choice].rate * speed;
-    if (fd->places[place].kind == PLACE_LAB) return speed; // ore di lavoro all'ora
-    return 0.0f;
+static float tool_part(const sim_state *S, unsigned i, const tctx *c) {
+    const farm_mon *m = &S->f->mons[i];
+    const fd_tool *t = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
+    if (!t) return 1.0f;
+    if (t->fx == TOOL_FX_WINTER)
+        return c->season == SEASON_WINTER && S->fd->places[m->place].outdoor ? 1.25f : t->prod;
+    return (t->places >> m->place & 1) ? t->prod : 1.0f;
 }
 
-static float job_factor(uint32_t minutes) { return 1.0f + 0.05f * (float)(farm_job_level(minutes) - 1); }
+// Lavoro di squadra (con tetto), coppie di amici, capo squadra e veterani.
+static float company_part(const sim_state *S, unsigned i, const tctx *c) {
+    const farm *f = S->f;
+    const farm_mon *m = &f->mons[i];
+    int p = m->place;
+    unsigned n = S->wn[p];
+    float team = S->mc[i].squad ? 0.10f : 0.0f, friends = 0.0f;
+    for (unsigned q = 0; q < S->near_count; q++) {
+        const near_pair *np = &S->near[q];
+        if ((np->a != i && np->b != i) || np->pair < 0) continue;
+        uint8_t fl = f->pairs[np->pair].flags;
+        if (fl & FARM_PAIR_CLOSE) team += 0.10f;
+        if (fl & FARM_PAIR_FRIENDS) friends += 0.10f;
+    }
+    // Amici lontani: dopo 3 giorni senza vedersi -5%, per altri 3 giorni.
+    for (unsigned k = 0; k < S->mc[i].far_count; k++) {
+        const farm_pair *pr = &f->pairs[S->far[S->mc[i].far_start + k]];
+        int64_t apart = c->t - pr->last_together;
+        if (apart > 3 * SIM_MINUTES_PER_DAY && apart <= 6 * SIM_MINUTES_PER_DAY) friends -= 0.05f;
+    }
+    // Capo squadra: il mestiere piu' alto nel luogo (a parita', il primo posto) da' +2% per livello.
+    unsigned leader = S->wk[p][0], best = 0, vet_share = 0;
+    for (unsigned k = 0; k < n; k++) {
+        unsigned w = S->wk[p][k], lvl = job_level_now(S, w);
+        if (lvl > best) best = lvl, leader = w;
+        if (w != i && farm_mon_is_veteran(&f->mons[w]) && lvl > vet_share) vet_share = lvl;
+    }
+    if (n > 1 && leader != i) team += 0.02f * (float)best;
+    float cap = 0.30f;
+    if (S->mc[i].traits & TRAIT_SOCIAL) team *= 2.0f, cap *= 2.0f;
+    if (team > cap) team = cap;
+    float r = (1.0f + team) * (1.0f + friends);
+    // Veterani: +5% a loro, e meta' del loro bonus di mestiere a chi non lo e'.
+    if (farm_mon_is_veteran(m)) r *= 1.05f;
+    else if (vet_share) r *= 1.0f + 0.025f * (float)vet_share;
+    if (n == 1 && (S->mc[i].traits & TRAIT_LONER)) r *= 1.15f;
+    return r;
+}
+
+// Resa all'ora del Pokemon `i` nel minuto descritto da `c`.
+static float worker_rate(const sim_state *S, unsigned i, const tctx *c) {
+    const farm_mon *m = &S->f->mons[i];
+    float r = base_rate(S->f, S->fd, m->place) * S->mc[i].fixed;
+    r *= 0.5f + m->level / 100.0f;
+    r *= 1.0f + 0.05f * (float)job_level_now(S, i);
+    r *= sim_energy_factor(m->energy);
+    r *= time_part(S, i, c) * tool_part(S, i, c) * company_part(S, i, c);
+    r *= 1.0f - farm_mon_boredom(m, c->t) / 100.0f;
+    if (farm_mon_is_cold(m, c->t)) r *= 0.5f;
+    return r;
+}
 
 float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int64_t minute) {
-    const farm_mon *m = &f->mons[mon];
-    if (m->place < 0) return 0.0f;
-    sim_date d;
-    sim_date_from_minutes(minute, &d);
-    sim_weather w = sim_weather_for(d.year, d.month, d.day);
-    return base_rate(f, fd, m->place) * sim_mon_static(f, fd, gd, mon) *
-           job_factor(farm_job_minutes(f, m->pid, m->otid, m->place)) * sim_energy_factor(m->energy) *
-           time_mult(fd, m->place, place_output(f, fd, m->place), mon_types(gd, m->species), &d, w);
+    if (mon >= f->mon_count || f->mons[mon].place < 0) return 0.0f;
+    sim_state S;
+    if (!state_init(&S, (farm *)f, fd, gd, false)) return 0.0f;
+    tctx c;
+    tctx_set(&c, minute, true);
+    float r = worker_rate(&S, mon, &c);
+    state_free(&S);
+    return r;
 }
 
 // --- Avanzamento -----------------------------------------------------------------------
 
 #define DRAIN_PER_MIN (4.0f / 60.0f)
 #define REST_PER_MIN (10.0f / 60.0f)
-
-// Dati per Pokemon calcolati una volta per chiamata.
-typedef struct {
-    float fixed;     // sim_mon_static * base_rate
-    uint32_t types;
-    int job;         // indice in f->jobs, -1 se libero
-    bool working;    // ha lavorato in questo minuto
-} mon_cache;
+#define EXP_PER_HOUR_PER_LEVEL 8u
+#define SALT_COLD 0x434F4C44u
 
 static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     farm_place *fp = &f->places[place];
@@ -228,6 +436,111 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
     fp->batch = true;
     fp->progress = 0;
     return true;
+}
+
+// A mezzanotte: piccola probabilita' di raffreddore, al massimo uno a settimana.
+static void health_roll(farm *f, const farmdata *fd, const mon_cache *mc, const tctx *c, sim_report *rep) {
+    int glacier = fd_place_find(fd, "ghiacciaio");
+    for (unsigned i = 0; i < f->mon_count; i++) {
+        farm_mon *m = &f->mons[i];
+        if (m->origin == MON_LOAN || farm_mon_is_cold(m, c->t)) continue;
+        if (m->last_cold && c->t - m->last_cold < 7 * SIM_MINUTES_PER_DAY) continue;
+        unsigned chance = 15; // per mille
+        if (c->w == WEATHER_RAIN || c->w == WEATHER_SNOW) chance += 10;
+        if (glacier >= 0 && m->place == glacier) chance += 10;
+        if (mc[i].traits & (TRAIT_TIRELESS | TRAIT_BRAVE)) chance /= 2;
+        if (sim_day_seed(c->d.year, c->d.month, c->d.day, SALT_COLD ^ m->pid ^ m->otid) % 1000 < chance) {
+            m->cold_until = c->t + 3 * SIM_MINUTES_PER_DAY;
+            m->last_cold = c->t;
+            rep->colds++;
+        }
+    }
+}
+
+// Due Pokemon che hanno lavorato insieme in questo minuto: affiatati dopo 48 ore,
+// amici dopo 7 giorni, se hanno ancora posto per un compagno.
+static void pairs_update(sim_state *S, const tctx *c) {
+    farm *f = S->f;
+    for (unsigned q = 0; q < S->near_count; q++) {
+        const near_pair *np = &S->near[q];
+        if (np->pair < 0 || !S->mc[np->a].working || !S->mc[np->b].working) continue;
+        farm_pair *pr = &f->pairs[np->pair];
+        pr->minutes++;
+        pr->last_together = c->t;
+        const farm_mon *a = &f->mons[np->a], *b = &f->mons[np->b];
+        if (pr->minutes == FARM_PAIR_CLOSE_MIN && farm_pair_count(f, a, FARM_PAIR_CLOSE) < FARM_CLOSE_MAX &&
+            farm_pair_count(f, b, FARM_PAIR_CLOSE) < FARM_CLOSE_MAX)
+            pr->flags |= FARM_PAIR_CLOSE;
+        if (pr->minutes == FARM_PAIR_FRIENDS_MIN && farm_pair_count(f, a, FARM_PAIR_FRIENDS) < FARM_FRIENDS_MAX &&
+            farm_pair_count(f, b, FARM_PAIR_FRIENDS) < FARM_FRIENDS_MAX)
+            pr->flags |= FARM_PAIR_FRIENDS;
+    }
+}
+
+static void gain_exp(farm *f, const farmdata *fd, const gamedata *gd, farm_mon *m, sim_report *rep) {
+    if (m->origin == MON_LOAN || ++m->exp_min < 60) return;
+    m->exp_min = 0;
+    const gd_species *sp = gd ? gd_species_get(gd, m->species) : NULL;
+    uint32_t max = sp ? gd_exp_for_level(sp->growth, 100) : UINT32_MAX;
+    uint32_t add = EXP_PER_HOUR_PER_LEVEL * f->places[m->place].level;
+    m->exp = m->exp > max - add ? max : m->exp + add;
+    (void)fd;
+    if (!sp) return;
+    uint8_t lvl = gd_level_from_exp(sp->growth, m->exp);
+    if (lvl > m->level) {
+        m->level = lvl;
+        rep->levelups++;
+    }
+}
+
+static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep) {
+    farm *f = S->f;
+    farm_mon *m = &f->mons[i];
+    const mon_cache *mc = &S->mc[i];
+    // Gli effetti del cibo durano ore vere.
+    if (m->buff_soup) m->buff_soup--;
+    if (m->buff_icecream) m->buff_icecream--;
+    if (m->buff_block) m->buff_block--;
+    if (!mc->working) {
+        m->energy += REST_PER_MIN;
+        if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
+        return;
+    }
+    const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
+    float drain = DRAIN_PER_MIN;
+    if (mc->traits & TRAIT_TIRELESS) drain *= 0.75f;
+    if (mc->traits & TRAIT_GLUTTON) drain *= 1.1f;
+    if (tool) drain *= tool->drain;
+    if (m->buff_icecream && c->season == SEASON_SUMMER) drain = 0.0f;
+    m->energy -= drain;
+    if (m->energy < 0.0f) m->energy = 0.0f;
+    m->work_min++;
+    if (mc->job >= 0 && !farm_mon_is_cold(m, c->t))
+        f->jobs[mc->job].points += (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
+    gain_exp(f, S->fd, S->gd, m, rep);
+    // +1 ogni 2 ore: 20 unita' al minuto, di piu' con Sciarpa colorata e Chic Ball.
+    m->friend_acc += (uint16_t)(20.0f * (tool ? tool->friend : 1.0f) + 0.5f);
+    if (m->friend_acc >= FARM_FRIEND_UNIT) {
+        m->friend_acc -= FARM_FRIEND_UNIT;
+        if (m->friendship < FARM_FRIENDSHIP_MAX) m->friendship++;
+    }
+    if (tool && --m->tool_min == 0) m->tool = -1; // strumento consumato
+    // Umore: il luogo cambia dopo un turno (60 minuti) di lavoro altrove.
+    if (m->mood_place < 0) {
+        m->mood_place = m->place;
+        m->mood_since = c->t;
+    } else if (m->place == m->mood_place) {
+        m->mood_other = -1;
+        m->mood_other_min = 0;
+    } else {
+        if (m->mood_other != m->place) m->mood_other = m->place, m->mood_other_min = 0;
+        if (++m->mood_other_min >= 60) {
+            m->mood_place = m->place;
+            m->mood_since = c->t;
+            m->mood_other = -1;
+            m->mood_other_min = 0;
+        }
+    }
 }
 
 void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, sim_report *report) {
@@ -246,74 +559,30 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
     }
     if (now == f->last_seen) return;
 
-    mon_cache *mc = calloc(f->mon_count ? f->mon_count : 1, sizeof(*mc));
-    if (!mc) return;
-    // Le voci dei mestieri si creano prima del ciclo: dentro, gli indici restano validi.
-    for (unsigned i = 0; i < f->mon_count; i++) {
-        const farm_mon *m = &f->mons[i];
-        mc[i].types = mon_types(gd, m->species);
-        mc[i].job = -1;
-        if (m->place < 0) continue;
-        mc[i].fixed = sim_mon_static(f, fd, gd, i) * base_rate(f, fd, m->place);
-        mc[i].job = farm_job_index(f, m->pid, m->otid, m->place, true);
-    }
-    // Moltiplicatori dell'ora per luogo, ricalcolati quando cambia l'ora.
-    float *tm = calloc(fd->place_count * 32, sizeof(float));
-    if (!tm) {
-        free(mc);
-        return;
-    }
-
-    int last_hour_key = -1;
-    sim_date d;
-    sim_weather w = WEATHER_CLOUDY;
+    sim_state S;
+    if (!state_init(&S, f, fd, gd, true)) return;
+    tctx c;
+    bool first = true;
     for (int64_t t = f->last_seen + 1; t <= now; t++) {
-        sim_date_from_minutes(t, &d);
-        int hour_key = d.day * 24 + d.hour;
-        if (hour_key != last_hour_key) {
-            if (last_hour_key < 0 || d.hour == 0) w = sim_weather_for(d.year, d.month, d.day);
-            last_hour_key = hour_key;
-            // Una voce per luogo e per combinazione dei tipi che contano (5 bit).
-            for (unsigned p = 0; p < fd->place_count; p++) {
-                if (!f->places[p].owned || fd->places[p].kind == PLACE_SERVICE) continue;
-                int out = place_output(f, fd, (int)p);
-                for (unsigned c = 0; c < 32; c++) {
-                    uint32_t types = (c & 1 ? BIT(T_FIRE) : 0) | (c & 2 ? BIT(T_GRASS) : 0) |
-                                     (c & 4 ? BIT(T_WATER) : 0) | (c & 8 ? BIT(T_ICE) : 0) |
-                                     (c & 16 ? BIT(T_ELECTRIC) : 0);
-                    tm[p * 32 + c] = time_mult(fd, (int)p, out, types, &d, w);
-                }
-            }
-        }
+        tctx_set(&c, t, first || (t % SIM_MINUTES_PER_DAY) == 0);
+        if (c.d.hour == 0 && c.d.minute == 0) health_roll(f, fd, S.mc, &c, rep);
+        first = false;
 
-        // Somma delle rese per luogo in questo minuto.
-        for (unsigned i = 0; i < f->mon_count; i++) mc[i].working = false;
+        for (unsigned i = 0; i < f->mon_count; i++) S.mc[i].working = false;
         for (unsigned p = 0; p < f->place_count; p++) {
             farm_place *fp = &f->places[p];
             const fd_place *pd = &fd->places[p];
-            if (!fp->owned || fp->choice < 0 || pd->kind == PLACE_SERVICE) continue;
+            if (!fp->owned || fp->choice < 0 || pd->kind == PLACE_SERVICE || !S.wn[p]) continue;
             unsigned cap = farm_capacity(f, (int)p);
-            if (!farm_place_workers(f, (int)p)) continue;
             if (pd->kind == PLACE_FIELD && farm_stock_total(&fp->deposit) >= cap) continue;
             if (pd->kind == PLACE_LAB && !lab_try_start(f, fd, (int)p)) continue;
 
             float sum = 0.0f;
-            bool any = false;
-            for (unsigned i = 0; i < f->mon_count; i++) {
-                farm_mon *m = &f->mons[i];
-                if (m->place != (int)p) continue;
-                uint32_t ty = mc[i].types;
-                unsigned c = (ty & BIT(T_FIRE) ? 1 : 0) | (ty & BIT(T_GRASS) ? 2 : 0) | (ty & BIT(T_WATER) ? 4 : 0) |
-                             (ty & BIT(T_ICE) ? 8 : 0) | (ty & BIT(T_ELECTRIC) ? 16 : 0);
-                float night = 1.0f;
-                if (sim_is_night(d.hour) && (ty & (BIT(T_DARK) | BIT(T_GHOST) | BIT(T_PSYCHIC))))
-                    night = 1.25f / 0.9f; // tm usa il x0,9 dei tipi non notturni
-                uint32_t jm = mc[i].job >= 0 ? f->jobs[mc[i].job].minutes : 0;
-                sum += mc[i].fixed * tm[p * 32 + c] * night * job_factor(jm) * sim_energy_factor(m->energy);
-                mc[i].working = any = true;
+            for (unsigned k = 0; k < S.wn[p]; k++) {
+                unsigned i = S.wk[p][k];
+                sum += worker_rate(&S, i, &c);
+                S.mc[i].working = true;
             }
-            if (!any) continue;
-
             if (pd->kind == PLACE_FIELD) {
                 fp->acc += sum / 60.0f;
                 while (fp->acc >= 1.0f) {
@@ -339,23 +608,10 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
                 }
             }
         }
-
-        // Energia e mestieri.
-        for (unsigned i = 0; i < f->mon_count; i++) {
-            farm_mon *m = &f->mons[i];
-            if (mc[i].working) {
-                m->energy -= DRAIN_PER_MIN;
-                if (m->energy < 0.0f) m->energy = 0.0f;
-                m->work_min++;
-                if (mc[i].job >= 0) f->jobs[mc[i].job].minutes++;
-            } else {
-                m->energy += REST_PER_MIN;
-                if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
-            }
-        }
+        pairs_update(&S, &c);
+        for (unsigned i = 0; i < f->mon_count; i++) mon_minute(&S, i, &c, rep);
         rep->simulated++;
     }
     f->last_seen = now;
-    free(tm);
-    free(mc);
+    state_free(&S);
 }

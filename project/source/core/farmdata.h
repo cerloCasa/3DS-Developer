@@ -86,6 +86,30 @@ typedef struct {
     float mult;
 } fd_season_fx;
 
+typedef enum { TOOL_FX_NONE, TOOL_FX_LANTERN, TOOL_FX_WINTER } fd_tool_fx;
+
+// Strumento della fattoria (strumenti.tsv).
+typedef struct {
+    int16_t res;
+    uint16_t hours;     // ore di lavoro prima di consumarsi
+    uint64_t places;    // bit = luogo in cui vale la produzione (tutti 1 = ovunque)
+    float prod;         // moltiplicatore della produzione nei luoghi indicati
+    float drain;        // moltiplicatore della fatica
+    float friend;       // moltiplicatore dell'amicizia guadagnata
+    float rare;         // moltiplicatore delle risorse rare (fase 6)
+    fd_tool_fx fx;
+} fd_tool;
+
+// Mossa da lavoro (mosse_lavoro.tsv): luoghi in cui da' +20%.
+typedef struct {
+    uint16_t move;      // ID della mossa in Unbound
+    uint64_t places;
+} fd_work_move;
+
+#define FD_MAX_PLACES 64
+#define FD_WORK_MOVE_BONUS 0.20f
+#define FD_WORK_MOVE_MAX 2
+
 typedef struct {
     fd_place *places;
     unsigned place_count;
@@ -97,11 +121,15 @@ typedef struct {
     unsigned talent_count;
     fd_season_fx *seasons;
     unsigned season_count;
+    fd_tool *tools;
+    unsigned tool_count;
+    fd_work_move *work_moves;
+    unsigned work_move_count;
     char error[160];    // primo errore trovato nei TSV (file:riga)
 } farmdata;
 
-// Carica i TSV da `dir`. `gd` serve per risolvere i nomi delle specie dei
-// talenti: senza, i talenti restano vuoti. false = file mancanti o righe non
+// Carica i TSV da `dir`. `gd` serve per risolvere i nomi di specie (talenti) e
+// mosse (mosse da lavoro): senza, quelle tabelle restano vuote. false = file mancanti o righe non
 // valide (dettagli in fd->error).
 bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd);
 void farmdata_free(farmdata *fd);
@@ -115,6 +143,10 @@ int fd_recipe_find(const farmdata *fd, int place, int res);
 float fd_talent_mult(const farmdata *fd, unsigned species, int place, int res);
 // Prodotto degli effetti della stagione per la risorsa e il luogo.
 float fd_season_mult(const farmdata *fd, fd_season s, int place, int res);
+
+const fd_tool *fd_tool_for(const farmdata *fd, int res); // NULL se non e' uno strumento
+// Mosse adatte al luogo fra le 4 indicate (non limitate a FD_WORK_MOVE_MAX).
+unsigned fd_work_moves_at(const farmdata *fd, const uint16_t moves[4], int place);
 
 // Valori dei potenziamenti per livello (1..5).
 #define FD_MAX_LEVEL 5

@@ -12,6 +12,7 @@
 #include "farm.h"
 #include "farmdata.h"
 #include "gamedata.h"
+#include "gen3text.h"
 #include "savefile.h"
 #include "sim.h"
 
@@ -46,6 +47,33 @@ static int mon_by_name(const farm *f, const char *name) {
     for (unsigned i = 0; i < f->mon_count; i++)
         if (!strcmp(gd_species_name(&GD, f->mons[i].species), name)) return (int)i;
     printf("%s non trovato\n", name), exit(2);
+}
+
+// PID con la natura indicata e soli tratti che non toccano resa e fatica.
+static uint32_t calm_pid(unsigned nature, uint32_t from) {
+    const uint32_t ok = TRAIT_LUCKY | TRAIT_BRAVE | TRAIT_SOCIAL;
+    for (uint32_t pid = from - from % 25 + nature;; pid += 25)
+        if (!(farm_traits(pid) & ~ok)) return pid;
+}
+
+// PID con la natura indicata e il tratto indicato (o senza, se want e' 0 e avoid lo esclude).
+static uint32_t pid_with(unsigned nature, uint32_t want, uint32_t avoid) {
+    for (uint32_t pid = 1000 - 1000 % 25 + nature;; pid += 25) {
+        uint32_t t = farm_traits(pid);
+        if ((t & want) == want && !(t & avoid)) return pid;
+    }
+}
+
+static unsigned species_id(const char *name) {
+    for (unsigned id = 1; id < GD.species_count; id++)
+        if (GD.species[id].name && !strcmp(GD.species[id].name, name)) return id;
+    printf("specie %s mancante\n", name), exit(2);
+}
+
+static unsigned move_id(const char *name) {
+    for (unsigned id = 1; id < GD.moves.count; id++)
+        if (GD.moves.names[id] && !strcmp(GD.moves.names[id], name)) return id;
+    printf("mossa %s mancante\n", name), exit(2);
 }
 
 static bool same_state(const farm *a, const farm *b) {
@@ -164,7 +192,7 @@ static void test_new_farm(void) {
     CHECK(farm_assign(&f, &FD, (unsigned)mon_by_name(&f, "Combee"), P("orto"), 0) == ASSIGN_TAKEN, "posto occupato");
     CHECK(farm_assign(&f, &FD, (unsigned)mon_by_name(&f, "Combee"), P("orto"), 3) == ASSIGN_NO_SLOT, "quarto posto al livello 3");
     CHECK(farm_assign(&f, &FD, (unsigned)mon_by_name(&f, "Combee"), P("dormitorio"), 0) == ASSIGN_NOT_WORK, "servizio");
-    CHECK(farm_job_level(0) == 1 && farm_job_level(600) == 2 && farm_job_level(500 * 60) == 10, "livelli del mestiere");
+    CHECK(farm_job_level(0) == 1 && farm_job_level(6000) == 2 && farm_job_level(500 * 600) == 10, "livelli del mestiere");
     farm_free(&f);
 }
 
@@ -173,12 +201,14 @@ static void test_production(void) {
     farm f;
     farm_new(&f, &FD, &GD, T0); // 10 giugno, ore 8
     int b = mon_by_name(&f, "Bidoof");
+    f.mons[b].pid = calm_pid(23, f.mons[b].pid); // stessa natura, tratti neutri
     sim_date d;
     sim_date_from_minutes(T0 + 1, &d);
     sim_weather w = sim_weather_for(d.year, d.month, d.day);
     // Bidoof (Normale) nell'Orto: niente tipo favorito, livello 5, Prudente (+Dif. Sp., la
-    // statistica dell'Orto), IV 15, Bacche d'estate x1,25; il meteo tocca solo il temporale.
-    double rate = 2.0 * 0.55 * 1.1 * (1 + 15 / 310.0) * 1.25 * (w == WEATHER_STORM ? 0.9 : 1.0);
+    // statistica dell'Orto), IV 15, mestiere 1 (+5%), Bacche d'estate x1,25; il meteo
+    // tocca solo il temporale.
+    double rate = 2.0 * 0.55 * 1.1 * (1 + 15 / 310.0) * 1.05 * 1.25 * (w == WEATHER_STORM ? 0.9 : 1.0);
     CHECK(fabs(sim_mon_rate(&f, &FD, &GD, (unsigned)b, T0 + 1) - rate) < 1e-4, "resa %.4f attesa %.4f",
           sim_mon_rate(&f, &FD, &GD, (unsigned)b, T0 + 1), rate);
     sim_report rep;
@@ -188,8 +218,12 @@ static void test_production(void) {
     CHECK(got == (uint32_t)floor(rate * 10 + 1e-6), "%u Bacche in 10 ore, attese %.2f", got, rate * 10);
     CHECK(rep.produced[R("bacche")] == got, "report");
     CHECK(fabsf(f.mons[b].energy - 60.0f) < 0.01f, "energia %.3f dopo 10 ore", f.mons[b].energy);
-    CHECK(f.mons[b].work_min == 600 && farm_job_minutes(&f, f.mons[b].pid, f.mons[b].otid, P("orto")) == 600,
+    CHECK(f.mons[b].work_min == 600 && farm_job_points(&f, f.mons[b].pid, f.mons[b].otid, P("orto")) == 6000,
           "mestiere");
+    CHECK(farm_job_level(6000) == 2, "mestiere 2 dopo 10 ore");
+    CHECK(f.mons[b].exp == gd_exp_for_level(gd_species_get(&GD, f.mons[b].species)->growth, 5) + 80,
+          "EXP: 8 all'ora per livello del luogo");
+    CHECK(f.mons[b].friendship == 75, "amicizia %u: +1 ogni 2 ore", f.mons[b].friendship);
     // Gli altri due sono liberi: riposano gia' a energia piena.
     CHECK(f.mons[mon_by_name(&f, "Combee")].energy == 100.0f, "riposo");
 
@@ -298,6 +332,15 @@ static void rich_farm(farm *f, int64_t start) {
     int s = farm_add_internal(f, &GD, (uint16_t)sneasel, 30, 0x7654321, IV); // Buio: lavora meglio di notte
     farm_assign(f, &FD, (unsigned)s, P("miniera"), 1);
     farm_stock_add(&f->stock, R("bacche"), 1, 500);
+    // Fase 3: mosse da lavoro, strumento, cibo e preferito.
+    farm_mon *rog = &f->mons[mon_by_name(f, "Roggenrola")];
+    rog->moves[0] = (uint16_t)move_id("Rock Smash");
+    rog->moves[1] = (uint16_t)move_id("Strength");
+    farm_stock_add(&f->stock, R("attrezzi"), 1, 2);
+    farm_stock_add(&f->stock, R("zuppa"), 1, 1);
+    farm_give_tool(f, &FD, (unsigned)mon_by_name(f, "Roggenrola"), R("attrezzi"));
+    farm_feed(f, &FD, (unsigned)s, R("zuppa"));
+    farm_set_favorite(f, (unsigned)m, true);
 }
 
 static void test_determinism(void) {
@@ -348,7 +391,7 @@ static void test_weeks(void) {
         const farm_mon *m = &f.mons[i];
         CHECK(m->energy >= 0 && m->energy <= 100, "energia %.2f", m->energy);
         if (m->place >= 0)
-            CHECK(farm_job_minutes(&f, m->pid, m->otid, m->place) == m->work_min, "mestiere di %s",
+            CHECK(farm_job_points(&f, m->pid, m->otid, m->place) <= m->work_min * 13, "mestiere di %s",
                   gd_species_name(&GD, m->species));
     }
     farm_free(&f);
@@ -359,6 +402,224 @@ static void write_raw(const char *path, const uint8_t *d, size_t n) {
     if (!fp) exit(4);
     fwrite(d, 1, n, fp);
     fclose(fp);
+}
+
+// --- Fase 3 ---------------------------------------------------------------------------
+
+static void test_traits_and_tastes(void) {
+    printf("tratti e gusti\n");
+    unsigned seen[TRAIT_COUNT] = {0}, two = 0, n = 20000;
+    for (uint32_t pid = 0; pid < n; pid++) {
+        uint32_t t = farm_traits(pid * 2654435761u);
+        unsigned c = 0;
+        for (unsigned k = 0; k < TRAIT_COUNT; k++)
+            if (t >> k & 1) seen[k]++, c++;
+        CHECK(c == 1 || c == 2, "%u tratti", c);
+        two += c == 2;
+        CHECK(t == farm_traits(pid * 2654435761u), "tratti non fissi");
+    }
+    for (unsigned k = 0; k < TRAIT_COUNT; k++) CHECK(seen[k] > n / 20, "tratto %s raro", farm_trait_name(k));
+    CHECK(two > n * 4 / 10 && two < n * 6 / 10, "%u con due tratti", two);
+
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    unsigned b = (unsigned)mon_by_name(&f, "Bidoof"); // Prudente: ama l'amaro, non sopporta il secco
+    f.mons[b].pid = calm_pid(23, 0);
+    CHECK(farm_liked_flavor(&f.mons[b]) == FLAVOR_BITTER && farm_disliked_flavor(&f.mons[b]) == FLAVOR_DRY, "gusti");
+    f.mons[b].pid = calm_pid(6, 0); // Docile: neutra
+    CHECK(farm_liked_flavor(&f.mons[b]) == FLAVOR_NONE, "natura neutra");
+    f.mons[b].pid = calm_pid(23, 0);
+
+    CHECK(farm_feed(&f, &FD, b, R("zuppa")) == ACT_NO_STOCK, "cibo che manca");
+    CHECK(farm_feed(&f, &FD, b, R("bacche")) == ACT_WRONG_ITEM, "le Bacche non sono cibo");
+    farm_stock_add(&f.stock, R("zuppa"), 1, 1);
+    farm_stock_add(&f.stock, R("formaggio"), 1, 1);
+    farm_stock_add(&f.stock, R("pokeblocco"), 1, 1);
+    f.mons[b].energy = 10;
+    f.mons[b].mood_place = P("orto");
+    f.mons[b].mood_since = T0 - 5 * SIM_MINUTES_PER_DAY;
+    CHECK(farm_feed(&f, &FD, b, R("zuppa")) == ACT_OK, "Zuppa");
+    CHECK(fabsf(f.mons[b].energy - 70) < 0.01f && f.mons[b].friendship == 73, "cibo preferito: energia %.1f, "
+          "amicizia %u", f.mons[b].energy, f.mons[b].friendship);
+    CHECK(f.mons[b].buff_soup == 720 && f.mons[b].mood_since == f.last_seen, "effetti della Zuppa");
+    f.mons[b].energy = 10;
+    farm_feed(&f, &FD, b, R("formaggio"));
+    CHECK(fabsf(f.mons[b].energy - 25) < 0.01f && f.mons[b].friendship == 73, "cibo sgradito");
+    farm_feed(&f, &FD, b, R("pokeblocco"));
+    CHECK(f.mons[b].friendship == 78 && f.mons[b].buff_block == 60, "PokeBlocco");
+    farm_free(&f);
+}
+
+static void test_bonuses(void) {
+    printf("bonus di resa\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int mine = P("miniera");
+    f.places[mine].owned = true;
+    f.places[mine].level = 5;
+    unsigned r = (unsigned)mon_by_name(&f, "Roggenrola");
+    f.mons[r].pid = calm_pid(3, 0); // Decisa, tratti neutri
+    CHECK(farm_give_tool(&f, &FD, r, R("attrezzi")) == ACT_NOT_WORKING, "strumento a chi non lavora");
+    farm_assign(&f, &FD, r, mine, 0);
+    int64_t t = T0 + 1;
+    float base = sim_mon_rate(&f, &FD, &GD, r, t);
+    CHECK(base > 0, "resa base");
+
+    // Mosse da lavoro: +20% ciascuna, al massimo 2.
+    f.mons[r].moves[0] = (uint16_t)move_id("Rock Smash");
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.2f) < 1e-4, "una mossa");
+    f.mons[r].moves[1] = (uint16_t)move_id("Strength");
+    f.mons[r].moves[2] = (uint16_t)move_id("Dig");
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.4f) < 1e-4, "tre mosse contano come due");
+    memset(f.mons[r].moves, 0, sizeof(f.mons[r].moves));
+
+    // Strumento: Attrezzi +25% in Miniera, consumati con le ore di lavoro.
+    CHECK(farm_give_tool(&f, &FD, r, R("attrezzi")) == ACT_NO_STOCK, "strumento che manca");
+    farm_stock_add(&f.stock, R("attrezzi"), 1, 1);
+    CHECK(farm_give_tool(&f, &FD, r, R("attrezzi")) == ACT_OK && f.mons[r].tool_min == 48 * 60, "Attrezzi");
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.25f) < 1e-4, "Attrezzi +25%%");
+    f.mons[r].tool_min = 5;
+    sim_advance(&f, &FD, &GD, T0 + 10, NULL);
+    CHECK(f.mons[r].tool == -1 && !f.mons[r].tool_min, "strumento consumato");
+    t = f.last_seen;
+    base = sim_mon_rate(&f, &FD, &GD, r, t);
+
+    // Raffreddore: meta' resa. La Pozione lo accorcia a un giorno, la Superpozione lo cura.
+    f.mons[r].cold_until = t + 3 * SIM_MINUTES_PER_DAY;
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 0.5f) < 1e-4, "raffreddore");
+    farm_stock_add(&f.stock, R("pozione"), 1, 1);
+    farm_stock_add(&f.stock, R("superpozione"), 1, 1);
+    farm_give_tool(&f, &FD, r, R("pozione"));
+    CHECK(f.mons[r].cold_until == t + SIM_MINUTES_PER_DAY, "Pozione");
+    farm_give_tool(&f, &FD, r, R("superpozione"));
+    CHECK(!farm_mon_is_cold(&f.mons[r], t), "Superpozione");
+    f.mons[r].tool = -1;
+
+    // Veterano: +5% dopo 1.000 ore.
+    f.mons[r].work_min = FARM_VETERAN_MIN;
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.05f) < 1e-4, "veterano");
+    f.mons[r].work_min = 0;
+
+    // Umore: -5% al quarto giorno di fila nello stesso luogo, -15% dal sesto.
+    f.mons[r].mood_place = (int16_t)mine;
+    f.mons[r].mood_since = t - 3 * SIM_MINUTES_PER_DAY - 10;
+    CHECK(farm_mon_boredom(&f.mons[r], t) == 5, "noia al quarto giorno");
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 0.95f) < 1e-4, "umore -5%%");
+    f.mons[r].mood_since = t - 8 * SIM_MINUTES_PER_DAY;
+    CHECK(farm_mon_boredom(&f.mons[r], t) == 15, "noia dopo una settimana");
+    f.mons[r].mood_since = t;
+
+    // Squadra di tipi: Roccia, Lotta e Terra, ognuno con un tipo favorito diverso.
+    static const uint8_t IV[6] = {10, 10, 10, 10, 10, 10};
+    int machamp = farm_add_internal(&f, &GD, (uint16_t)species_id("Machamp"), 30, calm_pid(0, 7000), IV);
+    int excadrill = farm_add_internal(&f, &GD, (uint16_t)species_id("Excadrill"), 30, calm_pid(0, 9000), IV);
+    farm_assign(&f, &FD, (unsigned)machamp, mine, 1);
+    farm_assign(&f, &FD, (unsigned)excadrill, mine, 2);
+    float squad = sim_mon_rate(&f, &FD, &GD, r, t);
+    // Roggenrola e' nel primo posto e tutti hanno mestiere 1: e' lui il capo, non riceve il bonus del capo.
+    CHECK(fabsf(squad / base - 1.10f) < 1e-4, "squadra di tipi %.4f", squad / base);
+    float mach = sim_mon_rate(&f, &FD, &GD, (unsigned)machamp, t);
+    f.mons[machamp].species = (uint16_t)species_id("Chansey"); // Normale: la squadra si rompe
+    float mach2 = sim_mon_rate(&f, &FD, &GD, (unsigned)machamp, t);
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.0f) < 1e-4, "senza squadra");
+    f.mons[machamp].species = (uint16_t)species_id("Machamp");
+    // Machamp: squadra +10% e capo +2% (Roggenrola, mestiere 1).
+    CHECK(mach > mach2, "Machamp con e senza squadra");
+
+    // Solitario: +15% se e' solo nel luogo.
+    farm_unassign(&f, (unsigned)machamp);
+    farm_unassign(&f, (unsigned)excadrill);
+    f.mons[r].pid = pid_with(3, TRAIT_LONER, ~(uint32_t)(TRAIT_LONER | TRAIT_LUCKY | TRAIT_BRAVE));
+    CHECK(fabsf(sim_mon_rate(&f, &FD, &GD, r, t) / base - 1.15f) < 1e-4, "Solitario");
+    farm_free(&f);
+}
+
+static void test_pairs(void) {
+    printf("coppie\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    int mine = P("miniera");
+    f.places[mine].owned = true;
+    f.places[mine].level = 5;
+    unsigned a = (unsigned)mon_by_name(&f, "Roggenrola"), b = (unsigned)mon_by_name(&f, "Combee");
+    farm_assign(&f, &FD, a, mine, 0);
+    farm_assign(&f, &FD, b, mine, 1);
+    // A passi di 6 ore, raccogliendo: la Miniera non si ferma mai.
+    for (int64_t t = T0; t < T0 + 8 * SIM_MINUTES_PER_DAY; t += 360) {
+        sim_advance(&f, &FD, &GD, t + 360, NULL);
+        farm_collect(&f, mine);
+        if (f.last_seen - T0 == 3 * SIM_MINUTES_PER_DAY) {
+            int k = farm_pair_index(&f, &f.mons[a], &f.mons[b], false);
+            CHECK(k >= 0 && (f.pairs[k].flags & FARM_PAIR_CLOSE) && !(f.pairs[k].flags & FARM_PAIR_FRIENDS),
+                  "affiatati dopo 48 ore");
+        }
+    }
+    int k = farm_pair_index(&f, &f.mons[b], &f.mons[a], false);
+    CHECK(k >= 0 && f.pairs[k].minutes == 8 * SIM_MINUTES_PER_DAY, "minuti insieme %u", k >= 0 ? f.pairs[k].minutes : 0);
+    CHECK(k >= 0 && (f.pairs[k].flags & FARM_PAIR_FRIENDS), "amici dopo 7 giorni");
+    CHECK(farm_pair_count(&f, &f.mons[a], FARM_PAIR_FRIENDS) == 1, "un amico");
+    // Separati: dopo 3 giorni sono un po' giu', dopo altri 3 passa.
+    farm_unassign(&f, b);
+    int64_t t = f.last_seen;
+    float near = sim_mon_rate(&f, &FD, &GD, a, t + 1);
+    float far = sim_mon_rate(&f, &FD, &GD, a, t + 4 * SIM_MINUTES_PER_DAY);
+    float later = sim_mon_rate(&f, &FD, &GD, a, t + 7 * SIM_MINUTES_PER_DAY);
+    (void)near;
+    CHECK(far < later, "amici lontani: %.3f contro %.3f", far, later);
+    farm_free(&f);
+}
+
+static void test_health(void) {
+    printf("salute\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    static const uint8_t IV[6] = {0};
+    for (unsigned i = 0; i < 9; i++) farm_add_internal(&f, &GD, 25, 10, 5000 + i * 7919, IV);
+    unsigned colds = 0;
+    int64_t *last = calloc(f.mon_count, sizeof(int64_t));
+    for (int day = 1; day <= 365; day++) {
+        sim_report rep;
+        sim_advance(&f, &FD, &GD, T0 + (int64_t)day * SIM_MINUTES_PER_DAY, &rep);
+        colds += rep.colds;
+        for (unsigned i = 0; i < f.mon_count; i++) {
+            if (f.mons[i].last_cold != last[i]) {
+                CHECK(!last[i] || f.mons[i].last_cold - last[i] >= 7 * SIM_MINUTES_PER_DAY, "due raffreddori in 7 giorni");
+                last[i] = f.mons[i].last_cold;
+            }
+        }
+    }
+    printf("  %u raffreddori in un anno su %u Pokemon\n", colds, f.mon_count);
+    CHECK(colds > 12 * 2 && colds < 12 * 15, "raffreddori: %u", colds);
+    free(last);
+    farm_free(&f);
+}
+
+static void test_dorm_and_names(void) {
+    printf("dormitorio e soprannomi\n");
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(farm_beds(&f, &FD) == 6 && farm_beds_used(&f) == 3, "letti");
+    f.places[P("dormitorio")].level = 5;
+    CHECK(farm_beds(&f, &FD) == 30, "letti al livello 5");
+    unsigned b = (unsigned)mon_by_name(&f, "Bidoof");
+    CHECK(farm_rename(&f, &GD, b, "Pippo") == ACT_OK && !strcmp(f.mons[b].nickname, "Pippo"), "soprannome");
+    CHECK(f.mons[b].flags & FARM_MON_NICKNAMED, "flag del soprannome");
+    CHECK(farm_rename(&f, &GD, b, "Àé ♂!") == ACT_OK, "accenti e simboli Gen3");
+    CHECK(farm_rename(&f, &GD, b, "日本") == ACT_BAD_NAME, "caratteri fuori dal set");
+    CHECK(farm_rename(&f, &GD, b, "Abcdefghijk") == ACT_BAD_NAME, "11 caratteri");
+    CHECK(farm_rename(&f, &GD, b, "Abcdefghij") == ACT_OK, "10 caratteri");
+    CHECK(farm_rename(&f, &GD, b, "") == ACT_OK && !strcmp(f.mons[b].nickname, "Bidoof") &&
+              !(f.mons[b].flags & FARM_MON_NICKNAMED), "nome della specie");
+    f.mons[b].origin = MON_BANK;
+    CHECK(farm_rename(&f, &GD, b, "Pippo") == ACT_NOT_INTERNAL, "Pokemon della banca");
+    uint8_t enc[10];
+    char back[64];
+    CHECK(gen3_text_encode("Àé ♂!", enc, 10), "codifica");
+    gen3_text_decode(enc, 10, back, sizeof(back));
+    CHECK(!strcmp(back, "Àé ♂!"), "andata e ritorno: %s", back);
+    farm_set_favorite(&f, b, true);
+    CHECK(f.mons[b].flags & FARM_MON_FAVORITE, "preferito");
+    farm_free(&f);
 }
 
 static void test_files(void) {
@@ -468,6 +729,11 @@ int main(int argc, char **argv) {
     test_clock_and_cap();
     test_determinism();
     test_weeks();
+    test_traits_and_tastes();
+    test_bonuses();
+    test_pairs();
+    test_health();
+    test_dorm_and_names();
     test_files();
 
     printf("%s: %d controlli, %d falliti\n", g_fail ? "FALLITO" : "OK", g_checks, g_fail);

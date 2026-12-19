@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fase 1 completata, fase 2 in corso** (nucleo su PC: dati, partita e simulazione del tempo, con i test in `project/tests/farmtest.c`).
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1 e 2 completate, fase 3 in corso**: fatto il blocco 1 di 4 (resa completa e stato dei Pokémon). I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1003,11 +1003,33 @@ Il documento lasciava aperti alcuni dettagli. Il nucleo li fissa così, e il bil
 - **Pokémon fermo** (deposito pieno o ingredienti finiti): **riposa** e recupera energia.
 - **Meteo**: tocca solo i luoghi all'aperto. I laboratori e i luoghi al chiuso lo ignorano, tranne il temporale sul Parco eolico.
 - **Stagioni** per mesi interi: primavera marzo–maggio, estate giugno–agosto, autunno settembre–novembre, inverno dicembre–febbraio.
-- **Mestiere**: il livello 1 vale ×1, poi +5% per livello, fino a +45% al 10. Le ore per salire sono 10, 25, 50, 90, 140, 200, 280, 380 e 500.
+- **Mestiere**: +5% per livello, quindi +5% al livello 1 e +50% al 10, come nell'esempio dei veterani (Miniera 8 = +40%, metà = +20%). Le ore per salire sono 10, 25, 50, 90, 140, 200, 280, 380 e 500. Si contano in **punti**, 10 per minuto di lavoro e 13 per lo Studioso.
 - **Iniziali**: Bidoof Prudente, Roggenrola Decisa e Combee Schiva, con IV 15. Il PID è provvisorio e si fissa alla prima spedizione nella banca.
 - **Formato di `fattoria.pkf`**: intestazione con firma, versione e CRC32, poi sezioni etichettate (`FARM`, `PLAC`, `STOR`, `MONS`, `JOBS`). Una sezione sconosciuta si salta, così le fasi successive aggiungono dati senza cambiare versione. Energia e accumulatori si salvano bit per bit: salvare a metà simulazione non cambia il risultato.
 - **Determinismo**: avanzare in un colpo solo o a passi piccoli, anche con salvataggi in mezzo, dà lo stesso identico stato. I test lo controllano.
 - **Nota per il bilanciamento**: al livello 1 un deposito da 24 unità si riempie in poche ore. Nelle simulazioni con una raccolta al giorno è il deposito, non la resa, a limitare la produzione.
+
+## Scelte della fase 3
+
+La fase 3 è divisa in 4 blocchi:
+1. Resa completa e stato dei Pokémon — **fatto**.
+2. Piani di turno, Agenzia con fasce e cromatici, congedo.
+3. Pensione e uova, catena delle schiuse, eredità del mestiere, fossili, Caramelle Rare e pietre (`pke_create_mon`, `pke_add_exp`, `pke_evolve`, servono la ROM).
+4. Esplorazioni, missioni di soccorso, prestiti, aure dei leggendari.
+
+Scelte del blocco 1:
+
+- **Nuovi TSV**: `mosse_lavoro.tsv` e `strumenti.tsv`. Nei dati di Unbound PoisonPowder e ThunderShock si scrivono attaccati. Magibrillio (Dazzling Gleam) non esiste e il Prato fiorito usa Profumino (Sweet Scent).
+- **Strumenti**: si consumano con le **ore di lavoro**, non con il tempo vero. Uno solo per Pokémon: darne un altro sostituisce il primo. La Pozione accorcia il raffreddore a un giorno, la Superpozione lo cura subito.
+- **Cibo**: il preferito dà +50% di energia e +3 di amicizia, lo sgradito metà energia e nessuna amicizia. Gli altri danno +2, il PokéBlocco +5. Il Goloso prende +50% di energia da tutto. Gli effetti di Zuppa, Gelato e PokéBlocco durano **ore vere**. Il PokéBlocco dà +1 livello di mestiere per un'ora. Il sapore "scelto" del PokéBlocco arriva con le stelle, nella fase 5.
+- **Lavoro di squadra**: squadra di tipi +10%, ogni compagno affiatato presente +10%, capo squadra +2% per livello agli altri. Il tetto è +30%. Per il Socievole il bonus e il tetto raddoppiano.
+- **Amici**: +10% insieme, −5% dopo 3 giorni separati, per i 3 giorni successivi. Non rientrano nel tetto della squadra. Coppie affiatate e amici nascono **al minuto esatto** della soglia (48 ore, 7 giorni), solo se entrambi hanno ancora posto (3 compagni affiatati, 2 amici).
+- **Veterani**: +5% a loro. Chi lavora con un veterano riceve metà del bonus di mestiere del veterano nel luogo (il migliore, se sono più d'uno).
+- **Umore**: conta i giorni di calendario dall'inizio del lavoro nel luogo. Cambiare luogo vale dopo un turno di 60 minuti di lavoro altrove. Il cibo preferito fa ripartire il conto. Riposare non lo azzera.
+- **Salute**: il tiro si fa a mezzanotte. La base è 1,5%, +1% con pioggia o neve, +1% in Ghiacciaio. Instancabile e Coraggioso dimezzano la probabilità. Al massimo un raffreddore a settimana, che dura 3 giorni.
+- **EXP e amicizia**: 8 EXP per ogni ora di lavoro, per livello del luogo (da 8 a 40). I Pokémon interni salgono di livello subito. Le mosse nuove si imparano fuori dalla simulazione, quando c'è la ROM (blocco 3). L'amicizia sale di +1 ogni 2 ore, con un contatore intero. I prestiti non prendono EXP.
+- **Tratti**: 1 o 2, dal PID con una funzione di hash. Circa metà dei Pokémon ne ha due.
+- **Soprannomi**: massimo 10 caratteri del set Gen3, controllati con la nuova `gen3_text_encode`.
 
 ## Fasi
 

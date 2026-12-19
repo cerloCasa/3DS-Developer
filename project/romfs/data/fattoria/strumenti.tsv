@@ -1,0 +1,19 @@
+# Strumenti della fattoria: si danno a un Pokemon al lavoro e si consumano
+# con le ore di lavoro. Lo strumento del record del gioco non conta.
+# Colonne separate da tab:
+# strumento	ore	luoghi (chiavi con virgole, * = ovunque)	produzione	fatica	amicizia	risorse rare	effetto speciale
+# Effetti speciali: lanterna (niente x0,9 di notte e in Grotta niente x0,7 di giorno),
+# inverno (+25% all'aperto d'inverno invece della produzione indicata), - nessuno.
+attrezzi	48	miniera,bosco	1.25	1	1	1	-
+cesoie	48	orto,frutteto,prato	1.25	1	1	1	-
+campanaccio	72	pascolo	1.25	1	1	1	-
+canna	48	lago	1.25	1	1	2	-
+lanterna	48	*	1	1	1	1	lanterna
+sciarpa	72	*	1.10	1	1	1	inverno
+sciarpacol	72	*	1	1	1.25	1	-
+pokeball	24	*	1	1	1	1.10	-
+megaball	24	*	1	1	1	1.10	-
+ultraball	24	*	1	1	1	1.10	-
+chicball	72	*	1.05	1	1.10	1	-
+pozione	12	*	1	0.5	1	1	-
+superpozione	24	*	1	0.5	1	1	-

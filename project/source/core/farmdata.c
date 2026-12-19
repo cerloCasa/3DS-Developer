@@ -262,10 +262,74 @@ static bool load_seasons(farmdata *fd, const char *dir) {
     return true;
 }
 
+static bool parse_places(farmdata *fd, const char *s, uint64_t *mask) {
+    *mask = 0;
+    if (!strcmp(s, "*")) {
+        *mask = ~0ull;
+        return true;
+    }
+    char buf[256];
+    snprintf(buf, sizeof(buf), "%s", s);
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        int p = fd_place_find(fd, tok);
+        if (p < 0) return false;
+        *mask |= 1ull << p;
+    }
+    return true;
+}
+
+static bool load_tools(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "strumenti.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 8) return tsv_close(&t), fail(fd, &t, "servono 8 colonne");
+        int res = fd_res_find(fd, t.cols[0]);
+        if (res < 0 || fd_tool_for(fd, res)) return tsv_close(&t), fail(fd, &t, "strumento %s", t.cols[0]);
+        if (!grow((void **)&fd->tools, fd->tool_count, sizeof(fd_tool))) return tsv_close(&t), false;
+        fd_tool *tl = &fd->tools[fd->tool_count];
+        memset(tl, 0, sizeof(*tl));
+        tl->res = (int16_t)res;
+        tl->hours = (uint16_t)atoi(t.cols[1]);
+        if (!tl->hours || !parse_places(fd, t.cols[2], &tl->places))
+            return tsv_close(&t), fail(fd, &t, "ore o luoghi non validi");
+        tl->prod = strtof(t.cols[3], NULL);
+        tl->drain = strtof(t.cols[4], NULL);
+        tl->friend = strtof(t.cols[5], NULL);
+        tl->rare = strtof(t.cols[6], NULL);
+        if (!strcmp(t.cols[7], "lanterna")) tl->fx = TOOL_FX_LANTERN;
+        else if (!strcmp(t.cols[7], "inverno")) tl->fx = TOOL_FX_WINTER;
+        else if (strcmp(t.cols[7], "-")) return tsv_close(&t), fail(fd, &t, "effetto %s", t.cols[7]);
+        fd->tool_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+static bool load_work_moves(farmdata *fd, const char *dir, const gamedata *gd) {
+    tsv t;
+    if (!tsv_open(&t, dir, "mosse_lavoro.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 2) return tsv_close(&t), fail(fd, &t, "servono 2 colonne");
+        uint64_t places;
+        if (!parse_places(fd, t.cols[1], &places) || places == ~0ull)
+            return tsv_close(&t), fail(fd, &t, "luoghi %s", t.cols[1]);
+        if (!gd) continue;
+        unsigned move = 0;
+        for (unsigned id = 1; id < gd->moves.count && !move; id++)
+            if (gd->moves.names[id] && !strcmp(gd->moves.names[id], t.cols[0])) move = id;
+        if (!move) return tsv_close(&t), fail(fd, &t, "mossa sconosciuta %s", t.cols[0]);
+        if (!grow((void **)&fd->work_moves, fd->work_move_count, sizeof(fd_work_move))) return tsv_close(&t), false;
+        fd->work_moves[fd->work_move_count++] = (fd_work_move){(uint16_t)move, places};
+    }
+    tsv_close(&t);
+    return true;
+}
+
 bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
     memset(fd, 0, sizeof(*fd));
     bool ok = load_places(fd, dir) && load_res(fd, dir) && load_recipes(fd, dir) && load_talents(fd, dir, gd) &&
-              load_seasons(fd, dir);
+              load_seasons(fd, dir) && load_tools(fd, dir) && load_work_moves(fd, dir, gd);
+    if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
     for (unsigned p = 0; ok && p < fd->place_count; p++) {
         if (fd->places[p].kind != PLACE_FIELD || !strcmp(fd->places[p].key, "serra")) continue;
@@ -289,6 +353,8 @@ void farmdata_free(farmdata *fd) {
     free(fd->recipes);
     free(fd->talents);
     free(fd->seasons);
+    free(fd->tools);
+    free(fd->work_moves);
     memset(fd, 0, sizeof(*fd));
 }
 
@@ -328,6 +394,26 @@ float fd_season_mult(const farmdata *fd, fd_season s, int place, int res) {
         if ((e->res >= 0 && e->res == res) || (e->place >= 0 && e->place == place)) m *= e->mult;
     }
     return m;
+}
+
+const fd_tool *fd_tool_for(const farmdata *fd, int res) {
+    for (unsigned i = 0; i < fd->tool_count; i++)
+        if (fd->tools[i].res == res) return &fd->tools[i];
+    return NULL;
+}
+
+unsigned fd_work_moves_at(const farmdata *fd, const uint16_t moves[4], int place) {
+    unsigned n = 0;
+    for (unsigned k = 0; k < 4; k++) {
+        if (!moves[k]) continue;
+        for (unsigned i = 0; i < fd->work_move_count; i++) {
+            if (fd->work_moves[i].move == moves[k] && (fd->work_moves[i].places >> place & 1)) {
+                n++;
+                break;
+            }
+        }
+    }
+    return n;
 }
 
 // --- Potenziamenti ------------------------------------------------------------------

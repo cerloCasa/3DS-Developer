@@ -46,3 +46,36 @@ void gen3_text_decode(const uint8_t *src, size_t len, char *out, size_t out_size
     }
     out[o] = '\0';
 }
+
+bool gen3_text_encode(const char *utf8, uint8_t *out, size_t max) {
+    size_t o = 0;
+    memset(out, 0xFF, max);
+    const char *p = utf8;
+    while (*p) {
+        if (o >= max) return false;
+        int code = -1;
+        size_t used = 0;
+        if (*p >= 'A' && *p <= 'Z') {
+            code = 0xBB + (*p - 'A');
+            used = 1;
+        } else if (*p >= 'a' && *p <= 'z') {
+            code = 0xD5 + (*p - 'a');
+            used = 1;
+        } else {
+            // Il carattere piu' lungo della tabella che combacia (UTF-8 fino a 3 byte).
+            for (int c = 0; c < 256; c++) {
+                const char *s = CHARMAP[c];
+                if (!s) continue;
+                size_t n = strlen(s);
+                if (n > used && !strncmp(p, s, n)) {
+                    code = c;
+                    used = n;
+                }
+            }
+        }
+        if (code < 0) return false;
+        out[o++] = (uint8_t)code;
+        p += used;
+    }
+    return true;
+}

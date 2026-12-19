@@ -13,7 +13,10 @@
 //  16  lunghezza dati    u32
 //  20  riservato         12 byte
 //  32  sezioni: etichetta (4 byte) + lunghezza u32 + dati
-//      FARM dati generali, PLAC luoghi, STOR magazzino, MONS Pokemon, JOBS mestieri.
+//      FARM dati generali, PLAC luoghi, STOR magazzino, MONS Pokemon, JOBS mestieri,
+//      PAIR coppie (affiatate e di amici).
+//      Ogni record dei Pokemon ha la sua lunghezza: i campi nuovi si aggiungono
+//      in coda e quelli assenti in un file vecchio prendono il valore iniziale.
 //      Una sezione sconosciuta si salta: le fasi successive ne aggiungono altre.
 // Energia e accumulatori sono float scritti bit per bit, cosi' salvare e
 // ricaricare a meta' simulazione non cambia il risultato.
@@ -34,6 +37,11 @@
 #define FARM_VERSION 1
 #define FARM_ENERGY_MAX 100.0f
 #define FARM_JOB_MAX 10
+#define FARM_JOB_POINTS_PER_MIN 10  // punti di mestiere per minuto di lavoro
+#define FARM_FRIENDSHIP_MAX 255
+#define FARM_VETERAN_MIN (1000u * 60u) // 1.000 ore di lavoro
+#define FARM_NICK_MAX 10            // caratteri del soprannome (Gen3)
+#define FARM_FRIEND_UNIT 2400u      // un punto di amicizia: 120 minuti x 20 (intero anche con x1,25 e x1,1)
 
 // Pila del magazzino o di un deposito: una per risorsa e numero di stelle.
 typedef struct {
@@ -66,15 +74,70 @@ typedef struct {
     int16_t place;          // -1 = libero, a riposo
     uint8_t slot;
     uint32_t work_min;      // minuti di lavoro in tutto
+
+    // Dalla fase 3.
+    uint16_t moves[4];      // mosse (ID di Unbound): contano le mosse da lavoro
+    uint8_t flags;          // FARM_MON_*
+    int16_t tool;           // strumento della fattoria (risorsa), -1 = nessuno
+    uint32_t tool_min;      // minuti di lavoro prima che si consumi
+    uint16_t buff_soup;     // minuti rimasti: Zuppa di funghi (+10% Buio, Spettro, Psico)
+    uint16_t buff_icecream; // minuti rimasti: Gelato (d'estate niente fatica)
+    uint16_t buff_block;    // minuti rimasti: PokeBlocco (+1 livello di mestiere)
+    int16_t mood_place;     // luogo in cui lavora di fila, -1 = nessuno
+    int64_t mood_since;     // da quando lavora li'
+    int16_t mood_other;     // altro luogo in cui sta lavorando
+    uint16_t mood_other_min;// minuti di lavoro nell'altro luogo (un turno = 60)
+    int64_t cold_until;     // raffreddore fino a questo minuto (0 = sano)
+    int64_t last_cold;      // inizio dell'ultimo raffreddore (0 = mai)
+    uint16_t exp_min;       // minuti di lavoro verso la prossima ora di EXP
+    uint16_t friend_acc;    // verso il prossimo punto di amicizia, in FARM_FRIEND_UNIT
 } farm_mon;
 
-// Mestiere: minuti lavorati da un Pokemon (PID + ID allenatore) in un luogo.
+#define FARM_MON_FAVORITE 0x01
+#define FARM_MON_NICKNAMED 0x02 // soprannome scelto in fattoria (solo interni)
+
+// Mestiere: punti guadagnati da un Pokemon (PID + ID allenatore) in un luogo,
+// FARM_JOB_POINTS_PER_MIN per minuto di lavoro (di piu' con lo Studioso).
 // Resta anche quando il Pokemon torna nella banca.
 typedef struct {
     uint32_t pid, otid;
     int16_t place;
-    uint32_t minutes;
+    uint32_t points;
 } farm_job;
+
+// Due Pokemon che hanno lavorato insieme (in ordine: il primo ha PID minore).
+typedef struct {
+    uint32_t pid[2], otid[2];
+    uint32_t minutes;       // minuti di lavoro insieme nello stesso luogo
+    int64_t last_together;  // ultimo minuto insieme
+    uint8_t flags;          // FARM_PAIR_*
+} farm_pair;
+
+#define FARM_PAIR_CLOSE 0x01    // coppia affiatata: 48 ore insieme
+#define FARM_PAIR_FRIENDS 0x02  // amici: 7 giorni insieme
+#define FARM_PAIR_CLOSE_MIN (48u * 60u)
+#define FARM_PAIR_FRIENDS_MIN (7u * 24u * 60u)
+#define FARM_CLOSE_MAX 3        // compagni affiatati per Pokemon
+#define FARM_FRIENDS_MAX 2      // amici per Pokemon
+
+// Tratti individuali: 1 o 2, calcolati dal PID (non si salvano).
+enum {
+    TRAIT_EARLY = 1 << 0,       // Mattiniero: +20% dalle 6 alle 10
+    TRAIT_NIGHT_OWL = 1 << 1,   // Nottambulo: +20% dalle 22 alle 2
+    TRAIT_TIRELESS = 1 << 2,    // Instancabile: fatica -25%, si annoia un giorno dopo
+    TRAIT_GLUTTON = 1 << 3,     // Goloso: +50% di energia dal cibo, fatica +10%
+    TRAIT_FUSSY = 1 << 4,       // Pignolo: stelle +10%, velocita' -10%
+    TRAIT_HASTY = 1 << 5,       // Sbrigativo: velocita' +10%, stelle -10%
+    TRAIT_SOCIAL = 1 << 6,      // Socievole: bonus di squadra doppio
+    TRAIT_LONER = 1 << 7,       // Solitario: +15% se e' l'unico nel luogo
+    TRAIT_LUCKY = 1 << 8,       // Fortunato: risorse rare +50%
+    TRAIT_STUDIOUS = 1 << 9,    // Studioso: mestiere +30% piu' veloce
+    TRAIT_RAIN = 1 << 10,       // Amante della pioggia: +15% con la pioggia, -5% col sole
+    TRAIT_BRAVE = 1 << 11,      // Coraggioso: guardia +10 livelli, raffreddore dimezzato
+    TRAIT_COUNT = 12
+};
+uint32_t farm_traits(uint32_t pid);
+const char *farm_trait_name(unsigned bit_index); // 0..TRAIT_COUNT-1
 
 typedef struct {
     bool owned;
@@ -99,6 +162,8 @@ typedef struct {
     unsigned mon_count;
     farm_job *jobs;
     unsigned job_count;
+    farm_pair *pairs;
+    unsigned pair_count;
 } farm;
 
 typedef enum {
@@ -165,10 +230,51 @@ unsigned farm_place_workers(const farm *f, int place);
 // da zero e gli ingredienti presi tornano in magazzino.
 bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice);
 
-// Mestiere: minuti in un luogo e livello corrispondente (1..10).
-uint32_t farm_job_minutes(const farm *f, uint32_t pid, uint32_t otid, int place);
-unsigned farm_job_level(uint32_t minutes);
+// Mestiere: punti in un luogo e livello corrispondente (1..10).
+uint32_t farm_job_points(const farm *f, uint32_t pid, uint32_t otid, int place);
+unsigned farm_job_level(uint32_t points);
 // Indice della voce di mestiere (la crea se manca e create e' vero), -1 se assente.
 int farm_job_index(farm *f, uint32_t pid, uint32_t otid, int place, bool create);
-// Minuti di lavoro aggiunti al mestiere (crea la voce se manca).
-void farm_job_add(farm *f, uint32_t pid, uint32_t otid, int place, uint32_t minutes);
+// Punti aggiunti al mestiere (crea la voce se manca).
+void farm_job_add(farm *f, uint32_t pid, uint32_t otid, int place, uint32_t points);
+
+// --- Coppie ---------------------------------------------------------------------------
+
+// Indice della coppia (in qualsiasi ordine), creata se manca e create e' vero.
+int farm_pair_index(farm *f, const farm_mon *a, const farm_mon *b, bool create);
+// Compagni con il flag indicato (FARM_PAIR_CLOSE o FARM_PAIR_FRIENDS).
+unsigned farm_pair_count(const farm *f, const farm_mon *m, uint8_t flag);
+bool farm_pair_has(const farm_pair *p, const farm_mon *m);
+
+// --- Stato e azioni dei Pokemon -------------------------------------------------------
+
+// Letti del Dormitorio per i Pokemon interni (dipendono dal suo livello).
+unsigned farm_beds(const farm *f, const farmdata *fd);
+unsigned farm_beds_used(const farm *f);
+
+// Sapori: quello preferito e quello sgradito secondo la natura (FLAVOR_NONE se neutra).
+fd_flavor farm_liked_flavor(const farm_mon *m);
+fd_flavor farm_disliked_flavor(const farm_mon *m);
+
+bool farm_mon_is_cold(const farm_mon *m, int64_t now);
+bool farm_mon_is_veteran(const farm_mon *m);
+// Malus dell'umore in percentuale (0, 5, 10, 15) per chi lavora nel suo luogo da troppi giorni.
+unsigned farm_mon_boredom(const farm_mon *m, int64_t now);
+
+typedef enum {
+    ACT_OK = 0,
+    ACT_NO_STOCK,       // nessuna unita' in magazzino
+    ACT_WRONG_ITEM,     // non e' un cibo / uno strumento
+    ACT_NOT_WORKING,    // gli strumenti si danno solo ai Pokemon al lavoro
+    ACT_NOT_INTERNAL,   // i Pokemon della banca non si rinominano
+    ACT_BAD_NAME,       // caratteri fuori dal set Gen3 o piu' di 10
+} farm_action;
+
+// Dà un cibo dal magazzino (energia, amicizia, effetti e gusti), all'ora f->last_seen.
+farm_action farm_feed(farm *f, const farmdata *fd, unsigned mon, int res);
+// Dà uno strumento della fattoria dal magazzino; sostituisce quello di prima.
+// Pozione e Superpozione curano anche il raffreddore.
+farm_action farm_give_tool(farm *f, const farmdata *fd, unsigned mon, int res);
+// Soprannome in UTF-8 (vuoto = nome della specie). Solo Pokemon interni.
+farm_action farm_rename(farm *f, const gamedata *gd, unsigned mon, const char *name);
+void farm_set_favorite(farm *f, unsigned mon, bool on);

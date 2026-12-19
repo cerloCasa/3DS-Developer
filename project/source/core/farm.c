@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "gen3text.h"
 #include "savefile.h"
 
 #define MAGIC "PKFATTOR"
@@ -123,6 +124,9 @@ static farm_mon *mon_append(farm *f) {
     farm_mon *m = &v[f->mon_count++];
     memset(m, 0, sizeof(*m));
     m->place = -1;
+    m->tool = -1;
+    m->mood_place = -1;
+    m->mood_other = -1;
     return m;
 }
 
@@ -217,23 +221,186 @@ int farm_job_index(farm *f, uint32_t pid, uint32_t otid, int place, bool create)
     return (int)f->job_count++;
 }
 
-uint32_t farm_job_minutes(const farm *f, uint32_t pid, uint32_t otid, int place) {
+uint32_t farm_job_points(const farm *f, uint32_t pid, uint32_t otid, int place) {
     int i = farm_job_index((farm *)f, pid, otid, place, false);
-    return i < 0 ? 0 : f->jobs[i].minutes;
+    return i < 0 ? 0 : f->jobs[i].points;
 }
 
-void farm_job_add(farm *f, uint32_t pid, uint32_t otid, int place, uint32_t minutes) {
+void farm_job_add(farm *f, uint32_t pid, uint32_t otid, int place, uint32_t points) {
     int i = farm_job_index(f, pid, otid, place, true);
-    if (i >= 0) f->jobs[i].minutes += minutes;
+    if (i >= 0) f->jobs[i].points = f->jobs[i].points > UINT32_MAX - points ? UINT32_MAX : f->jobs[i].points + points;
 }
 
-unsigned farm_job_level(uint32_t minutes) {
-    // Ore lavorate per arrivare a ogni livello: 1 subito, 10 dopo 500 ore.
+unsigned farm_job_level(uint32_t points) {
+    // Ore di lavoro normale per arrivare a ogni livello: 1 subito, 10 dopo 500 ore.
     static const uint32_t HOURS[FARM_JOB_MAX] = {0, 10, 25, 50, 90, 140, 200, 280, 380, 500};
     unsigned lvl = 1;
     for (unsigned i = 1; i < FARM_JOB_MAX; i++)
-        if (minutes >= HOURS[i] * 60) lvl = i + 1;
+        if (points >= HOURS[i] * 60 * FARM_JOB_POINTS_PER_MIN) lvl = i + 1;
     return lvl;
+}
+
+// --- Coppie ---------------------------------------------------------------------------
+
+bool farm_pair_has(const farm_pair *p, const farm_mon *m) {
+    return (p->pid[0] == m->pid && p->otid[0] == m->otid) || (p->pid[1] == m->pid && p->otid[1] == m->otid);
+}
+
+int farm_pair_index(farm *f, const farm_mon *a, const farm_mon *b, bool create) {
+    if (a->pid > b->pid || (a->pid == b->pid && a->otid > b->otid)) {
+        const farm_mon *t = a;
+        a = b;
+        b = t;
+    }
+    for (unsigned i = 0; i < f->pair_count; i++) {
+        const farm_pair *p = &f->pairs[i];
+        if (p->pid[0] == a->pid && p->otid[0] == a->otid && p->pid[1] == b->pid && p->otid[1] == b->otid)
+            return (int)i;
+    }
+    if (!create) return -1;
+    farm_pair *v = realloc(f->pairs, (f->pair_count + 1) * sizeof(*v));
+    if (!v) return -1;
+    f->pairs = v;
+    v[f->pair_count] = (farm_pair){{a->pid, b->pid}, {a->otid, b->otid}, 0, 0, 0};
+    return (int)f->pair_count++;
+}
+
+unsigned farm_pair_count(const farm *f, const farm_mon *m, uint8_t flag) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < f->pair_count; i++) n += (f->pairs[i].flags & flag) && farm_pair_has(&f->pairs[i], m);
+    return n;
+}
+
+// --- Tratti, gusti e stato ------------------------------------------------------------
+
+static uint32_t hash32(uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return x;
+}
+
+uint32_t farm_traits(uint32_t pid) {
+    uint32_t h = hash32(pid ^ 0x54524154u);
+    unsigned a = (h >> 1) % TRAIT_COUNT;
+    uint32_t t = 1u << a;
+    if (h & 1) {
+        unsigned b = (h >> 8) % (TRAIT_COUNT - 1);
+        if (b >= a) b++;
+        t |= 1u << b;
+    }
+    return t;
+}
+
+const char *farm_trait_name(unsigned i) {
+    static const char *const N[TRAIT_COUNT] = {"Mattiniero", "Nottambulo", "Instancabile", "Goloso",
+                                               "Pignolo", "Sbrigativo", "Socievole", "Solitario",
+                                               "Fortunato", "Studioso", "Amante della pioggia", "Coraggioso"};
+    return i < TRAIT_COUNT ? N[i] : "?";
+}
+
+// Natura = 5 * statistica alzata + statistica abbassata, nell'ordine Att, Dif, Vel,
+// AtSp, DfSp; i sapori seguono lo stesso ordine: piccante, aspro, dolce, secco, amaro.
+fd_flavor farm_liked_flavor(const farm_mon *m) {
+    unsigned n = farm_mon_nature(m);
+    return n / 5 == n % 5 ? FLAVOR_NONE : (fd_flavor)(FLAVOR_SPICY + n / 5);
+}
+
+fd_flavor farm_disliked_flavor(const farm_mon *m) {
+    unsigned n = farm_mon_nature(m);
+    return n / 5 == n % 5 ? FLAVOR_NONE : (fd_flavor)(FLAVOR_SPICY + n % 5);
+}
+
+unsigned farm_beds(const farm *f, const farmdata *fd) {
+    static const unsigned BEDS[FD_MAX_LEVEL] = {6, 10, 15, 22, 30};
+    int d = fd_place_find(fd, "dormitorio");
+    if (d < 0 || (unsigned)d >= f->place_count || !f->places[d].owned) return 0;
+    unsigned lvl = f->places[d].level;
+    return BEDS[(lvl < 1 ? 1 : lvl > FD_MAX_LEVEL ? FD_MAX_LEVEL : lvl) - 1];
+}
+
+unsigned farm_beds_used(const farm *f) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < f->mon_count; i++) n += f->mons[i].origin == MON_INTERNAL;
+    return n;
+}
+
+bool farm_mon_is_cold(const farm_mon *m, int64_t now) { return m->cold_until > now; }
+
+bool farm_mon_is_veteran(const farm_mon *m) { return m->work_min >= FARM_VETERAN_MIN; }
+
+unsigned farm_mon_boredom(const farm_mon *m, int64_t now) {
+    if (m->place < 0 || m->place != m->mood_place || now < m->mood_since) return 0;
+    int64_t days = (now - m->mood_since) / (24 * 60);
+    if (farm_traits(m->pid) & TRAIT_TIRELESS) days--;
+    // Dal quarto giorno di fila -5%, poi -10%, dal sesto -15%.
+    return days < 3 ? 0 : days == 3 ? 5 : days == 4 ? 10 : 15;
+}
+
+static bool key_is(const farmdata *fd, int res, const char *key) { return !strcmp(fd->res[res].key, key); }
+
+farm_action farm_feed(farm *f, const farmdata *fd, unsigned mon, int res) {
+    if (mon >= f->mon_count || res < 0 || (unsigned)res >= fd->res_count) return ACT_WRONG_ITEM;
+    const fd_res *r = &fd->res[res];
+    if (r->cat != RES_FOOD) return ACT_WRONG_ITEM;
+    if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
+    farm_mon *m = &f->mons[mon];
+    bool liked = r->flavor != FLAVOR_NONE && r->flavor == farm_liked_flavor(m);
+    bool disliked = r->flavor != FLAVOR_NONE && r->flavor == farm_disliked_flavor(m);
+    float energy = r->energy * (liked ? 1.5f : disliked ? 0.5f : 1.0f);
+    if (farm_traits(m->pid) & TRAIT_GLUTTON) energy *= 1.5f;
+    m->energy += energy;
+    if (m->energy > FARM_ENERGY_MAX) m->energy = FARM_ENERGY_MAX;
+    unsigned friendship = key_is(fd, res, "pokeblocco") ? 5 : liked ? 3 : disliked ? 0 : 2;
+    m->friendship = m->friendship + friendship > FARM_FRIENDSHIP_MAX ? FARM_FRIENDSHIP_MAX : m->friendship + friendship;
+    if (key_is(fd, res, "zuppa")) m->buff_soup = 12 * 60;
+    if (key_is(fd, res, "gelato")) m->buff_icecream = 6 * 60;
+    if (key_is(fd, res, "pokeblocco")) m->buff_block = 60;
+    // Il cibo preferito fa tornare il buonumore.
+    if (liked && m->mood_place >= 0) m->mood_since = f->last_seen;
+    return ACT_OK;
+}
+
+farm_action farm_give_tool(farm *f, const farmdata *fd, unsigned mon, int res) {
+    if (mon >= f->mon_count) return ACT_WRONG_ITEM;
+    const fd_tool *t = fd_tool_for(fd, res);
+    if (!t) return ACT_WRONG_ITEM;
+    farm_mon *m = &f->mons[mon];
+    if (m->place < 0) return ACT_NOT_WORKING;
+    if (!farm_stock_take(&f->stock, res, 1)) return ACT_NO_STOCK;
+    m->tool = (int16_t)res;
+    m->tool_min = (uint32_t)t->hours * 60u;
+    int64_t now = f->last_seen;
+    if (farm_mon_is_cold(m, now)) {
+        if (key_is(fd, res, "superpozione")) m->cold_until = now;
+        else if (key_is(fd, res, "pozione") && m->cold_until > now + 24 * 60) m->cold_until = now + 24 * 60;
+    }
+    return ACT_OK;
+}
+
+farm_action farm_rename(farm *f, const gamedata *gd, unsigned mon, const char *name) {
+    if (mon >= f->mon_count) return ACT_WRONG_ITEM;
+    farm_mon *m = &f->mons[mon];
+    if (m->origin != MON_INTERNAL) return ACT_NOT_INTERNAL;
+    if (!name || !name[0]) {
+        const char *sp = gd ? gd_species_name(gd, m->species) : NULL;
+        snprintf(m->nickname, sizeof(m->nickname), "%s", sp ? sp : "");
+        m->flags &= (uint8_t)~FARM_MON_NICKNAMED;
+        return ACT_OK;
+    }
+    uint8_t enc[FARM_NICK_MAX];
+    if (strlen(name) >= sizeof(m->nickname) || !gen3_text_encode(name, enc, FARM_NICK_MAX)) return ACT_BAD_NAME;
+    snprintf(m->nickname, sizeof(m->nickname), "%s", name);
+    m->flags |= FARM_MON_NICKNAMED;
+    return ACT_OK;
+}
+
+void farm_set_favorite(farm *f, unsigned mon, bool on) {
+    if (mon >= f->mon_count) return;
+    if (on) f->mons[mon].flags |= FARM_MON_FAVORITE;
+    else f->mons[mon].flags &= (uint8_t)~FARM_MON_FAVORITE;
 }
 
 // --- Partita nuova --------------------------------------------------------------------
@@ -307,6 +474,7 @@ void farm_free(farm *f) {
     farm_stock_free(&f->stock);
     free(f->mons);
     free(f->jobs);
+    free(f->pairs);
     memset(f, 0, sizeof(*f));
 }
 
@@ -455,6 +623,22 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         wkey(&b, m->place >= 0 ? place_key(fd, m->place) : "");
         w8(&b, m->slot);
         w32(&b, m->work_min);
+        // Fase 3.
+        for (unsigned k = 0; k < 4; k++) w16(&b, m->moves[k]);
+        w8(&b, m->flags);
+        wkey(&b, m->tool >= 0 ? fd->res[m->tool].key : "");
+        w32(&b, m->tool_min);
+        w16(&b, m->buff_soup);
+        w16(&b, m->buff_icecream);
+        w16(&b, m->buff_block);
+        wkey(&b, place_key(fd, m->mood_place));
+        w64(&b, m->mood_since);
+        wkey(&b, place_key(fd, m->mood_other));
+        w16(&b, m->mood_other_min);
+        w64(&b, m->cold_until);
+        w64(&b, m->last_cold);
+        w16(&b, m->exp_min);
+        w16(&b, m->friend_acc);
         if (!b.err) wr16(b.p + rec, (uint16_t)(b.n - rec - 2));
     }
     sec_end(&b, s);
@@ -465,7 +649,21 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
         w32(&b, f->jobs[i].pid);
         w32(&b, f->jobs[i].otid);
         wkey(&b, place_key(fd, f->jobs[i].place));
-        w32(&b, f->jobs[i].minutes);
+        w32(&b, f->jobs[i].points);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "PAIR");
+    w32(&b, f->pair_count);
+    for (unsigned i = 0; i < f->pair_count; i++) {
+        const farm_pair *p = &f->pairs[i];
+        w32(&b, p->pid[0]);
+        w32(&b, p->otid[0]);
+        w32(&b, p->pid[1]);
+        w32(&b, p->otid[1]);
+        w32(&b, p->minutes);
+        w64(&b, p->last_together);
+        w8(&b, p->flags);
     }
     sec_end(&b, s);
 
@@ -638,6 +836,30 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
         m->work_min = r32(&r);
         if (r.err) return false; // record piu' corto della versione 1
         if (m->origin > MON_LOAN) return false;
+        // Campi della fase 3: assenti in un record piu' corto, restano ai valori iniziali.
+        if (r.at < r.n) {
+            for (unsigned k = 0; k < 4; k++) m->moves[k] = r16(&r);
+            m->flags = r8(&r);
+            rkey(&r, key);
+            m->tool = key[0] ? (int16_t)fd_res_find(fd, key) : -1;
+            m->tool_min = r32(&r);
+            if (m->tool < 0 || !fd_tool_for(fd, m->tool)) m->tool = -1, m->tool_min = 0;
+            m->buff_soup = r16(&r);
+            m->buff_icecream = r16(&r);
+            m->buff_block = r16(&r);
+            rkey(&r, key);
+            m->mood_place = key[0] ? (int16_t)fd_place_find(fd, key) : -1;
+            m->mood_since = r64(&r);
+            rkey(&r, key);
+            m->mood_other = key[0] ? (int16_t)fd_place_find(fd, key) : -1;
+            m->mood_other_min = r16(&r);
+            m->cold_until = r64(&r);
+            m->last_cold = r64(&r);
+            m->exp_min = r16(&r);
+            m->friend_acc = r16(&r);
+            if (r.err) return false;
+            if (m->friend_acc >= FARM_FRIEND_UNIT) m->friend_acc = 0;
+        }
         if (!(m->energy >= 0 && m->energy <= FARM_ENERGY_MAX)) m->energy = FARM_ENERGY_MAX;
     }
     return !b->err;
@@ -650,9 +872,31 @@ static bool r_jobs(rbuf *b, farm *f, const farmdata *fd) {
         uint32_t pid = r32(b), otid = r32(b);
         char key[FD_KEY];
         rkey(b, key);
-        uint32_t minutes = r32(b);
+        uint32_t points = r32(b);
         int place = fd_place_find(fd, key);
-        if (place >= 0 && !b->err) farm_job_add(f, pid, otid, place, minutes);
+        if (place >= 0 && !b->err) farm_job_add(f, pid, otid, place, points);
+    }
+    return !b->err;
+}
+
+static bool r_pairs(rbuf *b, farm *f) {
+    uint32_t n = r32(b);
+    if (n > 1000000) return false;
+    for (uint32_t i = 0; i < n && !b->err; i++) {
+        farm_mon a = {0}, c = {0};
+        a.pid = r32(b);
+        a.otid = r32(b);
+        c.pid = r32(b);
+        c.otid = r32(b);
+        uint32_t minutes = r32(b);
+        int64_t last = r64(b);
+        uint8_t flags = r8(b);
+        if (b->err) break;
+        int k = farm_pair_index(f, &a, &c, true);
+        if (k < 0) return false;
+        f->pairs[k].minutes = minutes;
+        f->pairs[k].last_together = last;
+        f->pairs[k].flags = flags;
     }
     return !b->err;
 }
@@ -693,6 +937,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "STOR", 4)) ok = r_stock(&s, fd, &f->stock);
         else if (!memcmp(tag, "MONS", 4)) ok = r_mons(&s, f, fd);
         else if (!memcmp(tag, "JOBS", 4)) ok = r_jobs(&s, f, fd);
+        else if (!memcmp(tag, "PAIR", 4)) ok = r_pairs(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

@@ -52,8 +52,9 @@ uint32_t sim_day_seed(int year, int month, int day, uint32_t salt);
 // Fattore di energia: x1 sopra il 50%, poi cala fino a x0,25 a energia 0.
 float sim_energy_factor(float energy);
 
-// Parte fissa della resa di un Pokemon nel suo posto: tipo, livello, natura e
-// IV della statistica del luogo, talento di specie. Non dipende dall'ora.
+// Parte fissa della resa di un Pokemon nel suo posto: tipo, natura e IV della
+// statistica del luogo, talento di specie, mosse da lavoro, Pignolo e Sbrigativo.
+// Non cambia durante la simulazione.
 float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon);
 
 // Resa completa all'ora di un Pokemon al lavoro nel minuto `minute`:
@@ -67,6 +68,8 @@ typedef struct {
     uint32_t produced[128];     // unita' prodotte per risorsa (indice di farmdata)
     uint64_t full_places;       // bit = deposito diventato pieno
     uint32_t batches;           // partite finite nei laboratori
+    uint16_t levelups;          // livelli guadagnati
+    uint16_t colds;             // raffreddori presi
 } sim_report;
 
 // Simula fino al minuto `now`. `report` puo' essere NULL.
