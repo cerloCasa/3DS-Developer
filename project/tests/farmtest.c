@@ -10,6 +10,7 @@
 
 #include "bytes.h"
 #include "farm.h"
+#include "farm_bank.h"
 #include "farmdata.h"
 #include "gamedata.h"
 #include "gbarom.h"
@@ -1732,6 +1733,324 @@ static void test_gifts_and_file(void) {
     farm_free(&f);
 }
 
+
+// --- Fase 4: scambi con la banca ---------------------------------------------------------
+
+static char FB_BANK[300], FB_FARM[300], FB_JRN[300], FB_FOREIGN[300], FB_BAK[300];
+
+static void fb_paths(void) {
+    char dir[280];
+    snprintf(dir, sizeof(dir), "%s/fbank", TMP);
+    savefile_mkdirs(dir);
+    snprintf(FB_BANK, sizeof(FB_BANK), "%s/banca.pkb", dir);
+    snprintf(FB_FARM, sizeof(FB_FARM), "%s/fattoria.pkf", dir);
+    snprintf(FB_JRN, sizeof(FB_JRN), "%s/scambio.jrn", dir);
+    snprintf(FB_FOREIGN, sizeof(FB_FOREIGN), "%s/journal.dat", dir);
+    snprintf(FB_BAK, sizeof(FB_BAK), "%s/backup", dir);
+    remove(FB_BANK), remove(FB_FARM), remove(FB_JRN), remove(FB_FOREIGN);
+}
+
+static const pke_trainer OTHER = {.otid = 0xAAAA5555, .ot_name = {0xC6, 0xC9, 0xCC, 0xFF}, .language = 2, .game = 4};
+
+// Record di un Pokemon "del gioco" (altro allenatore) da mettere nella banca.
+static void bank_record(uint8_t rec[58], const char *name, unsigned level, uint32_t pid) {
+    pke_newmon n = {.species = (uint16_t)species_id(name), .level = (uint8_t)level, .pid = pid,
+                    .ivs = {31, 20, 10, 31, 5, 0}, .friendship = 70, .moves = {33, 45}, .met_level = 5,
+                    .met_location = 10};
+    pke_status st = pke_create_mon(rec, &GD, NULL, &OTHER, &n);
+    if (st != PKE_OK) printf("record di prova: %s\n", pke_status_str(st)), exit(2);
+}
+
+static void bank_put(bank *b, unsigned box, unsigned slot, pk_format fmt, const uint8_t *rec, size_t n) {
+    bank_slot *s = &b->boxes[box].slots[slot];
+    memset(s, 0, sizeof(*s));
+    s->present = true;
+    s->format = (uint8_t)fmt;
+    memcpy(s->raw, rec, n);
+}
+
+static bool disk_slot(unsigned box, unsigned slot, uint8_t out[58]) {
+    bank b;
+    memset(&b, 0, sizeof(b));
+    bool has = false;
+    if (bank_load(&b, FB_BANK) == BANK_OK && box < b.box_count) {
+        has = b.boxes[box].slots[slot].present;
+        if (has && out) memcpy(out, b.boxes[box].slots[slot].raw, 58);
+    }
+    bank_free(&b);
+    return has;
+}
+
+static int disk_mon(uint32_t id) {
+    farm f;
+    if (farm_load(&f, &FD, FB_FARM) != FARM_OK) return -2;
+    int i = farm_mon_find(&f, id);
+    farm_free(&f);
+    return i;
+}
+
+static void set_trainer(farm *f) {
+    f->trainer.known = true;
+    f->trainer.otid = 0x0BADF00D;
+    gen3_text_encode("ROSSO", f->trainer.ot_name, 7);
+    f->trainer.gender = 0;
+    f->trainer.language = 2;
+    f->trainer.game = 4;
+}
+
+static void test_bank(void) {
+    printf("scambi con la banca\n");
+    fb_paths();
+    farm f;
+    farm_new(&f, &FD, &GD, T0);
+    CHECK(farm_save(&f, &FD, FB_FARM), "salvataggio iniziale");
+
+    // Ball: dal nome inglese delle risorse (con o senza accento).
+    CHECK(fbank_ball_of(&FD, R("pokeball")) == 3, "Poke Ball %d", fbank_ball_of(&FD, R("pokeball")));
+    CHECK(fbank_ball_of(&FD, R("megaball")) == 2, "Great Ball");
+    CHECK(fbank_ball_of(&FD, R("ultraball")) == 1, "Ultra Ball");
+    CHECK(fbank_ball_of(&FD, R("chicball")) == 10, "Luxury Ball");
+    CHECK(fbank_ball_of(&FD, R("legna")) == -1, "la legna non e' una Ball");
+
+    bank b;
+    bank_init_empty(&b, 2);
+    uint8_t pika[58], party[100] = {1};
+    bank_record(pika, "Pikachu", 20, 0x12345678);
+    bank_put(&b, 0, 3, PK_FMT_UNBOUND_BOX, pika, 58);
+    bank_put(&b, 0, 4, PK_FMT_UNBOUND_PARTY, party, 100);
+    CHECK(bank_save(&b, FB_BANK), "banca di prova");
+    bank_free(&b);
+
+    fbank_ctx c;
+    fbank_init(&c, &f, &FD, &GD, NULL, FB_BANK, FB_FARM, FB_JRN, NULL);
+    const char *foreign[] = {FB_FOREIGN, NULL};
+    c.foreign_journals = foreign;
+    CHECK(fbank_open(&c) == FBANK_OK, "apertura");
+
+    // Arrivo.
+    int mi = -1;
+    CHECK(fbank_receive(&c, 0, 4, &mi) == FBANK_ERR_FORMAT, "formato della squadra");
+    CHECK(fbank_receive(&c, 0, 5, &mi) == FBANK_ERR_EMPTY, "posto vuoto");
+    CHECK(fbank_receive(&c, 9, 0, &mi) == FBANK_ERR_ARGS, "box inesistente");
+    unsigned before = f.mon_count;
+    CHECK(fbank_receive(&c, 0, 3, &mi) == FBANK_OK, "arrivo");
+    CHECK(mi == (int)before && f.mon_count == before + 1, "Pokemon aggiunto");
+    farm_mon *m = &f.mons[mi];
+    CHECK(m->origin == MON_BANK && m->species == species_id("Pikachu") && m->level == 20, "dati dell'arrivo");
+    CHECK(m->pid == 0x12345678 && m->otid == OTHER.otid && m->ivs[0] == 31 && m->moves[0] == 33, "identita'");
+    CHECK(m->bank_box == 0 && m->bank_slot == 3 && m->energy == FARM_ENERGY_MAX, "posto d'origine");
+    CHECK(!disk_slot(0, 3, NULL), "la banca su disco l'ha perso");
+    CHECK(disk_mon(m->id) == mi, "la fattoria su disco l'ha");
+    CHECK(!savefile_exists(FB_JRN), "journal cancellato");
+    uint32_t pika_id = m->id;
+
+    // In fattoria guadagna EXP, amicizia e un mestiere; poi torna nella banca.
+    const gd_species *sp = gd_species_get(&GD, m->species);
+    m->exp = gd_exp_for_level(sp->growth, 23) + 5;
+    m->level = 23;
+    m->friendship = 150;
+    farm_job_add(&f, m->pid, m->otid, P("orto"), 1234);
+    CHECK(fbank_send(&c, (unsigned)mi, 0, 4, -1) == FBANK_ERR_OCCUPIED, "posto occupato");
+    CHECK(fbank_send(&c, (unsigned)mi, 1, 0, R("ultraball")) == FBANK_OK, "rientro");
+    uint8_t rec[58];
+    CHECK(disk_slot(1, 0, rec), "di nuovo nella banca");
+    pk_mon pm;
+    unbound_decode_box(rec, &pm);
+    CHECK(pm.pid == 0x12345678 && pm.otid == OTHER.otid && pm.species == species_id("Pikachu"), "stesso Pokemon");
+    CHECK(pm.exp == gd_exp_for_level(sp->growth, 23) + 5 && pm.friendship == 150, "EXP %u amicizia %u", pm.exp,
+          pm.friendship);
+    CHECK(pm.ball == 3, "torna nella sua Ball (%u), non nella Ultra Ball", pm.ball);
+    CHECK(farm_stock_count(&f.stock, R("ultraball")) == 0, "nessuna Ball consumata");
+    CHECK(farm_mon_find(&f, pika_id) < 0 && disk_mon(pika_id) == -1, "uscito dalla fattoria");
+    CHECK(farm_job_points(&f, 0x12345678, OTHER.otid, P("orto")) == 1234, "il mestiere resta");
+
+    // Ritorna in fattoria: il mestiere e' ancora suo.
+    CHECK(fbank_receive(&c, 1, 0, &mi) == FBANK_OK, "secondo arrivo");
+    CHECK(f.mons[mi].level == 23 && f.mons[mi].friendship == 150, "livello conservato");
+    CHECK(farm_job_level(farm_job_points(&f, f.mons[mi].pid, f.mons[mi].otid, P("orto"))) >= 1, "mestiere ritrovato");
+    farm_remove_mon(&f, (unsigned)mi); // (solo in memoria: torna disponibile per altri test)
+
+    // Interni: serve l'allenatore.
+    int ev = add_plain(&f, "Eevee", 15, 0x00C0FFEE);
+    f.mons[ev].flags |= FARM_MON_SHINY | FARM_MON_NICKNAMED;
+    snprintf(f.mons[ev].nickname, sizeof(f.mons[ev].nickname), "Bolla");
+    farm_job_add(&f, 0x00C0FFEE, 0, P("orto"), 777);
+    CHECK(fbank_send(&c, (unsigned)ev, 0, 0, -1) == FBANK_ERR_NO_TRAINER, "senza allenatore");
+    set_trainer(&f);
+    CHECK(fbank_send(&c, (unsigned)ev, 0, 0, R("megaball")) == FBANK_ERR_NO_BALL, "Ball finita");
+    CHECK(fbank_send(&c, (unsigned)ev, 0, 0, R("legna")) == FBANK_ERR_ARGS, "non e' una Ball");
+    farm_stock_add(&f.stock, R("chicball"), 1, 1);
+    CHECK(fbank_send(&c, (unsigned)ev, 0, 0, R("chicball")) == FBANK_OK, "spedizione dell'interno");
+    CHECK(disk_slot(0, 0, rec), "interno nella banca");
+    unbound_decode_box(rec, &pm);
+    CHECK(pm.species == species_id("Eevee") && pm.otid == 0x0BADF00D && pm.ball == 10, "Eevee del giocatore, Chic Ball");
+    CHECK(pke_is_shiny(rec), "resta cromatico");
+    CHECK(pm.pid % 25 == 0x00C0FFEE % 25, "stessa natura");
+    CHECK(!strcmp(pm.nickname, "Bolla"), "soprannome %s", pm.nickname);
+    CHECK(pke_level(rec, &GD) == 15 && pm.met_location == FBANK_MET_LOCATION, "livello e luogo d'incontro");
+    CHECK(!memcmp(pm.ot_name, "ROSSO", 6), "allenatore %s", pm.ot_name);
+    CHECK(farm_stock_count(&f.stock, R("chicball")) == 0, "Chic Ball consumata");
+    CHECK(farm_job_points(&f, pm.pid, 0x0BADF00D, P("orto")) == 777, "mestiere passato al PID definitivo");
+    CHECK(pm.pid == 0x00C0FFEE || farm_job_points(&f, 0x00C0FFEE, 0, P("orto")) == 0, "vecchia chiave vuota");
+
+    // Interno non cromatico con un PID che lo sarebbe con questo allenatore: resta normale.
+    uint32_t spid;
+    CHECK(pke_find_pid(0x5000, 0x0BADF00D, 7, true, 0, 0, -1, &spid), "PID cromatico");
+    int nm = add_plain(&f, "Bulbasaur", 10, spid);
+    CHECK(fbank_send(&c, (unsigned)nm, 0, 1, -1) == FBANK_OK, "spedizione normale");
+    CHECK(disk_slot(0, 1, rec) && !pke_is_shiny(rec), "non diventa cromatico");
+    unbound_decode_box(rec, &pm);
+    CHECK(pm.ball == 3 && pm.pid % 25 == 7, "Poke Ball gratuita, stessa natura");
+
+    // Uova, prestiti e Pokemon in viaggio non partono.
+    int egg = add_plain(&f, "Eevee", 1, 99);
+    f.mons[egg].flags |= FARM_MON_EGG;
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_BUSY, "uovo");
+    f.mons[egg].flags &= (uint8_t)~FARM_MON_EGG;
+    f.mons[egg].origin = MON_LOAN;
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_BUSY, "prestito");
+    f.mons[egg].origin = MON_INTERNAL;
+    f.mons[egg].trip = 0;
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_BUSY, "in viaggio");
+    f.mons[egg].trip = -1;
+
+    // Pokebanca a meta' di un'operazione.
+    savefile_write(FB_FOREIGN, "x", 1);
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_POKEBANCA, "journal della Pokebanca");
+    CHECK(fbank_open(&c) == FBANK_ERR_POKEBANCA, "apertura con il journal della Pokebanca");
+    remove(FB_FOREIGN);
+    CHECK(fbank_open(&c) == FBANK_OK, "riapertura");
+
+    // banca.pkb cambiata da fuori (la Pokebanca e' stata usata nel frattempo).
+    bank_load(&b, FB_BANK);
+    bank_rename_box(&b, 1, "Cambiata");
+    bank_record(pika, "Pikachu", 30, 0x22222222);
+    bank_put(&b, 1, 5, PK_FMT_UNBOUND_BOX, pika, 58);
+    bank_save(&b, FB_BANK);
+    bank_free(&b);
+    CHECK(fbank_receive(&c, 1, 5, &mi) == FBANK_ERR_EMPTY, "in memoria la banca vecchia");
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_CHANGED, "banca cambiata");
+    CHECK(fbank_open(&c) == FBANK_OK, "rilettura");
+
+    // Backup: uno per file a sessione.
+    c.backup_dir = FB_BAK;
+    CHECK(fbank_receive(&c, 1, 5, &mi) == FBANK_OK, "arrivo con i backup");
+    CHECK(c.bank_backed_up && c.farm_backed_up, "backup fatti");
+    c.backup_dir = NULL;
+    uint32_t pika2 = f.mons[mi].id;
+
+    // --- Spegnimento a meta' dell'arrivo: si completa. ---
+    bank_load(&b, FB_BANK);
+    bank_record(pika, "Pikachu", 40, 0x33333333);
+    bank_put(&b, 1, 6, PK_FMT_UNBOUND_BOX, pika, 58);
+    bank_save(&b, FB_BANK);
+    bank_free(&b);
+    CHECK(fbank_open(&c) == FBANK_OK, "rilettura 2");
+    fbank_test_crash = 1;
+    CHECK(fbank_receive(&c, 1, 6, &mi) == FBANK_ERR_PENDING, "arrivo interrotto");
+    fbank_test_crash = 0;
+    uint32_t crashed = f.mons[mi].id;
+    CHECK(savefile_exists(FB_JRN) && disk_slot(1, 6, NULL) && disk_mon(crashed) >= 0, "in due posti fino al recupero");
+    CHECK(fbank_send(&c, (unsigned)egg, 0, 2, -1) == FBANK_ERR_PENDING, "niente scambi con un journal aperto");
+    char msg[128];
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_DONE, "recupero");
+    printf("  %s\n", msg);
+    CHECK(!disk_slot(1, 6, NULL) && disk_mon(crashed) >= 0 && !savefile_exists(FB_JRN), "arrivo completato");
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_NONE, "nulla da fare");
+
+    // --- Spegnimento a meta' della spedizione: si completa (Ball e mestiere compresi). ---
+    farm_free(&f);
+    CHECK(farm_load(&f, &FD, FB_FARM) == FARM_OK, "riavvio");
+    CHECK(f.trainer.known && f.trainer.otid == 0x0BADF00D, "allenatore salvato");
+    fbank_init(&c, &f, &FD, &GD, NULL, FB_BANK, FB_FARM, FB_JRN, NULL);
+    CHECK(fbank_open(&c) == FBANK_OK, "apertura dopo il riavvio");
+    int sq = add_plain(&f, "Squirtle", 12, 0x0000ABCD);
+    f.mons[sq].flags |= FARM_MON_SHINY;
+    uint32_t sq_id = f.mons[sq].id;
+    farm_job_add(&f, 0x0000ABCD, 0, P("orto"), 4242);
+    farm_stock_add(&f.stock, R("ultraball"), 1, 2);
+    CHECK(farm_save(&f, &FD, FB_FARM), "salvataggio");
+    fbank_test_crash = 1;
+    CHECK(fbank_send(&c, (unsigned)sq, 0, 2, R("ultraball")) == FBANK_ERR_PENDING, "spedizione interrotta");
+    fbank_test_crash = 0;
+    CHECK(disk_slot(0, 2, rec) && disk_mon(sq_id) >= 0, "in due posti fino al recupero");
+    unbound_decode_box(rec, &pm);
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_DONE, "recupero 2");
+    printf("  %s\n", msg);
+    farm_free(&f);
+    CHECK(farm_load(&f, &FD, FB_FARM) == FARM_OK, "riavvio 2");
+    CHECK(farm_mon_find(&f, sq_id) < 0 && disk_slot(0, 2, NULL), "spedizione completata");
+    CHECK(farm_stock_count(&f.stock, R("ultraball")) == 1, "Ball consumata nel recupero");
+    CHECK(farm_job_points(&f, pm.pid, 0x0BADF00D, P("orto")) == 4242, "mestiere passato nel recupero");
+    CHECK(pke_is_shiny(rec) && pm.ball == 1, "cromatico in Ultra Ball");
+    CHECK(farm_mon_find(&f, pika2) >= 0, "gli altri restano");
+
+    // --- Spegnimento prima del primo file: si annulla. ---
+    // Spedizione: la banca su disco torna com'era (il primo file non e' stato scritto).
+    fbank_init(&c, &f, &FD, &GD, NULL, FB_BANK, FB_FARM, FB_JRN, NULL);
+    CHECK(fbank_open(&c) == FBANK_OK, "apertura 3");
+    size_t bn;
+    uint8_t *bank_copy = savefile_read(FB_BANK, &bn);
+    int ch = add_plain(&f, "Charmander", 8, 0x00001111);
+    uint32_t ch_id = f.mons[ch].id;
+    CHECK(farm_save(&f, &FD, FB_FARM), "salvataggio 3");
+    fbank_test_crash = 1;
+    CHECK(fbank_send(&c, (unsigned)ch, 0, 7, -1) == FBANK_ERR_PENDING, "spedizione interrotta 2");
+    fbank_test_crash = 0;
+    savefile_write(FB_BANK, bank_copy, bn);
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_DONE, "annullamento");
+    printf("  %s\n", msg);
+    CHECK(disk_mon(ch_id) >= 0 && !disk_slot(0, 7, NULL) && !savefile_exists(FB_JRN), "rimasto in fattoria");
+    free(bank_copy);
+
+    // Arrivo: la fattoria su disco torna com'era.
+    farm_free(&f);
+    farm_load(&f, &FD, FB_FARM);
+    fbank_init(&c, &f, &FD, &GD, NULL, FB_BANK, FB_FARM, FB_JRN, NULL);
+    CHECK(fbank_open(&c) == FBANK_OK, "apertura 4");
+    size_t fn;
+    uint8_t *farm_copy = savefile_read(FB_FARM, &fn);
+    fbank_test_crash = 1;
+    CHECK(fbank_receive(&c, 0, 0, &mi) == FBANK_ERR_PENDING, "arrivo interrotto 2");
+    fbank_test_crash = 0;
+    uint32_t lost = f.mons[mi].id;
+    savefile_write(FB_FARM, farm_copy, fn);
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_DONE, "annullamento 2");
+    printf("  %s\n", msg);
+    CHECK(disk_mon(lost) == -1 && disk_slot(0, 0, NULL), "rimasto nella banca");
+    free(farm_copy);
+
+    // Journal scritto a meta': nessun file era stato toccato.
+    savefile_write(FB_JRN, "FKJRNL1", 8);
+    CHECK(fbank_recover(FB_JRN, FB_FARM, FB_BANK, &FD, msg, sizeof(msg)) == FBANK_RECOVER_NONE, "journal troncato");
+    CHECK(!savefile_exists(FB_JRN), "journal troncato tolto");
+
+    // Allenatore da un salvataggio vero (solo in lettura).
+    const char *sav = getenv("FARMTEST_SAV");
+    if (sav) {
+        size_t sn;
+        uint8_t *before_sav = savefile_read(sav, &sn);
+        farm g;
+        farm_new(&g, &FD, &GD, T0);
+        CHECK(fbank_trainer_from_save(&g, sav), "lettura dell'allenatore");
+        CHECK(g.trainer.known && g.trainer.otid != 0 && g.trainer.ot_name[0] != 0xFF, "allenatore %08X", g.trainer.otid);
+        size_t sn2;
+        uint8_t *after_sav = savefile_read(sav, &sn2);
+        CHECK(sn == sn2 && before_sav && after_sav && !memcmp(before_sav, after_sav, sn), "salvataggio intatto");
+        free(before_sav), free(after_sav);
+        farm_free(&g);
+    } else {
+        printf("  allenatore da un salvataggio: saltato (serve FARMTEST_SAV)\n");
+    }
+    farm g;
+    farm_new(&g, &FD, &GD, T0);
+    CHECK(!fbank_trainer_from_save(&g, "/non/esiste.sav") && !g.trainer.known, "salvataggio mancante");
+    farm_free(&g);
+
+    fbank_close(&c);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -1770,6 +2089,7 @@ int main(int argc, char **argv) {
     test_rescue();
     test_loans();
     test_gifts_and_file();
+    test_bank();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

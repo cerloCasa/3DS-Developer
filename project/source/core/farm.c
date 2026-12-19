@@ -7,6 +7,7 @@
 #include "bytes.h"
 #include "gen3text.h"
 #include "savefile.h"
+#include "unbound.h"
 
 #define MAGIC "PKFATTOR"
 #define HDR_SIZE 32
@@ -147,6 +148,66 @@ int farm_add_internal(farm *f, const gamedata *gd, uint16_t species, uint8_t lev
     m->energy = FARM_ENERGY_MAX;
     if (sp && sp->name) snprintf(m->nickname, sizeof(m->nickname), "%s", sp->name);
     return (int)(f->mon_count - 1);
+}
+
+int farm_add_bank(farm *f, const gamedata *gd, uint8_t format, const uint8_t raw[PK_RAW_MAX], uint16_t box,
+                  uint16_t slot) {
+    if (format != PK_FMT_UNBOUND_BOX) return -1;
+    pk_mon pm;
+    unbound_decode_box(raw, &pm);
+    if (!pm.present || pm.is_egg) return -1;
+    const gd_species *sp = gd ? gd_species_get(gd, pm.species) : NULL;
+    if (!sp) return -1;
+    farm_mon *m = mon_append(f);
+    if (!m) return -1;
+    m->id = f->next_mon_id++;
+    m->origin = MON_BANK;
+    m->format = format;
+    memcpy(m->raw, raw, PK_RAW_MAX);
+    m->bank_box = box;
+    m->bank_slot = slot;
+    m->pid = pm.pid;
+    m->otid = pm.otid;
+    m->species = pm.species;
+    m->exp = pm.exp;
+    m->level = gd_level_from_exp(sp->growth, pm.exp);
+    memcpy(m->ivs, pm.ivs, 6);
+    m->friendship = pm.friendship;
+    memcpy(m->moves, pm.moves, sizeof(m->moves));
+    snprintf(m->nickname, sizeof(m->nickname), "%s", pm.nickname[0] ? pm.nickname : sp->name);
+    m->energy = FARM_ENERGY_MAX;
+    if (pm.hidden_ability) m->flags |= FARM_MON_HIDDEN;
+    return (int)(f->mon_count - 1);
+}
+
+void farm_rekey(farm *f, uint32_t old_pid, uint32_t old_otid, uint32_t new_pid, uint32_t new_otid) {
+    if (old_pid == new_pid && old_otid == new_otid) return;
+    for (unsigned i = 0; i < f->job_count; i++) {
+        farm_job *j = &f->jobs[i];
+        if (j->pid != old_pid || j->otid != old_otid) continue;
+        // Se il nuovo Pokemon ha gia' punti nello stesso luogo (caso quasi impossibile) si sommano.
+        int k = farm_job_index(f, new_pid, new_otid, j->place, false);
+        if (k >= 0) {
+            j = &f->jobs[i]; // farm_job_index non rialloca senza create
+            f->jobs[k].points = f->jobs[k].points > UINT32_MAX - j->points ? UINT32_MAX : f->jobs[k].points + j->points;
+            j->points = 0;
+        } else {
+            j->pid = new_pid;
+            j->otid = new_otid;
+        }
+    }
+    for (unsigned i = 0; i < f->pair_count; i++) {
+        farm_pair *p = &f->pairs[i];
+        for (int k = 0; k < 2; k++)
+            if (p->pid[k] == old_pid && p->otid[k] == old_otid) p->pid[k] = new_pid, p->otid[k] = new_otid;
+        // L'ordine della coppia (PID minore per primo) va rispettato anche dopo il cambio.
+        if (p->pid[0] > p->pid[1] || (p->pid[0] == p->pid[1] && p->otid[0] > p->otid[1])) {
+            uint32_t t = p->pid[0];
+            p->pid[0] = p->pid[1], p->pid[1] = t;
+            t = p->otid[0];
+            p->otid[0] = p->otid[1], p->otid[1] = t;
+        }
+    }
 }
 
 void farm_remove_mon(farm *f, unsigned mon) {
@@ -837,6 +898,15 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    s = sec_begin(&b, "TRNR");
+    w8(&b, f->trainer.known);
+    w32(&b, f->trainer.otid);
+    wbytes(&b, f->trainer.ot_name, 7);
+    w8(&b, f->trainer.gender);
+    w8(&b, f->trainer.language);
+    w8(&b, f->trainer.game);
+    sec_end(&b, s);
+
     s = sec_begin(&b, "GIFT");
     w32(&b, FARM_GIFTS);
     for (unsigned k = 0; k < FARM_GIFTS; k++) {
@@ -1074,6 +1144,19 @@ static bool r_mons(rbuf *b, farm *f, const farmdata *fd) {
     return !b->err;
 }
 
+static bool r_trainer(rbuf *b, farm *f) {
+    farm_trainer t;
+    t.known = r8(b) != 0;
+    t.otid = r32(b);
+    rbytes(b, t.ot_name, 7);
+    t.gender = r8(b) & 1;
+    t.language = r8(b);
+    t.game = r8(b);
+    if (b->err) return false;
+    f->trainer = t;
+    return true;
+}
+
 static bool r_jobs(rbuf *b, farm *f, const farmdata *fd) {
     uint32_t n = r32(b);
     if (n > 1000000) return false;
@@ -1307,6 +1390,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "RESC", 4)) ok = r_rescue(&s, f, fd);
         else if (!memcmp(tag, "LOAN", 4)) ok = r_loan(&s, f, fd);
         else if (!memcmp(tag, "GIFT", 4)) ok = r_gifts(&s, f);
+        else if (!memcmp(tag, "TRNR", 4)) ok = r_trainer(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

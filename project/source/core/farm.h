@@ -245,6 +245,17 @@ typedef struct {
     int64_t expires;
 } farm_gift;
 
+// Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
+// i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
+typedef struct {
+    bool known;
+    uint32_t otid;
+    uint8_t ot_name[7];     // testo Gen3 gia' codificato
+    uint8_t gender;         // 0 maschio, 1 femmina
+    uint8_t language;
+    uint8_t game;
+} farm_trainer;
+
 // Piano di turno: le assegnazioni di tutta la fattoria, con un orario facoltativo.
 #define FARM_PLANS 4
 #define FARM_PLAN_NAME 16
@@ -288,6 +299,7 @@ typedef struct {
     farm_loan loan;
     farm_gift gifts[FARM_GIFTS];
     uint32_t rep_points;    // punti reputazione (le soglie per salire arrivano nella fase 5)
+    farm_trainer trainer;
 } farm;
 
 typedef enum {
@@ -334,6 +346,13 @@ static inline uint8_t farm_mon_nature(const farm_mon *m) { return (uint8_t)(m->p
 int farm_add_internal(farm *f, const gamedata *gd, uint16_t species, uint8_t level, uint32_t pid,
                       const uint8_t ivs[6]);
 int farm_mon_find(const farm *f, uint32_t id);
+// Aggiunge un Pokemon arrivato dalla banca (record dei box di Unbound, non un uovo).
+// Restituisce l'indice o -1 (formato non gestito, uovo, specie sconosciuta).
+int farm_add_bank(farm *f, const gamedata *gd, uint8_t format, const uint8_t raw[PK_RAW_MAX], uint16_t box,
+                  uint16_t slot);
+// Il Pokemon (PID, ID allenatore) cambia identita' (PID definitivo alla spedizione):
+// mestieri e coppie passano a quella nuova.
+void farm_rekey(farm *f, uint32_t old_pid, uint32_t old_otid, uint32_t new_pid, uint32_t new_otid);
 // Toglie il Pokemon dalla partita (congedo, rientro in banca). Gli indici successivi
 // scalano di uno; mestieri e coppie restano, legati a PID e ID allenatore.
 void farm_remove_mon(farm *f, unsigned mon);

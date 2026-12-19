@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2 e 3 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3 e 4 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1069,6 +1069,27 @@ Scelte del blocco 4:
 - **Prestiti**: un'offerta nel 40% dei giorni, specie non comune o rara, livello 40–70, mestiere 5–9 in un luogo posseduto, 24/48/72 ore. Il prezzo è livello × 30 ₽ al giorno, oppure, metà delle volte, prodotti per un valore simile. Il prestito ha un suo ID allenatore (`0x4C4F414E` combinato con il PID), così il suo mestiere non si mescola. Lo sconto per l'affinità dei clienti arriva nella fase 5.
 - **Aure**: colonna in `leggendari.tsv`. Contano i leggendari in un posto di lavoro, nell'ordine in cui sono arrivati in fattoria, fino a 3. Gli altri, e quelli senza aura, danno +10% al proprio luogo. L'aura di luogo vale ovunque lavori il leggendario. Se Groudon e Kyogre sono attivi insieme, vince il primo. Rayquaza trasforma il temporale in nuvoloso e toglie i malus (Fuoco sotto la pioggia, Amante della pioggia col sole). Le aure di Jirachi (sorprese), Heatran (Terme) e Lugia (risorse rare) sono già lette e attivabili, ma avranno effetto quando arrivano quelle funzioni (fase 6).
 - **Agenzia**: `roster_refresh` ora riceve anche `farmdata`, per l'offerta in più di Mew.
+
+Scelte della fase 4 (`core/farm_bank.c`):
+
+- **Due file, un journal**: ogni scambio tocca `fattoria.pkf` e `banca.pkb` e segue lo schema della Pokébanca, con un journal suo (`scambio.jrn`, firma `FKJRNL1`). Per l'arrivo l'ordine è journal → fattoria (con il Pokémon) → banca (posto vuoto). Per la spedizione è journal → banca (con il Pokémon) → fattoria (senza). All'avvio `fbank_recover` guarda il primo file: se è stato scritto completa l'operazione, altrimenti la annulla. Un journal scritto a metà vuol dire che nessun file è stato toccato.
+- **Se il secondo file non si scrive**: in memoria lo scambio risulta già fatto e il journal resta. Fino al riavvio non si fanno altri scambi, poi il recupero completa sul disco. Il recupero non fa danni se ripetuto: tocca la banca solo se il posto contiene ancora gli stessi byte, e la fattoria solo se il Pokémon c'è ancora.
+- **Controlli prima di scrivere**:
+  - nessun journal della Pokébanca, altrimenti «aprila prima»;
+  - `banca.pkb` uguale a com'era alla lettura (stesso CRC, o ancora assente), altrimenti va riletta;
+  - backup di banca e fattoria una volta per sessione (10 copie);
+  - una banca danneggiata non si tocca;
+  - si sceglie un posto della banca, che deve essere vuoto: nessuno scambio sovrascrive.
+- **Arrivi**: dalla banca entrano solo i record dei box di Unbound, uova escluse. Restano i byte originali, il posto d'origine, le mosse e l'abilità nascosta, e l'energia è piena. Il mestiere ritorna perché è legato a PID e ID allenatore.
+- **Rientri dei Pokémon della banca**: tornano nei loro byte originali con l'EXP guadagnata in fattoria (`pke_add_exp`, con le mosse dei livelli raggiunti se c'è la ROM) e l'amicizia nuova, nella loro Ball.
+- **Spedizione degli interni**:
+  - prima serve l'allenatore del giocatore (sezione `TRNR` della partita), letto da un salvataggio di Unbound solo in lettura (`fbank_trainer_from_save`);
+  - il record si crea con `pke_create_mon`: specie, livello ed EXP, IV, natura, genere, abilità (anche nascosta), mosse, amicizia, soprannome (se scelto in fattoria), livello d'incontro uguale al livello e luogo d'incontro `0xFE`;
+  - il cromatico si rispetta nei due sensi: se il PID non dà il risultato giusto con l'ID dell'allenatore, se ne cerca uno vicino con la stessa natura, lo stesso genere e la stessa abilità. Così un interno normale non diventa cromatico per caso;
+  - i mestieri e le coppie passano al PID e all'ID definitivi (`farm_rekey`). I tratti, che dipendono dal PID, possono cambiare per un cromatico;
+  - la Ball si sceglie fra quelle del magazzino (Poké Ball, Mega Ball, Ultra Ball, Chic Ball, abbinate per nome inglese) e se ne consuma una. Senza scelta, una Poké Ball gratuita.
+- **Non partono**: uova, prestiti e Pokémon in viaggio.
+- **Interfaccia**: dopo uno scambio la cache della simulazione va ricostruita (`dirty`), come dopo ogni cambio dei Pokémon. I percorsi sulla SD sono `FARM_DIR/scambio.jrn` e i journal della Pokébanca passati in `foreign_journals`.
 
 ## Fasi
 

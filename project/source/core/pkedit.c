@@ -375,10 +375,12 @@ pke_status pke_create_mon(uint8_t rec[58], const gamedata *gd, const gbarom *rom
     bool named = n->nickname && n->nickname[0] ? encode_name(n->nickname, nick) : encode_name(s->name, nick);
     if (!named) return PKE_BAD_ARGS;
 
+    // Il cromatico dipende dall'allenatore: se il PID non da' quello voluto (in un senso o
+    // nell'altro) se ne cerca uno vicino con la stessa natura, lo stesso genere e la stessa abilita'.
     uint32_t pid = n->pid;
-    if (n->shiny && shiny_value(t->otid, pid) >= SHINY_THRESHOLD) {
+    if (n->shiny != (shiny_value(t->otid, pid) < SHINY_THRESHOLD)) {
         char g = gender_of(pid, s->gender);
-        if (!pke_find_pid(pid, t->otid, pid % 25, true, g, s->gender, (int)(pid & 1), &pid)) return PKE_NO_PID;
+        if (!pke_find_pid(pid, t->otid, pid % 25, n->shiny, g, s->gender, (int)(pid & 1), &pid)) return PKE_NO_PID;
     }
 
     memset(rec, 0, 58);
@@ -463,3 +465,11 @@ pke_status pke_evolve(uint8_t *rec, const gamedata *gd, const gbarom *rom, unsig
     if (lv > 0) learn_range(rec, rom, target, lv - 1, lv, out);
     return PKE_OK;
 }
+
+pke_status pke_set_friendship(uint8_t *rec, uint8_t value) {
+    if (pke_is_egg(rec)) return PKE_EGG;
+    rec[R_FRIEND] = value;
+    return PKE_OK;
+}
+
+uint32_t pke_exp(const uint8_t *rec) { return rd32(rec + R_EXP); }

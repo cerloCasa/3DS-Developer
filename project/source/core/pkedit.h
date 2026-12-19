@@ -105,7 +105,7 @@ typedef struct {
     uint16_t species;
     uint8_t level;          // 1..100
     uint32_t pid;           // punto di partenza: natura, genere e slot dell'abilita' restano
-    bool shiny;             // se vero e il PID non lo e' con questo allenatore, se ne cerca uno vicino
+    bool shiny;             // cromatico voluto: se il PID non lo da' con questo allenatore se ne cerca uno vicino
     uint8_t ivs[6];         // PK_HP..PK_SPD, 0..31
     bool hidden_ability;
     uint16_t moves[4];      // tutte 0 = mosse iniziali del livello (dalla ROM)
@@ -126,3 +126,6 @@ pke_status pke_add_exp(uint8_t *rec, const gamedata *gd, const gbarom *rom, uint
 // Restano PID, IV, EV, amicizia e livello; il nome cambia solo se era quello della
 // specie; si imparano le mosse della nuova specie al livello attuale.
 pke_status pke_evolve(uint8_t *rec, const gamedata *gd, const gbarom *rom, unsigned target, pke_levelup *out);
+// Amicizia del record (gli uova usano il campo per i cicli alla schiusa: PKE_EGG).
+pke_status pke_set_friendship(uint8_t *rec, uint8_t value);
+uint32_t pke_exp(const uint8_t *rec);
