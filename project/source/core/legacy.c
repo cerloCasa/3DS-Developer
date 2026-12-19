@@ -191,6 +191,8 @@ refound_result refound(farm *f, const farmdata *fd, const gamedata *gd, const ui
     nf->goals_done = f->goals_done;
     nf->guide = f->guide;
     nf->tasks = f->tasks;
+    nf->story = f->story;
+    nf->almanac = f->almanac;
     nf->legacy = f->legacy;
     nf->legacy.refounds++;
     unsigned bonus = nf->legacy.seeds_bonus + info->seeds_won;

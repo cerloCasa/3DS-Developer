@@ -645,8 +645,33 @@ static bool load_decors(farmdata *fd, const char *dir) {
 
 static const char *const GOAL_TYPES[GOAL_TYPE_COUNT] = {
     "produci", "stelle3", "partite", "ordini", "schiuse", "livello", "luoghi", "reputazione", "guadagno",
-    "leggendari", "cromatico", "bestiario", "museo", "registro", "viaggi", "segrete", "ori", "mese", "festa"};
+    "leggendari", "cromatico", "bestiario", "museo", "registro", "viaggi", "segrete", "ori", "mese", "festa",
+    "rifondazioni", "speciale"};
 static const char *const FESTIVAL_KEYS[4] = {"fiori", "raccolto", "lanterne", "neve"};
+
+// Condizione: tipo, parametro (risorsa, luogo o festa; - = nessuno), quantita'. NULL = valida.
+static const char *parse_cond(const farmdata *fd, const char *type_s, const char *param_s, const char *qty_s,
+                              fd_cond *c) {
+    static char err[64];
+    int type = -1;
+    for (unsigned k = 0; k < GOAL_TYPE_COUNT; k++)
+        if (!strcmp(type_s, GOAL_TYPES[k])) type = (int)k;
+    if (type < 0) return snprintf(err, sizeof(err), "tipo %s", type_s), err;
+    c->type = (uint8_t)type;
+    c->param = -1;
+    if (strcmp(param_s, "-")) {
+        int p = type == GOAL_PRODUCE ? fd_res_find(fd, param_s) : type == GOAL_LEVEL ? fd_place_find(fd, param_s) : -1;
+        for (unsigned k = 0; k < 4 && type == GOAL_FESTIVAL; k++)
+            if (!strcmp(param_s, FESTIVAL_KEYS[k])) p = (int)k;
+        if (p < 0) return snprintf(err, sizeof(err), "parametro %s", param_s), err;
+        c->param = (int16_t)p;
+    } else if (type == GOAL_PRODUCE || type == GOAL_FESTIVAL) {
+        return "manca il parametro";
+    }
+    c->target = (uint32_t)strtoul(qty_s, NULL, 10);
+    if (!c->target) return "quantita'";
+    return NULL;
+}
 
 // Obiettivi: chiave, tipo, parametro (risorsa o luogo, - = nessuno), quantita', ₽, reputazione,
 // risorsa in premio (chiave:quantita' o -), nome_it, nome_en.
@@ -661,22 +686,12 @@ static bool load_goals(farmdata *fd, const char *dir) {
         fd_goal *g = &fd->goals[fd->goal_count];
         memset(g, 0, sizeof(*g));
         snprintf(g->key, sizeof(g->key), "%s", t.cols[0]);
-        int type = -1;
-        for (unsigned k = 0; k < GOAL_TYPE_COUNT; k++)
-            if (!strcmp(t.cols[1], GOAL_TYPES[k])) type = (int)k;
-        if (type < 0) return tsv_close(&t), fail(fd, &t, "tipo %s", t.cols[1]);
-        g->type = (uint8_t)type;
-        g->param = -1;
-        if (strcmp(t.cols[2], "-")) {
-            int p = type == GOAL_PRODUCE ? fd_res_find(fd, t.cols[2]) : type == GOAL_LEVEL ? fd_place_find(fd, t.cols[2]) : -1;
-            for (unsigned k = 0; k < 4 && type == GOAL_FESTIVAL; k++)
-                if (!strcmp(t.cols[2], FESTIVAL_KEYS[k])) p = (int)k;
-            if (p < 0) return tsv_close(&t), fail(fd, &t, "parametro %s", t.cols[2]);
-            g->param = (int16_t)p;
-        } else if (type == GOAL_PRODUCE || type == GOAL_FESTIVAL) {
-            return tsv_close(&t), fail(fd, &t, "manca il parametro");
-        }
-        g->target = (uint32_t)strtoul(t.cols[3], NULL, 10);
+        fd_cond c;
+        const char *err = parse_cond(fd, t.cols[1], t.cols[2], t.cols[3], &c);
+        if (err) return tsv_close(&t), fail(fd, &t, "%s", err);
+        g->type = c.type;
+        g->param = c.param;
+        g->target = c.target;
         g->money = (uint32_t)strtoul(t.cols[4], NULL, 10);
         int r = atoi(t.cols[5]);
         if (!g->target || r < 0 || r > 255) return tsv_close(&t), fail(fd, &t, "quantita' o reputazione");
@@ -781,6 +796,145 @@ static bool load_perks(farmdata *fd, const char *dir) {
     }
     tsv_close(&t);
     return true;
+}
+
+// Titoli: chiave, tipo, parametro, quantita', nome_it, nome_en.
+static bool load_titles(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "titoli.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 6) return tsv_close(&t), fail(fd, &t, "servono 6 colonne");
+        if (fd->title_count >= FD_TITLES_MAX) return tsv_close(&t), fail(fd, &t, "troppi titoli");
+        if (fd_title_find(fd, t.cols[0]) >= 0) return tsv_close(&t), fail(fd, &t, "titolo doppio %s", t.cols[0]);
+        fd_goal *g = &fd->titles[fd->title_count];
+        memset(g, 0, sizeof(*g));
+        snprintf(g->key, sizeof(g->key), "%s", t.cols[0]);
+        fd_cond c;
+        const char *err = parse_cond(fd, t.cols[1], t.cols[2], t.cols[3], &c);
+        if (err) return tsv_close(&t), fail(fd, &t, "%s", err);
+        g->type = c.type;
+        g->param = c.param;
+        g->target = c.target;
+        g->res = -1;
+        copy_name(g->name[LANG_IT], t.cols[4]);
+        copy_name(g->name[LANG_EN], t.cols[5]);
+        fd->title_count++;
+    }
+    tsv_close(&t);
+    return true;
+}
+
+// Testi dei capitoli: sezioni "[chiave]" seguite dalle righe del testo.
+static bool load_story_text(farmdata *fd, const char *dir, const char *file, fd_lang lang) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, file);
+    FILE *in = fopen(path, "r");
+    if (!in) return true; // facoltativo: i capitoli restano senza testo
+    char line[512];
+    int cur = -1;
+    size_t len = 0;
+    bool ok = true;
+    while (ok && fgets(line, sizeof(line), in)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '#') continue;
+        size_t n = strlen(line);
+        if (line[0] == '[' && n > 2 && line[n - 1] == ']') {
+            line[n - 1] = '\0';
+            cur = fd_chapter_find(fd, line + 1);
+            if (cur < 0) ok = fail(fd, NULL, "%s: capitolo %s", file, line + 1);
+            else if (fd->chapters[cur].text[lang]) ok = fail(fd, NULL, "%s: capitolo doppio %s", file, line + 1);
+            len = 0;
+            continue;
+        }
+        if (cur < 0) continue;
+        char **tx = &fd->chapters[cur].text[lang];
+        if (!n && !len) continue; // righe vuote all'inizio
+        char *grown = realloc(*tx, len + n + 2);
+        if (!grown) {
+            ok = false;
+            break;
+        }
+        *tx = grown;
+        memcpy(grown + len, line, n);
+        len += n;
+        grown[len++] = '\n';
+        grown[len] = '\0';
+    }
+    fclose(in);
+    // Via gli a capo in fondo.
+    for (unsigned k = 0; k < fd->chapter_count; k++) {
+        char *tx = fd->chapters[k].text[lang];
+        if (!tx) continue;
+        size_t n = strlen(tx);
+        while (n && tx[n - 1] == '\n') tx[--n] = '\0';
+    }
+    return ok;
+}
+
+// Storia: chiave, condizione 1, condizione 2 (tipo:parametro:quantita' o -), ₽, risorsa (chiave:quantita' o -),
+// segreta (0/1), luogo scontato (o -), leggendario (0/1), nome_it, nome_en.
+static bool load_story(farmdata *fd, const char *dir) {
+    tsv t;
+    if (!tsv_open(&t, dir, "storia.tsv")) return true; // facoltativo
+    while (tsv_next(&t)) {
+        if (t.n < 10) return tsv_close(&t), fail(fd, &t, "servono 10 colonne");
+        if (fd->chapter_count >= FD_CHAPTERS_MAX) return tsv_close(&t), fail(fd, &t, "troppi capitoli");
+        if (fd_chapter_find(fd, t.cols[0]) >= 0) return tsv_close(&t), fail(fd, &t, "capitolo doppio %s", t.cols[0]);
+        fd_chapter *ch = &fd->chapters[fd->chapter_count];
+        memset(ch, 0, sizeof(*ch));
+        snprintf(ch->key, sizeof(ch->key), "%s", t.cols[0]);
+        for (unsigned k = 0; k < FD_CHAPTER_CONDS; k++) {
+            if (!strcmp(t.cols[1 + k], "-")) continue;
+            char buf[96], *parts[3] = {buf, NULL, NULL};
+            snprintf(buf, sizeof(buf), "%s", t.cols[1 + k]);
+            for (unsigned j = 1; j < 3; j++) {
+                char *colon = parts[j - 1] ? strchr(parts[j - 1], ':') : NULL;
+                if (!colon) return tsv_close(&t), fail(fd, &t, "condizione %s", t.cols[1 + k]);
+                *colon = '\0';
+                parts[j] = colon + 1;
+            }
+            const char *err = parse_cond(fd, parts[0], parts[1], parts[2], &ch->cond[ch->n_cond]);
+            if (err) return tsv_close(&t), fail(fd, &t, "%s", err);
+            ch->n_cond++;
+        }
+        ch->money = (uint32_t)strtoul(t.cols[3], NULL, 10);
+        ch->res = -1;
+        if (strcmp(t.cols[4], "-")) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "%s", t.cols[4]);
+            char *colon = strchr(buf, ':');
+            if (colon) *colon = '\0';
+            int res = fd_res_find(fd, buf), q = colon ? atoi(colon + 1) : 0;
+            if (res < 0 || q < 1 || q > 999) return tsv_close(&t), fail(fd, &t, "premio %s", t.cols[4]);
+            ch->res = (int16_t)res;
+            ch->qty = (uint16_t)q;
+        }
+        ch->secret = atoi(t.cols[5]) != 0;
+        ch->discount = -1;
+        if (strcmp(t.cols[6], "-")) {
+            int p = fd_place_find(fd, t.cols[6]);
+            if (p < 0 || fd->places[p].price == 0) return tsv_close(&t), fail(fd, &t, "luogo %s", t.cols[6]);
+            ch->discount = (int16_t)p;
+        }
+        ch->legend = atoi(t.cols[7]) != 0;
+        copy_name(ch->name[LANG_IT], t.cols[8]);
+        copy_name(ch->name[LANG_EN], t.cols[9]);
+        fd->chapter_count++;
+    }
+    tsv_close(&t);
+    return load_story_text(fd, dir, "storia_it.txt", LANG_IT) && load_story_text(fd, dir, "storia_en.txt", LANG_EN);
+}
+
+int fd_title_find(const farmdata *fd, const char *key) {
+    for (unsigned k = 0; k < fd->title_count; k++)
+        if (!strcmp(fd->titles[k].key, key)) return (int)k;
+    return -1;
+}
+
+int fd_chapter_find(const farmdata *fd, const char *key) {
+    for (unsigned k = 0; k < fd->chapter_count; k++)
+        if (!strcmp(fd->chapters[k].key, key)) return (int)k;
+    return -1;
 }
 
 int fd_perk_of(const farmdata *fd, unsigned fx) {
@@ -914,7 +1068,7 @@ bool farmdata_load(farmdata *fd, const char *dir, const gamedata *gd) {
               load_regions(fd, dir) && load_clients(fd, dir) && load_gazette(fd, dir) &&
               load_works(fd, dir) && load_rare(fd, dir) && load_upgrades(fd, dir) && load_decors(fd, dir) &&
               load_wilds(fd, dir, gd) && load_goals(fd, dir) && load_guide(fd, dir) &&
-              load_perks(fd, dir);
+              load_perks(fd, dir) && load_titles(fd, dir) && load_story(fd, dir);
     load_cfg(fd, dir);
     if (ok && fd->place_count > FD_MAX_PLACES) ok = fail(fd, NULL, "troppi luoghi (massimo %d)", FD_MAX_PLACES);
     // Ogni campo deve avere almeno una risorsa di livello 1.
@@ -953,6 +1107,8 @@ void farmdata_free(farmdata *fd) {
     free(fd->wilds);
     free(fd->goals);
     free(fd->fossils);
+    for (unsigned k = 0; k < fd->chapter_count; k++)
+        for (unsigned l = 0; l < LANG_COUNT; l++) free(fd->chapters[k].text[l]);
     memset(fd, 0, sizeof(*fd));
 }
 

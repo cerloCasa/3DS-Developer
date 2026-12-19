@@ -13,6 +13,7 @@
 #include "town.h"
 #include "services.h"
 #include "stats.h"
+#include "story.h"
 #include "trade.h"
 
 #include <stdlib.h>
@@ -581,6 +582,7 @@ static bool lab_try_start(farm *f, const farmdata *fd, int place) {
         stars += sum;
         units += qty;
     }
+    almanac_note_recipe(f, fp->choice); // Almanacco: ricetta usata
     fp->batch_stars = (uint8_t)(units ? stars / units : 1);
     if (fp->batch_stars < 1) fp->batch_stars = 1;
     fp->batch = true;
@@ -904,6 +906,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         services_minute(f, fd, t, rep);
         incident_minute(f, fd, gd, &S.au, t, rep);
         stats_minute(f, fd, t, rep);
+        story_minute(f, fd, gd, t, rep);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);

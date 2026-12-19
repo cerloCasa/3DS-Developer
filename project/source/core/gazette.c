@@ -6,6 +6,7 @@
 #include "market.h"
 #include "orders.h"
 #include "services.h"
+#include "story.h"
 #include "town.h"
 #include "trade.h"
 
@@ -91,6 +92,8 @@ void gazette_build(const farm *f, const farmdata *fd, const gamedata *gd, int64_
     g->tickets = f->town.ticket_day == (int32_t)day - 1 || f->town.ticket_day == (int32_t)day ? f->town.ticket_last : 0;
     if (f->contest.week == orders_week(t)) g->contest_res = f->contest.res;
     g->contest_new = d.wday == 1;
+    g->birthday = story_is_birthday(f, &d);
+    g->title = story_title_name(f, fd, LANG_IT) ? f->story.title : -1;
 
     uint32_t s = sim_day_seed(d.year, d.month, d.day, SALT_GAZETTE);
     if (fd->tip_count) g->tip = (int)(s % fd->tip_count);

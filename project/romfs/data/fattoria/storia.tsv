@@ -1,0 +1,11 @@
+# Storia della fattoria: capitoli in ordine, ognuno si sblocca dopo il precedente. Colonne separate da tab:
+# chiave	condizione 1	condizione 2	₽	risorsa in premio	segreta	luogo scontato	leggendario	nome_it	nome_en
+# Condizioni: tipo:parametro:quantita' (tipi e parametri come in obiettivi.tsv; - = nessun parametro), oppure -.
+# segreta 1 = svela una ricetta segreta; luogo scontato = -50% alla prima compera; leggendario 1 = un leggendario garantito.
+# I testi stanno in storia_it.txt e storia_en.txt.
+abbandonata	luoghi:-:1	-	500	-	0	-	0	La fattoria abbandonata	The abandoned farm
+raccolti	luoghi:-:5	-	2000	concime:5	0	-	0	I primi raccolti	The first harvests
+diario	reputazione:-:3	-	3000	-	1	frutteto	0	Il diario ritrovato	The recovered diary
+viaggiatrice	speciale:-:1	-	5000	caramella:3	0	-	0	La Viaggiatrice	The Traveller
+segreto	reputazione:-:6	leggendari:-:3	10000	-	1	-	0	Il segreto del vecchio fattore	The old farmer's secret
+promessa	reputazione:-:10	-	30000	-	0	-	1	La promessa	The promise

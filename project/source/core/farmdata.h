@@ -238,6 +238,8 @@ typedef enum {
     GOAL_GOLDS,         // N ori ai concorsi
     GOAL_MONTHS,        // N targhe del Pokemon del mese
     GOAL_FESTIVAL,      // N prodotti della festa (param: festa) fatti durante la festa
+    GOAL_REFOUNDS,      // N rifondazioni
+    GOAL_SPECIAL,       // il cliente speciale e' passato almeno una volta (N = 1)
     GOAL_TYPE_COUNT
 } fd_goal_type;
 typedef struct {
@@ -252,6 +254,33 @@ typedef struct {
     char name[LANG_COUNT][FD_NAME];
 } fd_goal;
 #define FD_GOALS_MAX 64
+
+// Condizione di un capitolo della storia (stessi tipi degli obiettivi).
+typedef struct {
+    uint8_t type;       // fd_goal_type
+    int16_t param;
+    uint32_t target;
+} fd_cond;
+
+// Capitolo della Storia della fattoria (storia.tsv, testi in storia_it.txt e storia_en.txt).
+#define FD_CHAPTERS_MAX 12
+#define FD_CHAPTER_CONDS 2
+typedef struct {
+    char key[FD_KEY];
+    uint8_t n_cond;
+    fd_cond cond[FD_CHAPTER_CONDS];
+    uint32_t money;
+    int16_t res;        // risorsa in premio, -1 = nessuna
+    uint16_t qty;
+    bool secret;        // svela una ricetta segreta
+    int16_t discount;   // luogo scontato del 50% alla prima compera, -1 = nessuno
+    bool legend;        // un leggendario garantito
+    char name[LANG_COUNT][FD_NAME];
+    char *text[LANG_COUNT]; // testo del capitolo (NULL = assente)
+} fd_chapter;
+
+// Titolo del fattore (titoli.tsv): una condizione come quella degli obiettivi, senza premio.
+#define FD_TITLES_MAX 32
 
 // Compito della guida a missioni del vecchio fattore (guida.tsv).
 typedef enum {
@@ -375,6 +404,10 @@ typedef struct {
     unsigned guide_count;
     fd_perk perks[PERK_COUNT];  // in ordine di file
     unsigned perk_count;
+    fd_chapter chapters[FD_CHAPTERS_MAX];
+    unsigned chapter_count;
+    fd_goal titles[FD_TITLES_MAX]; // solo tipo, parametro, quantita' e nome
+    unsigned title_count;
     // Dati della ROM (farmrom.h), messi dall'app dopo il caricamento. NULL = niente ROM:
     // pensione e Laboratorio fossili chiusi, nessuna mossa nuova.
     const struct farmrom_s *rom;
@@ -394,6 +427,8 @@ int fd_client_find(const farmdata *fd, const char *key);
 int fd_work_find(const farmdata *fd, const char *key);
 const fd_decor *fd_decor_of(const farmdata *fd, int res); // NULL se non e' una decorazione
 int fd_goal_find(const farmdata *fd, const char *key);
+int fd_title_find(const farmdata *fd, const char *key);
+int fd_chapter_find(const farmdata *fd, const char *key);
 int fd_perk_of(const farmdata *fd, unsigned fx); // indice della miglioria con quell'effetto, -1 = assente
 // Prima ricetta che produce `res` nel laboratorio `place` (-1 se nessuna).
 int fd_recipe_find(const farmdata *fd, int place, int res);

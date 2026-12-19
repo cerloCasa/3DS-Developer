@@ -20,6 +20,8 @@
 // Valore attuale dell'obiettivo k (da confrontare con fd->goals[k].target).
 uint64_t diary_progress(const farm *f, const farmdata *fd, unsigned k);
 bool diary_done(const farm *f, unsigned k);
+// Valore attuale di una condizione (fd_goal_type, parametro): obiettivi, titoli, capitoli.
+uint64_t diary_value(const farm *f, const farmdata *fd, unsigned type, int param);
 // Completa gli obiettivi raggiunti. Restituisce quanti ne ha completati ora.
 unsigned diary_check(farm *f, const farmdata *fd, int64_t t);
 

@@ -61,6 +61,8 @@ orders_status orders_deliver(farm *f, const farmdata *fd, unsigned slot, int64_t
 
 // --- Contratti -------------------------------------------------------------------------
 int32_t orders_week(int64_t minute); // numero della settimana (da lunedi')
+// Leggendario da dare: una specie per nome, meglio se manca alla collezione (0 = nessuno).
+unsigned orders_pick_legend(const farm *f, const farmdata *fd, const gamedata *gd, uint32_t seed);
 // Giorno del mese da cui puo' arrivare il cliente speciale (alle 9).
 unsigned orders_legend_day(int year, int month);
 typedef enum {

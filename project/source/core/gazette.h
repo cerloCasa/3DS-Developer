@@ -45,6 +45,8 @@ typedef struct {
     int tip;                        // indice in fd->tips (-1 = nessuno)
     int news;                       // indice in fd->news (-1 = nessuna)
     uint32_t news_mon;              // id del Pokemon della notizia
+    bool birthday;                  // compleanno del fattore: pagina speciale
+    int8_t title;                   // titolo mostrato dal fattore (-1 = nessuno)
 } gazette;
 
 // Numero in edicola al minuto `now` (prima delle 6 quello del giorno prima).

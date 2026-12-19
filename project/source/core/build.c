@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+#include "story.h"
+
 const char *build_status_str(build_status s) {
     switch (s) {
     case BUILD_OK: return "OK";
@@ -27,9 +29,10 @@ build_status build_buy(farm *f, const farmdata *fd, int place) {
     if (!valid_place(f, fd, place)) return BUILD_ARGS;
     farm_place *p = &f->places[place];
     if (p->owned) return BUILD_OWNED;
-    uint32_t price = fd->places[place].price;
+    uint32_t price = story_place_price(f, fd, place); // -50% per il luogo premio della storia
     if (f->money < (int64_t)price) return BUILD_NO_MONEY;
     f->money -= price;
+    if (f->story.discount == place) f->story.discount = -1;
     p->owned = true;
     p->level = 1;
     p->choice = -1;

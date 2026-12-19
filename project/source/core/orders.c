@@ -11,6 +11,7 @@
 #include "guide.h"
 #include "legacy.h"
 #include "stats.h"
+#include "story.h"
 
 #define SALT_ORDER 0x4F524452u
 #define SALT_LEGEND 0x4C47444Eu
@@ -235,6 +236,11 @@ static unsigned pick_legend(const farm *f, const farmdata *fd, const gamedata *g
     }
     if (nm) return missing[next(s) % nm];
     return na ? all[next(s) % na] : 0;
+}
+
+unsigned orders_pick_legend(const farm *f, const farmdata *fd, const gamedata *gd, uint32_t seed) {
+    uint32_t s = seed;
+    return pick_legend(f, fd, gd, &s);
 }
 
 static int special_client(const farmdata *fd) {
@@ -465,6 +471,10 @@ void orders_minute(farm *f, const farmdata *fd, const gamedata *gd, int64_t t, s
             if (new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND])) rep->orders_new++;
         }
     }
+    // Compleanno del fattore: il cliente speciale arriva di sicuro.
+    if (sc >= 0 && d.hour == STORY_BIRTHDAY_HOUR && story_is_birthday(f, &d) && !f->orders[FARM_SLOT_LEGEND].kind &&
+        new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND]))
+        rep->orders_new++;
     // Notte delle lanterne: un cliente speciale in piu' il primo giorno.
     if (sc >= 0 && d.hour == 9 && d.month == 10 && d.day == 24 && f->reputation >= fd->clients[sc].reputation &&
         !f->orders[FARM_SLOT_LEGEND].kind && new_legend(f, fd, gd, sc, t, &f->orders[FARM_SLOT_LEGEND]))

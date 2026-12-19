@@ -17,10 +17,14 @@ static unsigned popcount16(uint16_t v) {
 
 uint64_t diary_progress(const farm *f, const farmdata *fd, unsigned k) {
     if (k >= fd->goal_count) return 0;
-    const fd_goal *g = &fd->goals[k];
+    return diary_value(f, fd, fd->goals[k].type, fd->goals[k].param);
+}
+
+uint64_t diary_value(const farm *f, const farmdata *fd, unsigned type, int param) {
+    (void)fd;
     const farm_stats *s = &f->stats;
-    switch ((fd_goal_type)g->type) {
-    case GOAL_PRODUCE: return g->param >= 0 && g->param < FARM_STATS_RES ? s->produced[g->param] : 0;
+    switch ((fd_goal_type)type) {
+    case GOAL_PRODUCE: return param >= 0 && param < FARM_STATS_RES ? s->produced[param] : 0;
     case GOAL_STARS3: return s->stars3;
     case GOAL_BATCHES: return s->batches;
     case GOAL_ORDERS: return f->orders_done;
@@ -28,7 +32,7 @@ uint64_t diary_progress(const farm *f, const farmdata *fd, unsigned k) {
     case GOAL_LEVEL: {
         unsigned best = 0;
         for (unsigned p = 0; p < f->place_count; p++)
-            if (f->places[p].owned && (g->param < 0 || g->param == (int)p) && f->places[p].level > best)
+            if (f->places[p].owned && (param < 0 || param == (int)p) && f->places[p].level > best)
                 best = f->places[p].level;
         return best;
     }
@@ -48,7 +52,9 @@ uint64_t diary_progress(const farm *f, const farmdata *fd, unsigned k) {
     case GOAL_SECRETS: return popcount16(f->secrets_known);
     case GOAL_GOLDS: return f->medals[0];
     case GOAL_MONTHS: return f->plaque_count;
-    case GOAL_FESTIVAL: return g->param >= 0 && g->param < 4 ? f->stats.festival[g->param] : 0;
+    case GOAL_FESTIVAL: return param >= 0 && param < 4 ? f->stats.festival[param] : 0;
+    case GOAL_REFOUNDS: return f->legacy.refounds;
+    case GOAL_SPECIAL: return f->legend_month != 0 || f->town.legend2_month != 0 || f->legends_got_n > 0;
     default: return 0;
     }
 }

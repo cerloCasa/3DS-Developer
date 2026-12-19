@@ -695,6 +695,8 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->town.work = -1;
     farm_services_reset(&f->sv);
     f->tasks.bonus_res = -1;
+    f->story.discount = -1;
+    f->story.title = -1;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1425,6 +1427,57 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     w8(&b, f->legacy.quit);
     w8(&b, f->legacy.charm);
     w64(&b, f->legacy.founded);
+    sec_end(&b, s);
+
+    // Storia, profilo del 3DS e titoli (luoghi e titoli per chiave).
+    s = sec_begin(&b, "STRY");
+    {
+        const farm_story *st = &f->story;
+        w8(&b, st->chapters);
+        wkey(&b, st->discount >= 0 ? place_key(fd, st->discount) : "");
+        wbytes(&b, st->name, FARM_NAME_MAX);
+        w8(&b, st->bday_month);
+        w8(&b, st->bday_day);
+        w16(&b, (uint16_t)st->bday_year);
+        unsigned n = 0;
+        for (unsigned k = 0; k < fd->title_count && k < 32; k++) n += st->titles >> k & 1;
+        w8(&b, (uint8_t)n);
+        for (unsigned k = 0; k < fd->title_count && k < 32; k++)
+            if (st->titles >> k & 1) wkey(&b, fd->titles[k].key);
+        wkey(&b, st->title >= 0 && (unsigned)st->title < fd->title_count ? fd->titles[st->title].key : "");
+    }
+    sec_end(&b, s);
+
+    // Almanacco: risorse, ricette (prodotto e laboratorio), luoghi e clienti per chiave.
+    s = sec_begin(&b, "ALMA");
+    {
+        const farm_almanac *a = &f->almanac;
+        unsigned n = 0;
+        for (unsigned r = 0; r < fd->res_count && r < FARM_STATS_RES; r++) n += a->res[r / 8] >> (r % 8) & 1;
+        w16(&b, (uint16_t)n);
+        for (unsigned r = 0; r < fd->res_count && r < FARM_STATS_RES; r++)
+            if (a->res[r / 8] >> (r % 8) & 1) wkey(&b, res_key(fd, (int)r));
+        n = 0;
+        for (unsigned r = 0; r < fd->recipe_count && r < FARM_ALMANAC_RECIPES; r++) n += a->recipes[r / 8] >> (r % 8) & 1;
+        w16(&b, (uint16_t)n);
+        for (unsigned r = 0; r < fd->recipe_count && r < FARM_ALMANAC_RECIPES; r++)
+            if (a->recipes[r / 8] >> (r % 8) & 1) {
+                wkey(&b, res_key(fd, fd->recipes[r].product));
+                wkey(&b, place_key(fd, fd->recipes[r].place));
+            }
+        n = 0;
+        for (unsigned p = 0; p < fd->place_count && p < 64; p++) n += a->places >> p & 1;
+        w8(&b, (uint8_t)n);
+        for (unsigned p = 0; p < fd->place_count && p < 64; p++)
+            if (a->places >> p & 1) wkey(&b, place_key(fd, (int)p));
+        w16(&b, a->traits);
+        w32(&b, a->auras);
+        n = 0;
+        for (unsigned c = 0; c < fd->client_count && c < 16; c++) n += a->clients >> c & 1;
+        w8(&b, (uint8_t)n);
+        for (unsigned c = 0; c < fd->client_count && c < 16; c++)
+            if (a->clients >> c & 1) wkey(&b, fd->clients[c].key);
+    }
     sec_end(&b, s);
 
     s = sec_begin(&b, "TRNR");
@@ -2183,6 +2236,68 @@ static bool r_registry(rbuf *b, farm *f, const farmdata *fd) {
 }
 
 // Un incarico con una risorsa o un luogo spariti dai TSV si chiude senza premio.
+static bool r_story(rbuf *b, farm *f, const farmdata *fd) {
+    farm_story *st = &f->story;
+    st->chapters = r8(b);
+    if (st->chapters > fd->chapter_count) st->chapters = (uint8_t)fd->chapter_count;
+    char key[FD_KEY];
+    rkey(b, key);
+    st->discount = (int16_t)key_place(fd, key);
+    rbytes(b, st->name, FARM_NAME_MAX);
+    st->name[FARM_NAME_MAX - 1] = '\0';
+    st->bday_month = r8(b);
+    st->bday_day = r8(b);
+    if (st->bday_month > 12 || st->bday_day > 31) st->bday_month = st->bday_day = 0;
+    st->bday_year = (int16_t)r16(b);
+    unsigned n = r8(b);
+    st->titles = 0;
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        int t = fd_title_find(fd, key);
+        if (t >= 0 && t < 32) st->titles |= 1u << t;
+    }
+    rkey(b, key);
+    int t = key[0] ? fd_title_find(fd, key) : -1;
+    st->title = (int8_t)(t >= 0 && t < 32 && (st->titles >> t & 1) ? t : -1);
+    return !b->err;
+}
+
+static bool r_almanac(rbuf *b, farm *f, const farmdata *fd) {
+    farm_almanac *a = &f->almanac;
+    memset(a, 0, sizeof(*a));
+    char key[FD_KEY], key2[FD_KEY];
+    unsigned n = r16(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        int r = key_res(fd, key);
+        if (r >= 0 && r < FARM_STATS_RES) a->res[r / 8] |= (uint8_t)(1u << (r % 8));
+    }
+    n = r16(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        rkey(b, key2);
+        int res = key_res(fd, key), place = key_place(fd, key2);
+        for (unsigned r = 0; r < fd->recipe_count && r < FARM_ALMANAC_RECIPES; r++)
+            if (res >= 0 && fd->recipes[r].product == res && fd->recipes[r].place == place)
+                a->recipes[r / 8] |= (uint8_t)(1u << (r % 8));
+    }
+    n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        int p = key_place(fd, key);
+        if (p >= 0 && p < 64) a->places |= 1ull << p;
+    }
+    a->traits = (uint16_t)(r16(b) & ((1u << TRAIT_COUNT) - 1u));
+    a->auras = r32(b) & ((1u << AURA_COUNT) - 1u) & ~1u;
+    n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        int c = key_client(fd, key);
+        if (c >= 0 && c < 16) a->clients |= (uint16_t)(1u << c);
+    }
+    return !b->err;
+}
+
 static bool r_legacy(rbuf *b, farm *f) {
     farm_legacy *l = &f->legacy;
     l->perks = (uint16_t)(r16(b) & ((1u << PERK_COUNT) - 1u));
@@ -2475,6 +2590,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->town.work = -1;
     farm_services_reset(&f->sv);
     f->tasks.bonus_res = -1;
+    f->story.discount = -1;
+    f->story.title = -1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -2532,6 +2649,8 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "REGI", 4)) ok = r_registry(&s, f, fd);
         else if (!memcmp(tag, "GUID", 4)) ok = r_guide(&s, f, fd);
         else if (!memcmp(tag, "LGCY", 4)) ok = r_legacy(&s, f);
+        else if (!memcmp(tag, "STRY", 4)) ok = r_story(&s, f, fd);
+        else if (!memcmp(tag, "ALMA", 4)) ok = r_almanac(&s, f, fd);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

@@ -1,0 +1,19 @@
+# Titoli del fattore: si sbloccano con un traguardo e restano dopo la Rifondazione. Solo per vanto.
+# Colonne separate da tab: chiave	tipo	parametro (- = nessuno)	quantita'	nome_it	nome_en
+# Tipi e parametri come in obiettivi.tsv.
+# "Pescatore paziente" (record di pesca) arriva con i minigiochi (fase 8).
+re_formaggio	produci	formaggio	1000	Re del formaggio	Cheese king
+boscaiolo	produci	legna	10000	Boscaiolo	Lumberjack
+apicoltore	produci	miele	5000	Apicoltore	Beekeeper
+mano_oro	stelle3	-	100	Mano d'oro	Golden hand
+amico_legg	leggendari	-	5	Amico dei leggendari	Friend of legends
+rifondatore	rifondazioni	-	1	Rifondatore	Refounder
+mercante	guadagno	-	1000000	Mercante	Merchant
+allevatore	schiuse	-	50	Allevatore	Breeder
+esploratore	viaggi	-	50	Esploratore	Explorer
+campione	ori	-	10	Campione dei concorsi	Contest champion
+naturalista	bestiario	-	30	Naturalista	Naturalist
+curatore	museo	-	30	Curatore	Curator
+custode	segrete	-	5	Custode dei segreti	Keeper of secrets
+scintillio	cromatico	-	1	Occhio scintillante	Sparkling eye
+fattore_legg	reputazione	-	10	Fattore leggendario	Legendary farmer

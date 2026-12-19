@@ -1,0 +1,42 @@
+# Chapter texts of the farm story. One section per chapter: [key] followed by the text.
+[abbandonata]
+On the kitchen table, under a layer of dust, there is an envelope with your name on it.
+
+"If you are reading this, the farm is yours now. I let it go for too many years: the fields are full of weeds and nobody from town comes to buy anymore. But the soil is good, and the Pokémon who choose to work with you will bring it back to life. Start with the Garden. The rest will follow."
+
+At the bottom there is only a faded signature: the old farmer.
+
+[raccolti]
+The cart came back from town empty, and not because of thieves: they bought everything.
+
+At the market people talk about the farm on the hill that has started producing again. The baker wants Berries every morning, the tailor asks whether there will be wool soon. The town is counting on you again.
+
+The old farmer was right: the soil is good.
+
+[diario]
+While tidying the attic you find a notebook tied with string: the old farmer's diary.
+
+The pages tell of harvests fifty years ago, of an orchard "beyond the stream, where the trees bear fruit all year round" and of recipes nobody in town remembers. One page has a sketch: a fence near the apple trees and the words "to be rebuilt".
+
+The town carpenter recognises the drawing and offers to help with the Orchard at half price. "I owed him that," is all he says.
+
+[viaggiatrice]
+Today a woman in a travelling cloak, leaning on a carved staff, stopped at the gate. She looked at the fields for a long time, then smiled.
+
+"So someone took up the inheritance. Good. I will drop by now and then: I have friends looking for a home, and this one looks right."
+
+Before leaving she gave you three Rare Candies, "for your best workers". She did not say her name. In town everyone calls her the Traveller.
+
+[segreto]
+The last page of the diary was stuck to the cover. Peeling it off carefully, you find a photograph: the old farmer as a young man, next to the Traveller. Behind them, huge and blurred, a Pokémon that schoolbooks describe only in legends.
+
+Under the photo, a few lines: "I promised it a safe place to rest, once the world had become too loud. If the farm becomes what it once was, it will come back too."
+
+The old farmer was not just a farmer. He was the keeper of a promise.
+
+[promessa]
+At dawn the hill is wrapped in a strange light. The Pokémon stop working and all look up at the sky.
+
+The Traveller is at the gate, as if she knew. "You did it," she says. "The farm is a place one can come back to again."
+
+When the light settles on the meadow, a legendary Pokémon walks between the rows, sniffs the soil and lies down beside the house, as if it had always been there. In the mailbox there is a letter with a single word, in the old farmer's handwriting: "Thank you."

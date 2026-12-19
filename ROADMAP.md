@@ -763,7 +763,7 @@ L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si l
   | 5. Il segreto del vecchio fattore | Reputazione 6 e 3 leggendari | Si scopre chi era davvero |
   | 6. La promessa | Reputazione 10 | Il finale, con un leggendario che arriva in fattoria |
 
-- Ogni capitolo dà un premio (₽, una ricetta segreta, un luogo scontato) e il finale dà un leggendario **garantito**, l'unico che non arriva da un cliente speciale. I testi stanno in `romfs:/lang/storia_*.txt`.
+- Ogni capitolo dà un premio (₽, una ricetta segreta, un luogo scontato) e il finale dà un leggendario **garantito**, l'unico che non arriva da un cliente speciale. I testi stanno in `romfs:/data/fattoria/storia_*.txt`.
 - Dopo la Rifondazione la storia non ricomincia; si può rileggere dal Diario.
 
 ### Titoli del fattore
@@ -1357,6 +1357,56 @@ Scelte del blocco 3:
   - si può preparare solo dopo la prima Rifondazione e una volta sola. Non va in deposito: diventa un oggetto permanente;
   - triplica la probabilità di cromatico delle uova della pensione e delle offerte dell'Agenzia.
 - **File**: nuova sezione `LGCY` (migliorie, rifondazioni, Semi, sfide, Amuleto).
+
+Scelte del blocco 4:
+
+- **Storia della fattoria** (`storia.tsv`, `core/story.c`):
+  - i testi stanno in `romfs:/data/fattoria/storia_it.txt` e `storia_en.txt`, una sezione `[chiave]` per capitolo, accanto agli altri dati, non in `romfs:/lang`;
+  - le condizioni sono quelle degli obiettivi, al massimo 2 per capitolo. Ci sono 2 tipi nuovi: `rifondazioni` e `speciale` (il cliente speciale è passato almeno una volta);
+  - i capitoli si controllano a ogni ora piena, in ordine, e arrivano per posta con il premio;
+  - le condizioni scelte:
+
+    | Capitolo | Si sblocca con |
+    |---|---|
+    | 1 | subito |
+    | 2 | 5 luoghi, cioè i 2 iniziali più 3 comprati |
+    | 3 | reputazione 3 |
+    | 4 | il primo passaggio del cliente speciale |
+    | 5 | reputazione 6 e 3 leggendari |
+    | 6 | reputazione 10 |
+
+  - i premi:
+
+    | Capitolo | Premio |
+    |---|---|
+    | 1 | 500 ₽ |
+    | 2 | 2.000 ₽ e 5 Concime |
+    | 3 | 3.000 ₽, una ricetta segreta e il Frutteto a metà prezzo alla prima compera |
+    | 4 | 5.000 ₽ e 3 Caramelle Rare |
+    | 5 | 10.000 ₽ e una ricetta segreta |
+    | 6 | 30.000 ₽ e un leggendario garantito |
+
+  - il leggendario del finale si sceglie come quelli del cliente speciale, preferendo uno che manca. Entra subito nella collezione e si ritira dalla lettera;
+  - la storia, lo sconto non ancora usato, i titoli e l'Almanacco restano dopo la Rifondazione.
+- **Profilo del 3DS e compleanno**:
+  - l'interfaccia legge nome e compleanno con CFGU e li passa a `story_set_profile`, che accetta anche "nessun compleanno";
+  - il nome si taglia a 31 byte senza spezzare i caratteri;
+  - chi è nato il 29 febbraio festeggia il 28 negli anni non bisestili;
+  - a mezzanotte del compleanno arriva un regalo per posta, una volta l'anno: 1.000 ₽ più un uovo della fascia dell'Agenzia sbloccata. Senza la ROM, al posto dell'uovo arrivano 10 Perle;
+  - le mosse speciali dell'uovo restano per dopo;
+  - alle 9 arriva il cliente speciale garantito, anche senza la reputazione richiesta, se il suo posto è libero. Non conta come visita del mese;
+  - la Gazzetta di quel giorno ha `birthday`, che segnala la pagina speciale.
+- **Titoli del fattore** (`titoli.tsv`):
+  - 15 titoli con le condizioni degli obiettivi, controllati a ogni ora piena;
+  - se ne mostra uno solo, fra quelli sbloccati. La Gazzetta lo riporta in `title`;
+  - "Pescatore paziente" arriva con i minigiochi della fase 8.
+- **Almanacco**:
+  - le voci sono risorse (senza i Pokémon dei fossili), ricette, luoghi, tratti, aure, selvatici e clienti;
+  - una risorsa si scopre quando viene prodotta o compare in magazzino o in un deposito. Una ricetta quando un laboratorio comincia una partita;
+  - un luogo quando lo si possiede, un tratto quando lo mostra un Pokémon della fattoria, un'aura quando è attiva;
+  - un selvatico quando è nel Bestiario, un cliente quando ha lasciato un ordine o ha dei punti di affinità;
+  - `almanac_made_by` e `almanac_used_by` danno i collegamenti fra risorse e ricette.
+- **File**: nuove sezioni `STRY` (capitoli, sconto, nome, compleanno, titoli) e `ALMA` (voci scoperte, per chiave). Ci sono anche le lettere `MAIL_STORY` e `MAIL_BIRTHDAY`.
 
 ## Fasi
 

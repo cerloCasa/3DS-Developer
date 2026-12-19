@@ -324,6 +324,8 @@ typedef enum {
     MAIL_BESTIARY,          // traguardo del Bestiario (param = specie: 10, 25, 50) con un premio
     MAIL_GOAL,              // obiettivo del Diario completato (param = obiettivo) con il premio
     MAIL_MONTH_MON,         // Pokemon del mese (species, pid; param = mese 1..12)
+    MAIL_STORY,             // capitolo della Storia della fattoria (param = capitolo) con il premio
+    MAIL_BIRTHDAY,          // regalo di compleanno (uovo o risorsa rara)
     MAIL_KIND_COUNT
 } farm_mail_kind;
 #define MAIL_FLAG_EGG 0x40   // in `stars` delle lettere con una specie: e' un uovo
@@ -568,6 +570,30 @@ typedef struct {
     int64_t founded;        // minuto dell'ultima rifondazione (0 = mai)
 } farm_legacy;
 
+// --- Fase 7, blocco 4: Storia, profilo del 3DS, titoli, Almanacco -----------------------
+
+#define FARM_NAME_MAX 32        // nome del fattore in UTF-8 (10 caratteri del profilo del 3DS)
+typedef struct {
+    uint8_t chapters;       // capitoli sbloccati, in ordine (0..fd->chapter_count)
+    int16_t discount;       // luogo scontato del 50% alla prima compera (premio di un capitolo), -1 = nessuno
+    char name[FARM_NAME_MAX]; // nome del fattore (dal profilo del 3DS, si puo' cambiare)
+    uint8_t bday_month, bday_day; // compleanno; 0 = non impostato: vale il giorno della fondazione
+    int16_t bday_year;      // ultimo anno festeggiato (0 = mai)
+    uint32_t titles;        // bit = titolo sbloccato (indice di fd->titles)
+    int8_t title;           // titolo mostrato, -1 = nessuno
+} farm_story;
+
+// Almanacco: voci scoperte (indici di farmdata, nel file per chiave).
+#define FARM_ALMANAC_RECIPES 256
+typedef struct {
+    uint8_t res[FARM_STATS_RES / 8];         // risorse
+    uint8_t recipes[FARM_ALMANAC_RECIPES / 8]; // ricette usate
+    uint64_t places;        // luoghi posseduti almeno una volta
+    uint16_t traits;        // tratti visti (TRAIT_*)
+    uint32_t auras;         // aure viste attive (bit = fd_aura_kind)
+    uint16_t clients;       // clienti conosciuti
+} farm_almanac;
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -669,6 +695,9 @@ typedef struct {
     farm_tasks tasks;
     // Fase 7, blocco 3.
     farm_legacy legacy;
+    // Fase 7, blocco 4.
+    farm_story story;
+    farm_almanac almanac;
 } farm;
 
 typedef enum {

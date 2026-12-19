@@ -28,6 +28,7 @@
 #include "stats.h"
 #include "guide.h"
 #include "legacy.h"
+#include "story.h"
 #include "festival.h"
 #include "summary.h"
 #include "gamedata.h"
@@ -3146,6 +3147,7 @@ static void test_town_market_and_visits(void) {
     f.reputation = 10;
     f.town.done = 0x1F;
     f.places[P("dormitorio")].level = 5;
+    story_set_profile(&f, "", 1, 1); // compleanno fuori dal mese: niente cliente speciale in piu'
     unsigned legends = 0;
     for (int d = 1; d <= 31; d++) {
         sim_advance(&f, &FD, &GD, sim_minutes_from_date(2026, 8, d, 23, 0), NULL);
@@ -4808,6 +4810,175 @@ static void test_legacy(void) {
     }
 }
 
+static int last_mail(const farm *f, unsigned kind) {
+    for (int i = (int)f->mail_count - 1; i >= 0; i--)
+        if (f->mail[i].kind == kind) return i;
+    return -1;
+}
+
+static void test_story(void) {
+    printf("Storia, profilo, titoli e Almanacco\n");
+    // Dati.
+    CHECK(FD.chapter_count == 6 && FD.title_count == 15, "%u capitoli, %u titoli", FD.chapter_count, FD.title_count);
+    for (unsigned k = 0; k < FD.chapter_count; k++)
+        CHECK(FD.chapters[k].text[LANG_IT] && FD.chapters[k].text[LANG_EN] && FD.chapters[k].n_cond >= 1 &&
+                  FD.chapters[k].text[LANG_IT][strlen(FD.chapters[k].text[LANG_IT]) - 1] != '\n',
+              "capitolo %s", FD.chapters[k].key);
+    CHECK(FD.chapters[5].legend && FD.chapters[2].secret && FD.chapters[2].discount == P("frutteto") &&
+              FD.chapters[4].n_cond == 2,
+          "premi dei capitoli");
+
+    farm f;
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    CHECK(f.story.discount == -1 && f.story.title == -1 && !f.story.chapters, "storia da iniziare");
+    // Capitolo 1 subito, il 2 con 5 luoghi.
+    CHECK(story_check(&f, &FD, &GD, T0) == 1 && f.story.chapters == 1, "la lettera del vecchio fattore");
+    int ml = last_mail(&f, MAIL_STORY);
+    CHECK(ml >= 0 && f.mail[ml].param == 0 && f.mail[ml].money == FD.chapters[0].money && mail_has_prize(&f.mail[ml]),
+          "capitolo per posta con il premio");
+    CHECK(story_check(&f, &FD, &GD, T0) == 0, "il 2 aspetta");
+    f.places[P("pascolo")].owned = f.places[P("bosco")].owned = f.places[P("cucina")].owned = true;
+    CHECK(story_check(&f, &FD, &GD, T0) == 1 && f.mail[last_mail(&f, MAIL_STORY)].res == R("concime"),
+          "i primi raccolti");
+    // Capitolo 3: una ricetta segreta e il Frutteto a meta' prezzo.
+    unsigned secrets0 = lab_secrets_left(&f, &FD);
+    f.reputation = 3;
+    CHECK(story_check(&f, &FD, &GD, T0) == 1 && lab_secrets_left(&f, &FD) == secrets0 - 1, "ricetta segreta svelata");
+    int fr = P("frutteto");
+    CHECK(f.story.discount == fr && story_place_price(&f, &FD, fr) == FD.places[fr].price / 2 &&
+              story_place_price(&f, &FD, P("lago")) == FD.places[P("lago")].price,
+          "Frutteto a meta' prezzo");
+    f.money = FD.places[fr].price / 2;
+    CHECK(build_buy(&f, &FD, fr) == BUILD_OK && f.money == 0 && f.story.discount == -1, "comprato con lo sconto");
+    // Capitolo 4 con il cliente speciale, 5 con reputazione 6 e 3 leggendari, 6 con reputazione 10.
+    f.reputation = 10;
+    CHECK(story_check(&f, &FD, &GD, T0) == 0, "la Viaggiatrice non e' ancora passata");
+    f.legend_month = 2026 * 12 + 5;
+    CHECK(story_check(&f, &FD, &GD, T0) == 1 && f.story.chapters == 4, "la Viaggiatrice");
+    f.legends_got[0] = 150, f.legends_got[1] = 151, f.legends_got_n = 2;
+    CHECK(story_check(&f, &FD, &GD, T0) == 0, "servono 3 leggendari");
+    f.legends_got[2] = 249, f.legends_got_n = 3;
+    CHECK(story_check(&f, &FD, &GD, T0) == 2 && f.story.chapters == 6, "il segreto e la promessa");
+    ml = last_mail(&f, MAIL_STORY);
+    CHECK(ml >= 0 && f.mail[ml].param == 5 && f.mail[ml].species && f.legends_got_n == 4 &&
+              diary_has_legend(&f, f.mail[ml].species) && f.mail[ml].species != 150 && f.mail[ml].species != 151,
+          "leggendario garantito: %u", f.mail[ml].species);
+    unsigned before = f.mon_count;
+    f.places[P("dormitorio")].level = 5;
+    CHECK(mail_claim(&f, &FD, &GD, (unsigned)ml, NULL) == MAIL_CLAIM_OK && f.mon_count == before + 1 &&
+              f.mons[before].species == f.mail[ml].species,
+          "il leggendario arriva in fattoria");
+    CHECK(story_check(&f, &FD, &GD, T0) == 0, "finita");
+
+    // Titoli.
+    CHECK(story_titles_check(&f, &FD) >= 1, "titoli sbloccati");
+    int mano = fd_title_find(&FD, "mano_oro"), legg = fd_title_find(&FD, "fattore_legg");
+    CHECK(story_title_got(&f, (unsigned)legg) && !story_title_got(&f, (unsigned)mano), "reputazione 10 si', mano d'oro no");
+    CHECK(!story_set_title(&f, &FD, mano) && f.story.title == -1, "un titolo non sbloccato non si mostra");
+    f.stats.stars3 = 100;
+    story_titles_check(&f, &FD);
+    CHECK(story_set_title(&f, &FD, mano) && !strcmp(story_title_name(&f, &FD, LANG_IT), "Mano d'oro") &&
+              !strcmp(story_title_name(&f, &FD, LANG_EN), "Golden hand"),
+          "titolo mostrato");
+
+    // Profilo del 3DS.
+    CHECK(!story_set_profile(&f, "Ada", 2, 30) && !story_set_profile(&f, "Ada", 13, 1), "date impossibili");
+    CHECK(story_set_profile(&f, "Ada", 2, 29), "29 febbraio");
+    sim_date d28 = {2027, 2, 28, 0, 0, 0}, d29 = {2028, 2, 29, 0, 0, 0}, d28b = {2028, 2, 28, 0, 0, 0};
+    CHECK(story_is_birthday(&f, &d28) && story_is_birthday(&f, &d29) && !story_is_birthday(&f, &d28b),
+          "negli anni non bisestili si festeggia il 28");
+    story_set_name(&f, "àèìòùàèìòùàèìòùàè"); // 17 caratteri da 2 byte
+    CHECK(strlen(f.story.name) == 30 && !strncmp(f.story.name, "àèìòùàèìòùàèìòù", 30), "nome tagliato: %s", f.story.name);
+    CHECK(story_set_profile(&f, "Ada", 0, 0) && !f.story.bday_month, "senza compleanno");
+    {
+        sim_date c;
+        sim_date_from_minutes(f.created, &c);
+        CHECK(story_is_birthday(&f, &c), "senza compleanno vale la fondazione");
+    }
+    // Salvataggio di storia, titoli e Almanacco.
+    almanac_update(&f, &FD);
+    f.story.discount = (int16_t)P("lago");
+    farm g;
+    copy_farm(&g, &f);
+    CHECK(same_state(&f, &g) && g.story.chapters == 6 && g.story.title == mano && g.story.titles == f.story.titles &&
+              !strcmp(g.story.name, "Ada") && g.story.discount == P("lago") &&
+              !memcmp(&g.almanac, &f.almanac, sizeof(f.almanac)),
+          "salvataggio");
+    farm_free(&g);
+    // La Rifondazione tiene storia, titoli e Almanacco.
+    f.mons[before].origin = MON_INTERNAL;
+    for (unsigned i = 0; i < f.mon_count; i++)
+        if (f.mons[i].origin == MON_BANK) f.mons[i].origin = MON_INTERNAL;
+    for (unsigned p = 0; p < FD.place_count; p++)
+        if (FD.places[p].kind == PLACE_FIELD) f.places[p].owned = true, f.places[p].level = FD_MAX_LEVEL;
+    farm_almanac al = f.almanac;
+    CHECK(refound(&f, &FD, &GD, NULL, 0, 0, NULL) == REFOUND_OK && f.story.chapters == 6 && f.story.title == mano &&
+              !strcmp(f.story.name, "Ada") && !memcmp(&al, &f.almanac, sizeof(al)),
+          "dopo la Rifondazione");
+    farm_free(&f);
+
+    // Compleanno: regalo per posta a mezzanotte, cliente speciale alle 9, pagina della Gazzetta.
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    sim_date t0;
+    sim_date_from_minutes(T0, &t0);
+    int64_t next = sim_minutes_from_date(t0.year, t0.month, t0.day, 0, 0) + SIM_MINUTES_PER_DAY;
+    sim_date nd;
+    sim_date_from_minutes(next, &nd);
+    story_set_profile(&f, "Ada", (unsigned)nd.month, (unsigned)nd.day);
+    sim_advance(&f, &FD, &GD, next + 10 * 60, NULL);
+    int mb = last_mail(&f, MAIL_BIRTHDAY);
+    CHECK(mb >= 0 && f.mail[mb].money == STORY_BIRTHDAY_MONEY &&
+              (f.mail[mb].species || f.mail[mb].res == R(STORY_BIRTHDAY_RES)) && f.story.bday_year == nd.year,
+          "regalo di compleanno");
+    if (!FD.rom) CHECK(f.mail[mb].res == R(STORY_BIRTHDAY_RES) && f.mail[mb].qty == STORY_BIRTHDAY_QTY, "senza ROM: Perle");
+    CHECK(f.orders[FARM_SLOT_LEGEND].kind == ORDER_LEGEND, "cliente speciale garantito, anche con reputazione 0");
+    gazette gz;
+    gazette_build(&f, &FD, &GD, next + 8 * 60, &gz);
+    CHECK(gz.birthday, "pagina speciale della Gazzetta");
+    gazette_build(&f, &FD, &GD, next + SIM_MINUTES_PER_DAY + 8 * 60, &gz);
+    CHECK(!gz.birthday, "solo quel giorno");
+    unsigned mails = f.mail_count;
+    sim_advance(&f, &FD, &GD, next + SIM_MINUTES_PER_DAY - 1, NULL);
+    unsigned gifts = 0;
+    for (unsigned i = 0; i < f.mail_count; i++) gifts += f.mail[i].kind == MAIL_BIRTHDAY;
+    CHECK(gifts == 1 && f.mail_count >= mails - 1, "un regalo solo");
+
+    // Almanacco: cio' che si e' visto nel giorno simulato.
+    CHECK(almanac_known(&f, &FD, ALM_RES, (unsigned)R("bacche")) && !almanac_known(&f, &FD, ALM_RES, (unsigned)R("perle")) &&
+              almanac_known(&f, &FD, ALM_PLACE, (unsigned)P("orto")) &&
+              !almanac_known(&f, &FD, ALM_PLACE, (unsigned)P("lago")),
+          "risorse e luoghi");
+    uint32_t tr = 0;
+    for (unsigned i = 0; i < f.mon_count; i++) tr |= farm_traits(f.mons[i].pid);
+    CHECK(f.almanac.traits == (tr & ((1u << TRAIT_COUNT) - 1u)) && almanac_count(&f, &FD, ALM_TRAIT) > 0, "tratti");
+    CHECK(almanac_total(&FD, ALM_RES) == FD.res_count - 1 && almanac_total(&FD, ALM_AURA) == AURA_COUNT - 1 &&
+              almanac_total(&FD, ALM_WILD) == FD.wild_count,
+          "voci in tutto");
+    int succo = recipe_of("succo");
+    CHECK(!almanac_known(&f, &FD, ALM_RECIPE, (unsigned)succo), "ricetta mai usata");
+    int cucina = P("cucina");
+    f.places[cucina].owned = true;
+    farm_set_choice(&f, &FD, cucina, succo);
+    farm_stock_add(&f.stock, R("bacche"), 1, 100);
+    farm_unassign(&f, 0);
+    farm_assign(&f, &FD, 0, cucina, 0);
+    sim_advance(&f, &FD, &GD, f.last_seen + 120, NULL);
+    CHECK(almanac_known(&f, &FD, ALM_RECIPE, (unsigned)succo), "ricetta usata");
+    int16_t rc[8];
+    CHECK(almanac_made_by(&FD, R("succo"), rc, 8) == 1 && rc[0] == succo, "il Succo viene dalla Cucina");
+    unsigned uses = almanac_used_by(&FD, R("bacche"), rc, 8);
+    bool has = false;
+    for (unsigned k = 0; k < uses && k < 8; k++) has |= rc[k] == succo;
+    CHECK(uses >= 2 && has, "le Bacche servono a %u ricette", uses);
+    // Selvatici e clienti.
+    CHECK(!almanac_known(&f, &FD, ALM_WILD, 0), "selvatico mai visto");
+    f.beasts[0] = (farm_beast){FD.wilds[0].species, 1, 0, 0};
+    f.beast_count = 1;
+    CHECK(almanac_known(&f, &FD, ALM_WILD, 0), "selvatico nel Bestiario");
+    CHECK(almanac_known(&f, &FD, ALM_CLIENT, (unsigned)f.orders[FARM_SLOT_LEGEND].client), "cliente speciale conosciuto");
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -4886,6 +5057,7 @@ int main(int argc, char **argv) {
     test_guide();
     test_festivals();
     test_legacy();
+    test_story();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto
