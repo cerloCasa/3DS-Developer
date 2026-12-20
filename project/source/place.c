@@ -69,16 +69,16 @@ void farm_endday_ask(void) {
     ui_confirm(text, endday_done, NULL);
 }
 
-static void steps_menu(void);
+void farm_steps_menu(void);
 static void steps_done(int choice, void *ctx) {
     (void)ctx;
     if (choice < 0 || choice > 3) return;
     A.f.eod.steps ^= (uint8_t)(1u << choice);
     app_changed(false);
-    steps_menu(); // resta aperto per cambiare gli altri passi
+    farm_steps_menu(); // resta aperto per cambiare gli altri passi
 }
 
-static void steps_menu(void) {
+void farm_steps_menu(void) {
     static char items[4][64];
     const char *ptr[4];
     static const char *const KEYS[4] = {"eod.collect", "eod.queue", "eod.sell", "eod.feed"};
@@ -134,7 +134,7 @@ void farm_bottom(void) {
     char label[64];
     snprintf(label, sizeof(label), GLYPH_Y " %s", T("farm.endday"));
     if (ui_button_tap(8, y, w, 26, label, false, true)) farm_endday_ask();
-    if (ui_button_tap(16 + w, y, w, 26, T("farm.steps"), false, true)) steps_menu();
+    if (ui_button_tap(16 + w, y, w, 26, T("farm.steps"), false, true)) farm_steps_menu();
     y += 32;
     snprintf(label, sizeof(label), GLYPH_X " %s", T("farm.collect_all"));
     if (ui_button_tap(8, y, w, 26, label, false, true)) {

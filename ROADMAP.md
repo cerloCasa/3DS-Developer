@@ -1471,7 +1471,7 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
   - un file danneggiato o di una versione più nuova mostra l'errore e non viene mai scritto.
 - **Ciclo**:
   - a ogni fotogramma la simulazione arriva all'ora del 3DS;
-  - dopo un'assenza di più di 30 minuti compare "Calcolo il raccolto…" e poi un messaggio con il tempo passato. Il riepilogo completo "Mentre eri via…" arriva nel blocco 4;
+  - dopo un'assenza di più di 30 minuti compare "Calcolo il raccolto…" e poi un messaggio con il tempo passato. Il riepilogo completo "Mentre eri via…" è arrivato nel blocco 4;
   - i messaggi a comparsa annunciano ordini nuovi, schiuse, imprevisti, livelli e depositi pieni.
 - **Salvataggi**: 1,5 secondi dopo ogni azione, subito dopo acquisti, consegne e premi, ogni minuto mentre la fattoria lavora, all'uscita (START) e quando l'app viene sospesa o il 3DS va in standby.
 - **Lingue** (`lang.c`):
@@ -1485,7 +1485,7 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
   - la mappa è fissa: campi, laboratori e servizi su una griglia di 5 colonne, in tre gruppi. Scorre seguendo il cursore e cambia luce fra alba, giorno, tramonto e notte;
   - ogni luogo mostra i lavoratori, il livello e il fumetto "!" (deposito pieno o laboratorio guasto). I terreni in vendita hanno un cartello;
   - in basso c'è un menu a griglia di 8 pulsanti (le 7 sezioni più la Posta), con i badge di Fattoria, Ordini e Posta;
-  - Agenzia, Banca e Diario arrivano nel blocco 4.
+  - Agenzia, Banca e Diario sono arrivati nel blocco 4.
 - **Fattoria** (`place.c`):
   - c'è una miniatura toccabile della mappa con i pulsanti Fine giornata (con anteprima e conferma), passi della Fine giornata, Raccogli tutto e Assegna da solo (con la stima dei ₽ all'ora in più);
   - il dettaglio di un luogo ha tre pagine, che si cambiano con L/R o con le linguette:
@@ -1514,6 +1514,34 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
   - `farm_choice_ok` controlla una scelta senza cambiare la partita, e `farm_set_choice` la usa;
   - `monlist_rate_in` dà la resa prevista di un Pokémon in un luogo, la stessa usata per ordinare le liste.
 - **Da verificare sulla console**: il tempo di recupero di 7 giorni di assenza, la velocità delle liste con molti Pokémon e la leggibilità dei testi più piccoli.
+
+### Blocco 4: Agenzia, Banca, Diario, Gazzetta e opzioni
+
+- **Agenzia** (`scr_agency.c`), tre linguette:
+  - **Offerte**: le offerte del giorno con fascia, BST, prezzo e cromatico; A assume con una conferma. Senza la ROM le offerte sono spente, perché i BST si leggono dalla ROM all'avvio (somma delle statistiche base di ogni specie) e servono per le fasce;
+  - **Squadra**: tutti i Pokémon con luogo e provenienza; A apre il menu Preferito, A riposo e Congeda (con conferma), Y cambia il preferito al volo. In alto ci sono la scheda del Pokémon e i letti occupati;
+  - **Prestito**: l'offerta di oggi con mestiere, durata e costo, da accettare con una conferma.
+- **Banca** (`scr_bank.c`):
+  - all'ingresso la partita si salva e `banca.pkb` si legge in memoria; uscendo dalla schermata la banca si chiude. I journal della Pokébanca bloccano gli scambi finché non si apre la Pokébanca;
+  - **Dalla banca**: griglia 6×5 del box (L/R o le frecce cambiano box), scheda del Pokémon in alto, A lo porta in fattoria con una conferma. Le uova e i Pokémon di altri giochi restano nella banca;
+  - **Verso la banca**: la lista dei Pokémon spedibili (niente uova, viaggi e prestiti). Quelli arrivati dalla banca tornano nella loro Ball; per quelli nati in fattoria si sceglie la Ball fra la Poké Ball gratuita e quelle del magazzino. Il posto è il primo libero a partire dal box aperto;
+  - **Monete**: le Monete di gioco del 3DS, i due prezzi di `fattoria.ini` e un menu per comprarne o venderne 1 o 10, con le voci spente quando mancano ₽ o Monete o si supererebbe il massimo;
+  - dopo `FBANK_ERR_CHANGED` la banca si rilegge da sola.
+- **Avvio** (`main.c`):
+  - prima di caricare la partita si completano gli scambi e i cambi rimasti a metà (`fbank_recover`, e `fx_recover` solo se c'è il suo journal);
+  - un `fattoria.ini` in `sdmc:/3ds/pokefattoria/` sostituisce quello della romfs, con un avviso se ha valori scartati;
+  - se l'allenatore non è ancora noto si legge dal primo salvataggio di Unbound trovato (solo in lettura).
+- **Diario** (`scr_diary.c`), cinque linguette:
+  - **Obiettivi**: avanzamento con barra, premio (₽, risorsa, reputazione) nella scheda in alto;
+  - **Raccolte**: leggendari, vetrine del Museo, Bestiario, registro dei mestieri, targhe e obiettivi;
+  - **Storia**: i capitoli sbloccati, con il testo in alto, e poi i titoli; A su un titolo sbloccato lo mostra accanto al nome (o lo toglie);
+  - **Almanacco**: voci scoperte su quelle totali per ognuno dei 7 tipi;
+  - **Numeri**: incassi di sempre per fonte, unità prodotte, ore di lavoro, lotti, schiuse, viaggi, livelli e Monete cambiate.
+- **Gazzetta** (`extra.c`): il numero del giorno con meteo e previsioni, tendenze dei prezzi, fiera, venditore, asta con i lotti, voci sul cliente speciale, mercato coperto, lavori in paese, Biglietteria e concorso; sotto, la notizia e il consiglio del vecchio fattore.
+- **Opzioni** (START, al posto dell'uscita diretta): lingua (come il 3DS, italiano o inglese, salvata in `opzioni.ini`), vacanza da 1 a 30 giorni con conferma (o il ritorno anticipato), passi della Fine giornata, Gazzetta, "Salva ed esci".
+- **Schede rapide**: tenendo L+R compaiono quattro schede (Gazzetta, Fine giornata, Raccogli tutto, Opzioni), da toccare o con Y, A, X e SELECT. Nella home premere prima L o R da solo sposta anche la scelta del menu.
+- **Mentre eri via**: all'avvio, o dopo più di 30 minuti di standby, se `summary_worth` lo ritiene utile si apre il riepilogo scorrevole al posto dei messaggi a comparsa; A o B tornano alla schermata di prima.
+- **Da verificare sulla console**: accesso alle Monete di gioco (archivio dei dati extra condivisi), scambi veri con una `banca.pkb` della Pokébanca, lunghezza dei testi della Storia sullo schermo superiore.
 
 ## Fasi
 

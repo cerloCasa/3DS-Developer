@@ -228,9 +228,9 @@ static const home_button BUTTONS[8] = {
     {"home.store", SCR_STORE, UI_RGB(0xc9, 0x96, 0x65)},
     {"home.market", SCR_MARKET, UI_RGB(0xf2, 0xb7, 0x05)},
     {"home.orders", SCR_ORDERS, UI_RGB(0xe2, 0x45, 0x6a)},
-    {"home.agency", SCR_HOME, UI_RGB(0x8a, 0x6a, 0xd0)},
-    {"home.bank", SCR_HOME, UI_RGB(0x3a, 0x9b, 0xe0)},
-    {"home.diary", SCR_HOME, UI_RGB(0x6e, 0x47, 0x26)},
+    {"home.agency", SCR_AGENCY, UI_RGB(0x8a, 0x6a, 0xd0)},
+    {"home.bank", SCR_BANK, UI_RGB(0x3a, 0x9b, 0xe0)},
+    {"home.diary", SCR_DIARY, UI_RGB(0x6e, 0x47, 0x26)},
     {"home.mail", SCR_MAIL, UI_RGB(0xff, 0xcf, 0x3f)},
 };
 
@@ -259,6 +259,16 @@ static void open_button(unsigned k) {
 
 static unsigned g_home_sel;
 
+void app_collect_all(void) {
+    uint32_t n = farm_collect_all(&A.f);
+    if (n) {
+        ui_toast(T("home.collected"), (unsigned)n);
+        app_changed(false);
+    } else {
+        ui_toast("%s", T("home.nothing"));
+    }
+}
+
 void home_input(void) {
     if (IN.down & KEY_UP) map_move_cursor(0, -1);
     if (IN.down & KEY_DOWN) map_move_cursor(0, 1);
@@ -269,15 +279,7 @@ void home_input(void) {
         app_go(SCR_PLACE);
         return;
     }
-    if (IN.down & KEY_X) {
-        uint32_t n = farm_collect_all(&A.f);
-        if (n) {
-            ui_toast(T("home.collected"), (unsigned)n);
-            app_changed(false);
-        } else {
-            ui_toast("%s", T("home.nothing"));
-        }
-    }
+    if (IN.down & KEY_X) app_collect_all();
     // L e R scelgono un pulsante del menu, Y lo apre (A resta per la mappa).
     if (IN.down & KEY_R) g_home_sel = (g_home_sel + 1) % 8;
     if (IN.down & KEY_L) g_home_sel = (g_home_sel + 7) % 8;

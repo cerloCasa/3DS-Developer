@@ -1,4 +1,4 @@
-// Pokefattoria - app per 3DS (fase 8, blocchi 2 e 3: base dell'app e sezioni).
+// Pokefattoria - app per 3DS (fase 8: base dell'app, sezioni, Agenzia, Banca e Diario).
 //
 // All'avvio legge i dati dalla romfs, la ROM di Unbound se c'e' (sprite e pensione) e
 // la partita da sdmc:/3ds/pokefattoria/fattoria.pkf, o ne crea una nuova. Poi a ogni
@@ -7,17 +7,22 @@
 // all'uscita, prima della sospensione e prima dello spegnimento dello schermo.
 //
 // Comandi della home: croce = cursore sulla mappa, A = apri il luogo, X = raccogli
-// tutto, L/R + Y = pulsanti del menu (o il pennino), START = salva ed esci.
+// tutto, L/R + Y = pulsanti del menu (o il pennino), L+R tenuti = schede rapide,
+// START = opzioni (lingua, vacanza, passi della Fine giornata, salva ed esci).
 #include <3ds.h>
 #include <citro2d.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #include "app.h"
 #include "draw.h"
+#include "exchange.h"
+#include "farm_bank.h"
 #include "lang.h"
 #include "library.h"
+#include "playcoins.h"
 #include "probe.h"
 #include "story.h"
 
@@ -43,11 +48,13 @@ static void frame_message(const char *msg) {
 }
 
 // ROM di Unbound accanto a un salvataggio: serve per sprite, mosse e pensione.
+static library g_lib;
+
 static void open_rom(void) {
-    static library lib;
-    library_scan(&lib);
-    for (unsigned i = 0; i < lib.count && !A.has_rom; i++) {
-        const save_entry *e = &lib.items[i];
+    library *lib = &g_lib;
+    library_scan(lib);
+    for (unsigned i = 0; i < lib->count && !A.has_rom; i++) {
+        const save_entry *e = &lib->items[i];
         if (!e->rom_ok || e->game != GAME_UNBOUND) continue;
         if (!gbarom_open(&A.rom, e->rom_path)) continue;
         if (farmrom_load(&A.fr, &A.rom, &A.gd)) {
@@ -56,6 +63,65 @@ static void open_rom(void) {
             draw_set_rom(&A.rom);
         } else {
             gbarom_close(&A.rom);
+        }
+    }
+}
+
+// Agenzia: BST di ogni specie dalla ROM (le offerte si scelgono per fascia).
+static void build_pool(void) {
+    if (!A.has_rom || !A.gd.species_count) return;
+    A.bst = calloc(A.gd.species_count, sizeof(uint16_t));
+    if (!A.bst) return;
+    A.bst_n = A.gd.species_count;
+    for (unsigned sp = 1; sp < A.bst_n; sp++) {
+        gbarom_breeding b;
+        if (!gbarom_species_breeding(&A.rom, sp, &b)) continue;
+        unsigned sum = 0;
+        for (unsigned k = 0; k < 6; k++) sum += b.base[k];
+        A.bst[sp] = (uint16_t)sum;
+    }
+    A.pool_ok = roster_pool_build(&A.pool, &A.gd, &A.fd, A.bst, A.bst_n);
+}
+
+// fattoria.ini sulla SD (facoltativo) al posto di quello della romfs.
+static void load_sd_cfg(void) {
+    FILE *fp = fopen(FARM_DIR "/fattoria.ini", "rb");
+    if (!fp) return;
+    static char buf[4096];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    fd_cfg_parse(&A.fd.cfg, buf);
+    if (A.fd.cfg.bad_keys) ui_toast(T("cfg.bad"), (unsigned)A.fd.cfg.bad_keys);
+}
+
+// Scambi e cambi lasciati a meta' (app chiusa o spenta durante la scrittura).
+static void recover(void) {
+    char msg[200];
+    fbank_recover_result br = fbank_recover(FBANK_JOURNAL, FARM_PATH, BANK_PATH, &A.fd, msg, sizeof(msg));
+    if (br == FBANK_RECOVER_DONE) ui_toast("%s", T("recover.bank_done"));
+    else if (br == FBANK_RECOVER_FAILED) ui_toast("%s", T("recover.bank_failed"));
+    FILE *fp = fopen(FX_JOURNAL, "rb");
+    if (!fp) return;
+    fclose(fp);
+    wallet w;
+    fx_recover_result xr = FX_RECOVER_FAILED;
+    if (playcoins_open(&w)) xr = fx_recover(FX_JOURNAL, FARM_PATH, &A.fd, &w, msg, sizeof(msg));
+    playcoins_close();
+    if (xr == FX_RECOVER_DONE) ui_toast("%s", T("recover.fx_done"));
+    else if (xr == FX_RECOVER_FAILED) ui_toast("%s", T("recover.fx_failed"));
+}
+
+// Allenatore del giocatore (per i Pokemon interni spediti nella banca): dal primo
+// salvataggio di Unbound, solo in lettura.
+static void find_trainer(void) {
+    if (A.f.trainer.known) return;
+    for (unsigned i = 0; i < g_lib.count; i++) {
+        const save_entry *e = &g_lib.items[i];
+        if (e->game != GAME_UNBOUND || !e->supported) continue;
+        if (fbank_trainer_from_save(&A.f, e->sav_path)) {
+            A.dirty = true;
+            return;
         }
     }
 }
@@ -113,10 +179,9 @@ static void tick(bool first) {
         if (first && away > CATCHUP_NOTICE) frame_message(T("app.catchup"));
         sim_report rep;
         sim_advance(&A.f, &A.fd, &A.gd, A.now, &rep);
-        if (first && away > CATCHUP_NOTICE) {
-            ui_toast(T("app.away"), (unsigned)(away / 60), (unsigned)(away % 60));
-        }
-        report_toasts(&rep);
+        // Dopo un'assenza (avvio o risveglio) il riepilogo "Mentre eri via"; se non vale
+        // la pena, bastano i soliti avvisi.
+        if (!((first || away > CATCHUP_NOTICE) && away_prepare(&rep))) report_toasts(&rep);
         A.dirty = true;
         u64 t = osGetTime();
         if (!A.save_at && t - g_last_sim_save > SAVE_EVERY_MS) A.save_at = t;
@@ -146,6 +211,11 @@ static void screen_input(void) {
     case SCR_MARKET: market_input(); break;
     case SCR_ORDERS: orders_input(); break;
     case SCR_MAIL: mail_input(); break;
+    case SCR_AGENCY: agency_input(); break;
+    case SCR_BANK: bank_input(); break;
+    case SCR_DIARY: diary_input(); break;
+    case SCR_GAZETTE: gazette_input(); break;
+    case SCR_AWAY: away_input(); break;
     default: break;
     }
 }
@@ -158,6 +228,11 @@ static void screen_top(void) {
     case SCR_MARKET: market_top(); break;
     case SCR_ORDERS: orders_top(); break;
     case SCR_MAIL: mail_top(); break;
+    case SCR_AGENCY: agency_top(); break;
+    case SCR_BANK: bank_top(); break;
+    case SCR_DIARY: diary_top(); break;
+    case SCR_GAZETTE: gazette_top(); break;
+    case SCR_AWAY: away_top(); break;
     default: map_draw(A.scr == SCR_HOME || A.scr == SCR_FARM, -1); break;
     }
 }
@@ -172,6 +247,11 @@ static void screen_bottom(void) {
     case SCR_MARKET: market_bottom(); break;
     case SCR_ORDERS: orders_bottom(); break;
     case SCR_MAIL: mail_bottom(); break;
+    case SCR_AGENCY: agency_bottom(); break;
+    case SCR_BANK: bank_bottom(); break;
+    case SCR_DIARY: diary_bottom(); break;
+    case SCR_GAZETTE: gazette_bottom(); break;
+    case SCR_AWAY: away_bottom(); break;
     default: break;
     }
 }
@@ -201,10 +281,13 @@ int main(void) {
     if (!draw_init()) svcBreak(USERBREAK_PANIC);
     osSetSpeedupEnable(true);
 
-    // Lingua: italiano se il 3DS e' in italiano, inglese altrimenti.
+    // Lingua: quella scelta nelle opzioni, o italiano se il 3DS e' in italiano e
+    // inglese altrimenti.
     probe_profile prof;
     probe_profile_read(&prof);
-    lang_load(prof.lang_ok && prof.language == CFG_LANGUAGE_IT ? LANG_IT : LANG_EN);
+    A.sys_lang = prof.lang_ok && prof.language == CFG_LANGUAGE_IT ? LANG_IT : LANG_EN;
+    options_load();
+    lang_load(A.opt_lang < 0 ? A.sys_lang : (fd_lang)A.opt_lang);
     frame_message(T("app.loading"));
 
     A.data_ok = gamedata_load(&A.gd, "romfs:/data/unbound") && farmdata_load(&A.fd, "romfs:/data/fattoria", &A.gd);
@@ -213,7 +296,10 @@ int main(void) {
     } else {
         open_rom();
         mkdirs();
+        load_sd_cfg();
+        recover();
         load_farm(&prof);
+        build_pool();
     }
     if (A.farm_ok) {
         // Il luogo iniziale del cursore: il primo posseduto.
@@ -222,6 +308,7 @@ int main(void) {
                 A.place = (int)p;
                 break;
             }
+        find_trainer();
         tick(true);
         if (A.dirty) app_save_now();
     }
@@ -229,12 +316,15 @@ int main(void) {
 
     while (aptMainLoop()) {
         ui_input_scan();
-        if (IN.down & KEY_START) break;
         bool ok = A.farm_ok && !A.read_only;
+        if (!ok && (IN.down & KEY_START)) break;
         if (ok) {
             tick(false);
             if (ui_modal_active()) ui_modal_input();
+            else if (quick_active()) quick_input();
+            else if (IN.down & KEY_START) options_open();
             else screen_input();
+            if (A.quit) break;
         }
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -249,13 +339,17 @@ int main(void) {
             C2D_TargetClear(g_bot, COL_WOOD);
             C2D_SceneBegin(g_bot);
             screen_bottom();
+            if (quick_active()) quick_draw();
             ui_modal_draw();
         }
         C3D_FrameEnd(0);
     }
 
+    bank_leave();
     app_save_now();
     aptUnhook(&g_hook);
+    if (A.pool_ok) roster_pool_free(&A.pool);
+    free(A.bst);
     if (A.farm_ok) farm_free(&A.f);
     if (A.has_rom) {
         draw_set_rom(NULL);

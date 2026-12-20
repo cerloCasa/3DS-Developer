@@ -14,6 +14,8 @@
 #include "farmrom.h"
 #include "gamedata.h"
 #include "gbarom.h"
+#include "roster.h"
+#include "summary.h"
 #include "sim.h"
 #include "ui.h"
 
@@ -26,6 +28,11 @@ typedef enum {
     SCR_MARKET,     // Mercato
     SCR_ORDERS,     // Ordini e contratto
     SCR_MAIL,       // Posta
+    SCR_AGENCY,     // Agenzia: offerte, squadra, prestito
+    SCR_BANK,       // Banca: dalla banca, verso la banca, Monete di gioco
+    SCR_DIARY,      // Diario: obiettivi, collezioni, Storia, Almanacco, statistiche
+    SCR_GAZETTE,    // Gazzetta del giorno
+    SCR_AWAY,       // riepilogo "Mentre eri via"
     SCR_COUNT
 } screen_id;
 
@@ -54,6 +61,21 @@ typedef struct {
     int place;              // luogo aperto (mappa, dettaglio)
     unsigned page;          // pagina del dettaglio del luogo
     int pick_slot;          // posto da riempire (SCR_PICK); FARM_GUARD_SLOT per la guardia
+
+    // Agenzia: specie per fascia, dai BST della ROM.
+    uint16_t *bst;
+    unsigned bst_n;
+    roster_pool pool;
+    bool pool_ok;
+
+    // Riepilogo "Mentre eri via".
+    summary_line away[SUMMARY_MAX];
+    unsigned away_n;
+
+    // Opzioni (sdmc:/3ds/pokefattoria/opzioni.ini).
+    int opt_lang;           // -1 = come il 3DS, altrimenti fd_lang
+    fd_lang sys_lang;       // lingua del 3DS
+    bool quit;              // "Salva ed esci" dalle opzioni
 } app;
 
 extern app A;
@@ -110,8 +132,36 @@ void orders_bottom(void);
 void mail_input(void);
 void mail_top(void);
 void mail_bottom(void);
+void agency_input(void);
+void agency_top(void);
+void agency_bottom(void);
+void bank_input(void);
+void bank_top(void);
+void bank_bottom(void);
+void bank_leave(void);          // chiude la banca in memoria
+void diary_input(void);
+void diary_top(void);
+void diary_bottom(void);
+void gazette_input(void);
+void gazette_top(void);
+void gazette_bottom(void);
+void away_input(void);
+void away_top(void);
+void away_bottom(void);
+
+// Opzioni (START) e schede rapide (L+R tenuti): extra.c.
+void options_open(void);
+void options_load(void);
+bool quick_active(void);
+void quick_input(void);
+void quick_draw(void);
+// Prepara il riepilogo dopo un'assenza; true se vale la pena mostrarlo.
+bool away_prepare(const sim_report *r);
+
 // Fine giornata con l'anteprima e la conferma (sezione Fattoria e home).
 void farm_endday_ask(void);
+void farm_steps_menu(void);       // passi della Fine giornata (resta aperto)
+void app_collect_all(void);       // raccoglie i depositi di tutti i luoghi
 
 // Risorse mostrate al massimo nelle liste del Magazzino e del Mercato.
 #define FD_MAX_RES_FOR_UI 192

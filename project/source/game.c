@@ -29,6 +29,7 @@ const char *mon_name(const farm_mon *m) {
 }
 
 void app_go(screen_id s) {
+    if (A.scr == SCR_BANK && s != SCR_BANK) bank_leave(); // la banca resta in memoria solo li'
     A.scr = s;
     ui_input_eat();
 }
