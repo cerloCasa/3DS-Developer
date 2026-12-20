@@ -4,6 +4,7 @@
 
 #include "away.h"
 #include "decor.h"
+#include "events.h"
 #include "legacy.h"
 #include "mail.h"
 #include "roster.h"
@@ -27,7 +28,10 @@ static uint32_t next(uint32_t *s) {
     return *s;
 }
 
-static void log_incident(sim_report *rep, const sim_incident *x) {
+static void log_incident(farm *f, sim_report *rep, const sim_incident *x) {
+    farm_event e = {.t = x->t, .kind = EV_INCIDENT, .param = x->kind, .place = x->place, .res = x->res,
+                    .qty = x->qty, .species = x->species, .money = x->money};
+    events_add(f, &e); // registro degli eventi
     if (!rep) return;
     rep->incident_total++;
     if (rep->incident_count < SIM_INCIDENT_LOG) rep->incidents[rep->incident_count++] = *x;
@@ -171,7 +175,7 @@ static void wild_incident(farm *f, const farmdata *fd, uint32_t *s, int64_t t, s
 
     if (decor_has_fx(f, fd, place, DECOR_FX_SCARECROW) && next(s) % 100 < INCIDENT_SCARECROW) {
         x.kind = INC_WILD_SCARED;
-        log_incident(rep, &x);
+        log_incident(f, rep, &x);
         return;
     }
     int g = farm_guard_of(f, place);
@@ -186,7 +190,7 @@ static void wild_incident(farm *f, const farmdata *fd, uint32_t *s, int64_t t, s
             x.kind = INC_WILD_CHASED;
             bestiary_note(f, fd, w->species, BEAST_CHASED, t, rep);
             away_add_gift(f, GIFT_WILD, w->species, level, next(s), t, rep); // si puo' tenere
-            log_incident(rep, &x);
+            log_incident(f, rep, &x);
             return;
         }
         x.kind = INC_WILD_LOST;
@@ -202,7 +206,7 @@ static void wild_incident(farm *f, const farmdata *fd, uint32_t *s, int64_t t, s
     eat(dep, qty);
     x.qty = (uint16_t)(qty > 0xFFFF ? 0xFFFF : qty);
     if (rep) rep->eaten += qty;
-    log_incident(rep, &x);
+    log_incident(f, rep, &x);
 }
 
 // --- Guasti -----------------------------------------------------------------------------
@@ -227,7 +231,7 @@ static void breakdown_incident(farm *f, const farmdata *fd, uint32_t *s, int64_t
     if (farm_perk(f, PERK_BREAKDOWN) && next(s) % 100u < LEGACY_BREAK_SKIP) return; // miglioria "Manutenzione"
     f->places[place].broken = true;
     sim_incident x = {.kind = INC_BREAKDOWN, .place = (int16_t)place, .res = -1, .t = t};
-    log_incident(rep, &x);
+    log_incident(f, rep, &x);
 }
 
 // --- Sorprese ---------------------------------------------------------------------------
@@ -265,7 +269,7 @@ static void surprise(farm *f, const farmdata *fd, const gamedata *gd, uint32_t *
             x.place = (int16_t)place;
             x.res = pd->rare[k];
             x.qty = 1;
-            log_incident(rep, &x);
+            log_incident(f, rep, &x);
             return;
         }
     } else if (roll >= 90 && fd->rom && gd) {
@@ -277,7 +281,7 @@ static void surprise(farm *f, const farmdata *fd, const gamedata *gd, uint32_t *
             mail_post(f, &m);
             x.kind = INC_EGG;
             x.species = (uint16_t)sp;
-            log_incident(rep, &x);
+            log_incident(f, rep, &x);
             return;
         }
     }
@@ -288,7 +292,7 @@ static void surprise(farm *f, const farmdata *fd, const gamedata *gd, uint32_t *
     if (rep) rep->surprise_money += money;
     x.kind = INC_VISITOR;
     x.money = money;
-    log_incident(rep, &x);
+    log_incident(f, rep, &x);
 }
 
 // --- Minuto -----------------------------------------------------------------------------

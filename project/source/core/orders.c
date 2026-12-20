@@ -9,6 +9,7 @@
 #include "market.h"
 #include "festival.h"
 #include "guide.h"
+#include "events.h"
 #include "legacy.h"
 #include "stats.h"
 #include "story.h"
@@ -411,6 +412,11 @@ orders_status orders_deliver(farm *f, const farmdata *fd, unsigned slot, int64_t
     for (unsigned k = 0; k < o->n; k++) take_min(f, o->res[k], o->stars[k], o->qty[k]);
     f->money += o->money;
     stats_income(f, INCOME_ORDERS, o->money, now);
+    {
+        farm_event e = {.t = now, .kind = EV_ORDER, .param = o->kind, .place = -1, .res = -1, .species = o->species,
+                        .money = o->money};
+        events_add(f, &e);
+    }
     out->money = o->money;
     out->rep = o->rep;
     out->levels_up = farm_rep_add(f, o->rep);

@@ -1,6 +1,7 @@
 #include "trade.h"
 
 #include "town.h"
+#include "events.h"
 
 #include <string.h>
 
@@ -114,6 +115,9 @@ static void auction_close(farm *f, int64_t t, sim_report *rep) {
                 m.res = l->res, m.stars = l->stars, m.qty = l->qty;
             }
             if (rep) rep->auctions_won++;
+            farm_event e = {.t = t, .kind = EV_AUCTION, .place = -1, .res = m.res, .qty = m.qty, .species = m.species,
+                            .money = l->bid};
+            events_add(f, &e);
         } else {
             m.kind = MAIL_AUCTION_LOST;
             m.money = l->bid; // l'offerta torna indietro

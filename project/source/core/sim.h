@@ -91,6 +91,7 @@ typedef struct {
     int64_t simulated;          // minuti simulati
     int64_t lost;               // minuti oltre i 7 giorni, persi senza penalita'
     bool clock_back;            // orologio indietro: nulla e' cambiato
+    bool vacation;              // fattoria in vacanza: il tempo e' fermo
     uint32_t produced[128];     // unita' prodotte per risorsa (indice di farmdata)
     uint64_t full_places;       // bit = deposito diventato pieno
     uint32_t batches;           // partite finite nei laboratori

@@ -3,6 +3,7 @@
 #include "town.h"
 #include "festival.h"
 #include "guide.h"
+#include "events.h"
 #include "legacy.h"
 #include "stats.h"
 
@@ -127,6 +128,9 @@ market_status market_sell(farm *f, const farmdata *fd, int res, unsigned stars, 
     f->money += (int64_t)got;
     stats_income(f, INCOME_MARKET, got, now);
     tasks_note(f, TASK_SELL, res, qty, now);
+    farm_event e = {.t = now, .kind = EV_SELL, .param = (uint8_t)stars, .place = -1, .res = (int16_t)res,
+                    .qty = (uint16_t)(qty > 0xFFFF ? 0xFFFF : qty), .money = (uint32_t)(got > UINT32_MAX ? UINT32_MAX : got)};
+    events_add(f, &e);
     if (earned) *earned = got;
     return MARKET_OK;
 }

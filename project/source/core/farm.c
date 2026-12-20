@@ -1,5 +1,6 @@
 #include "farm.h"
 
+#include "events.h"
 #include "guide.h"
 
 #include <stdio.h>
@@ -134,6 +135,9 @@ uint32_t farm_collect(farm *f, int place) {
     }
     stock_compact(d);
     if (moved) {
+        farm_event e = {.t = f->last_seen, .kind = EV_COLLECT, .place = (int16_t)place, .res = -1,
+                        .qty = (uint16_t)(moved > 0xFFFF ? 0xFFFF : moved)};
+        events_add(f, &e);
         guide_event(f, GUIDE_EV_COLLECT);
         tasks_note(f, TASK_COLLECT, place, 1, f->last_seen);
     }
@@ -697,6 +701,7 @@ bool farm_new(farm *f, const farmdata *fd, const gamedata *gd, int64_t now) {
     f->tasks.bonus_res = -1;
     f->story.discount = -1;
     f->story.title = -1;
+    f->eod.steps = EOD_ALL;
     f->next_mon_id = 1;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count, sizeof(farm_place));
@@ -1480,6 +1485,53 @@ bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *si
     }
     sec_end(&b, s);
 
+    // Comodita': lucchetti dei posti (luogo per chiave), passi e soglie di Fine giornata.
+    s = sec_begin(&b, "CMFT");
+    {
+        unsigned n = 0;
+        for (unsigned p = 0; p < f->place_count; p++) n += f->places[p].locked != 0;
+        w8(&b, (uint8_t)n);
+        for (unsigned p = 0; p < f->place_count; p++)
+            if (f->places[p].locked) {
+                wkey(&b, place_key(fd, (int)p));
+                w8(&b, f->places[p].locked);
+            }
+        w8(&b, f->eod.steps);
+        w8(&b, f->eod.surplus_n);
+        for (unsigned k = 0; k < f->eod.surplus_n; k++) {
+            wkey(&b, res_key(fd, f->eod.surplus[k].res));
+            w32(&b, f->eod.surplus[k].keep);
+        }
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "VACA");
+    w64(&b, f->vacation.start);
+    w64(&b, f->vacation.until);
+    w64(&b, f->vacation.last);
+    sec_end(&b, s);
+
+    // Registro degli eventi, dal piu' vecchio (luoghi e risorse per chiave).
+    s = sec_begin(&b, "EVLG");
+    w16(&b, (uint16_t)f->events.n);
+    for (unsigned k = f->events.n; k-- > 0;) {
+        const farm_event *e = events_get(f, k);
+        w64(&b, e->t);
+        w8(&b, e->kind);
+        w8(&b, e->param);
+        wkey(&b, e->place >= 0 ? place_key(fd, e->place) : "");
+        wkey(&b, e->res >= 0 ? res_key(fd, e->res) : "");
+        w16(&b, e->qty);
+        w16(&b, e->species);
+        w32(&b, e->money);
+    }
+    sec_end(&b, s);
+
+    s = sec_begin(&b, "MINI");
+    w8(&b, FARM_MINIGAMES);
+    for (unsigned k = 0; k < FARM_MINIGAMES; k++) w32(&b, (uint32_t)f->minigame_day[k]);
+    sec_end(&b, s);
+
     s = sec_begin(&b, "TRNR");
     w8(&b, f->trainer.known);
     w32(&b, f->trainer.otid);
@@ -2236,6 +2288,65 @@ static bool r_registry(rbuf *b, farm *f, const farmdata *fd) {
 }
 
 // Un incarico con una risorsa o un luogo spariti dai TSV si chiude senza premio.
+static bool r_comfort(rbuf *b, farm *f, const farmdata *fd) {
+    char key[FD_KEY];
+    unsigned n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        uint8_t bits = r8(b);
+        int p = key_place(fd, key);
+        if (p >= 0 && (unsigned)p < f->place_count) f->places[p].locked = bits;
+    }
+    f->eod.steps = r8(b) & EOD_ALL;
+    n = r8(b);
+    f->eod.surplus_n = 0;
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        rkey(b, key);
+        uint32_t keep = r32(b);
+        int r = key_res(fd, key);
+        if (r >= 0 && f->eod.surplus_n < FARM_SURPLUS_MAX)
+            f->eod.surplus[f->eod.surplus_n++] = (farm_surplus){(int16_t)r, keep};
+    }
+    return !b->err;
+}
+
+static bool r_vacation(rbuf *b, farm *f) {
+    f->vacation.start = r64(b);
+    f->vacation.until = r64(b);
+    f->vacation.last = r64(b);
+    return !b->err;
+}
+
+static bool r_events(rbuf *b, farm *f, const farmdata *fd) {
+    memset(&f->events, 0, sizeof(f->events));
+    char key[FD_KEY];
+    unsigned n = r16(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        farm_event e = {0};
+        e.t = r64(b);
+        e.kind = r8(b);
+        e.param = r8(b);
+        rkey(b, key);
+        e.place = (int16_t)key_place(fd, key);
+        rkey(b, key);
+        e.res = (int16_t)key_res(fd, key);
+        e.qty = r16(b);
+        e.species = r16(b);
+        e.money = r32(b);
+        if (!b->err && e.kind > EV_NONE && e.kind < EV_KIND_COUNT) events_add(f, &e);
+    }
+    return !b->err;
+}
+
+static bool r_minigames(rbuf *b, farm *f) {
+    unsigned n = r8(b);
+    for (unsigned k = 0; k < n && !b->err; k++) {
+        int32_t d = (int32_t)r32(b);
+        if (k < FARM_MINIGAMES) f->minigame_day[k] = d;
+    }
+    return !b->err;
+}
+
 static bool r_story(rbuf *b, farm *f, const farmdata *fd) {
     farm_story *st = &f->story;
     st->chapters = r8(b);
@@ -2571,6 +2682,20 @@ static bool r_daycare(rbuf *b, farm *f) {
     return !b->err;
 }
 
+farm *farm_clone(const farm *f, const farmdata *fd) {
+    uint8_t *data;
+    size_t size;
+    if (!farm_serialize(f, fd, &data, &size)) return NULL;
+    farm *copy = malloc(sizeof(*copy));
+    if (copy && farm_deserialize(copy, fd, data, size) != FARM_OK) {
+        free(copy);
+        copy = NULL;
+    }
+    free(data);
+    if (copy) copy->last_seen = f->last_seen;
+    return copy;
+}
+
 farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, size_t size) {
     memset(f, 0, sizeof(*f));
     if (size < HDR_SIZE || memcmp(data, MAGIC, 8)) return FARM_ERR_CORRUPT;
@@ -2592,6 +2717,7 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
     f->tasks.bonus_res = -1;
     f->story.discount = -1;
     f->story.title = -1;
+    f->eod.steps = EOD_ALL;
     f->place_count = fd->place_count;
     f->places = calloc(fd->place_count ? fd->place_count : 1, sizeof(farm_place));
     if (!f->places) return FARM_ERR_IO;
@@ -2651,6 +2777,10 @@ farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, s
         else if (!memcmp(tag, "LGCY", 4)) ok = r_legacy(&s, f);
         else if (!memcmp(tag, "STRY", 4)) ok = r_story(&s, f, fd);
         else if (!memcmp(tag, "ALMA", 4)) ok = r_almanac(&s, f, fd);
+        else if (!memcmp(tag, "CMFT", 4)) ok = r_comfort(&s, f, fd);
+        else if (!memcmp(tag, "VACA", 4)) ok = r_vacation(&s, f);
+        else if (!memcmp(tag, "EVLG", 4)) ok = r_events(&s, f, fd);
+        else if (!memcmp(tag, "MINI", 4)) ok = r_minigames(&s, f);
         // Altre etichette: sezioni di versioni future, si saltano.
     }
     if (!ok || !seen_farm) {

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "events.h"
 #include "gen3save.h"
 #include "pkedit.h"
 #include "savefile.h"
@@ -199,6 +200,9 @@ fbank_status fbank_receive(fbank_ctx *c, unsigned box, unsigned slot, int *out_m
         return FBANK_ERR_WRITE_FARM;
     }
     if (out_mon) *out_mon = m;
+    // Registro degli eventi (si salva con la partita la prossima volta).
+    farm_event e = {.t = f->last_seen, .kind = EV_BANK_IN, .place = -1, .res = -1, .species = f->mons[m].species};
+    events_add(f, &e);
     // 2) la banca lo perde. Da qui in memoria lo scambio e' fatto: se la banca non si
     // scrive, il journal resta e fbank_recover svuota il posto al prossimo avvio.
     memset(src, 0, sizeof(*src));
@@ -272,6 +276,8 @@ static fbank_status build_record(fbank_ctx *c, const farm_mon *m, int ball, uint
 static void send_apply_farm(farm *f, const journal *j, int ball_res) {
     int m = farm_mon_find(f, j->mon_id);
     if (m < 0) return;
+    farm_event e = {.t = f->last_seen, .kind = EV_BANK_OUT, .place = -1, .res = -1, .species = f->mons[m].species};
+    events_add(f, &e);
     farm_remove_mon(f, (unsigned)m);
     farm_rekey(f, j->old_pid, j->old_otid, j->new_pid, j->new_otid);
     if (ball_res >= 0) farm_stock_take(&f->stock, ball_res, 1);

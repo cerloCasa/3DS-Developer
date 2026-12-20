@@ -176,6 +176,8 @@ typedef struct {
     int16_t queue[FARM_LAB_QUEUE];
     // Fase 6, blocco 4: laboratorio guasto (fermo finche' non si ripara).
     bool broken;
+    // Fase 8, blocco 1: posti chiusi con il lucchetto (bit = posto): l'assegnazione automatica li salta.
+    uint8_t locked;
 } farm_place;
 
 // Offerta dell'Agenzia, fissata per tutto il giorno alla prima apertura.
@@ -594,6 +596,67 @@ typedef struct {
     uint16_t clients;       // clienti conosciuti
 } farm_almanac;
 
+// --- Fase 8, blocco 1: comodita' -------------------------------------------------------
+
+// Fine giornata: passi e soglie delle eccedenze.
+enum {
+    EOD_COLLECT = 1 << 0,   // raccoglie tutti i depositi
+    EOD_SELL = 1 << 1,      // vende le eccedenze sopra la soglia
+    EOD_QUEUE = 1 << 2,     // riempie le code dei laboratori
+    EOD_FEED = 1 << 3,      // da' il cibo preferito a chi e' sotto il 30%
+    EOD_ALL = 0x0F
+};
+#define FARM_SURPLUS_MAX 64
+typedef struct {
+    int16_t res;
+    uint32_t keep;          // unita' da tenere: il resto si vende
+} farm_surplus;
+typedef struct {
+    uint8_t steps;          // EOD_*
+    uint8_t surplus_n;
+    farm_surplus surplus[FARM_SURPLUS_MAX];
+} farm_eod;
+
+// Modalita' vacanza: il tempo si ferma dall'inizio alla fine (al massimo 30 giorni).
+#define FARM_VACATION_DAYS 30
+typedef struct {
+    int64_t start;          // minuto d'inizio (0 = nessuna vacanza in corso)
+    int64_t until;          // fine prevista
+    int64_t last;           // inizio dell'ultima vacanza (una ogni 30 giorni)
+} farm_vacation;
+
+// Registro degli eventi: anello degli ultimi FARM_EVENTS.
+#define FARM_EVENTS 300
+typedef enum {
+    EV_NONE = 0,
+    EV_COLLECT,     // raccolta: place, qty
+    EV_SELL,        // vendita al mercato: res, qty, money
+    EV_ORDER,       // ordine consegnato: param = tipo d'ordine, money
+    EV_INCIDENT,    // imprevisto: param = sim_incident_kind, place, res, qty, money, species
+    EV_HATCH,       // uovo schiuso: species
+    EV_AUCTION,     // lotto vinto all'asta: res o species, money
+    EV_GAZETTE,     // e' uscita la Gazzetta
+    EV_BANK_IN,     // Pokemon arrivato dalla banca: species
+    EV_BANK_OUT,    // Pokemon spedito nella banca: species
+    EV_MINIGAME,    // minigioco: param = minigioco, res, qty
+    EV_KIND_COUNT
+} farm_event_kind;
+typedef struct {
+    int64_t t;
+    uint8_t kind;           // farm_event_kind
+    uint8_t param;
+    int16_t place, res;
+    uint16_t qty, species;
+    uint32_t money;
+} farm_event;
+typedef struct {
+    farm_event v[FARM_EVENTS];
+    unsigned head, n;       // v[head] = il piu' recente
+} farm_events;
+
+// Minigiochi: giorno (minuti / 1440) dell'ultima partita, uno per minigioco.
+#define FARM_MINIGAMES 6
+
 // Allenatore del giocatore, letto da un salvataggio di Unbound alla prima spedizione:
 // i Pokemon interni spediti nella banca risultano suoi e nel gioco obbediscono.
 typedef struct {
@@ -698,6 +761,11 @@ typedef struct {
     // Fase 7, blocco 4.
     farm_story story;
     farm_almanac almanac;
+    // Fase 8, blocco 1.
+    farm_eod eod;
+    farm_vacation vacation;
+    farm_events events;
+    int32_t minigame_day[FARM_MINIGAMES];
 } farm;
 
 typedef enum {
@@ -723,6 +791,8 @@ void farm_free(farm *f);
 // Serializzazione completa (header compreso). *out va liberato con free.
 bool farm_serialize(const farm *f, const farmdata *fd, uint8_t **out, size_t *size);
 farm_status farm_deserialize(farm *f, const farmdata *fd, const uint8_t *data, size_t size);
+// Copia completa (passa dal salvataggio): da liberare con farm_free + free. NULL se non riesce.
+farm *farm_clone(const farm *f, const farmdata *fd);
 // Scrittura atomica e lettura con recupero di un .tmp rimasto a meta'.
 bool farm_save(const farm *f, const farmdata *fd, const char *path);
 farm_status farm_load(farm *f, const farmdata *fd, const char *path);

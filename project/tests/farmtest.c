@@ -43,6 +43,13 @@
 #include "savefile.h"
 #include "sim.h"
 #include "unbound.h"
+#include "vacation.h"
+#include "notify.h"
+#include "minigame.h"
+#include "lists.h"
+#include "events.h"
+#include "endday.h"
+#include "autoassign.h"
 
 static int g_fail, g_checks;
 
@@ -4979,6 +4986,285 @@ static void test_story(void) {
     farm_free(&f);
 }
 
+static void test_comfort(void) {
+    printf("Comodita': registro, vacanza, assegnazione, liste, Fine giornata, minigiochi, notifiche\n");
+    farm f;
+    CHECK(farm_new(&f, &FD, &GD, T0), "partita nuova");
+    CHECK(f.eod.steps == EOD_ALL && !f.events.n && !vacation_active(&f), "comodita' iniziali");
+
+    // Registro degli eventi.
+    int orto = P("orto");
+    farm_stock_add(&f.places[orto].deposit, R("bacche"), 1, 12);
+    CHECK(farm_collect(&f, orto) == 12, "raccolta");
+    const farm_event *e = events_get(&f, 0);
+    CHECK(e && e->kind == EV_COLLECT && e->place == orto && e->qty == 12, "evento di raccolta");
+    uint64_t got = 0;
+    CHECK(market_sell(&f, &FD, R("bacche"), 1, 5, f.last_seen, &got) == MARKET_OK, "vendita");
+    e = events_get(&f, 0);
+    CHECK(e && e->kind == EV_SELL && e->res == R("bacche") && e->qty == 5 && e->money == got && got > 0,
+          "evento di vendita");
+    sim_advance(&f, &FD, &GD, f.last_seen + 1440, NULL);
+    bool gazette = false;
+    for (unsigned k = 0; k < f.events.n; k++) gazette |= events_get(&f, k)->kind == EV_GAZETTE;
+    CHECK(gazette, "la Gazzetta nel registro");
+    CHECK(events_recent(&f, f.last_seen) == f.events.n && events_recent(&f, f.last_seen + 8 * 1440) == 0,
+          "eventi recenti");
+    farm g;
+    copy_farm(&g, &f);
+    for (unsigned k = 0; k < FARM_EVENTS + 10; k++) {
+        farm_event x = {.t = g.last_seen, .kind = EV_HATCH, .place = -1, .res = -1, .species = (uint16_t)(k + 1)};
+        events_add(&g, &x);
+    }
+    CHECK(g.events.n == FARM_EVENTS && events_get(&g, 0)->species == FARM_EVENTS + 10 &&
+              events_get(&g, FARM_EVENTS - 1)->species == 11 && !events_get(&g, FARM_EVENTS),
+          "anello degli eventi");
+    farm_free(&g);
+
+    // Vacanza: il tempo si ferma.
+    copy_farm(&g, &f);
+    int64_t t0 = g.last_seen;
+    g.mons[0].cold_until = t0 + 100;
+    g.mons[1].energy = 20;
+    int pl = g.mons[0].place;
+    uint32_t dep0 = farm_stock_total(&g.places[pl].deposit);
+    CHECK(vacation_start(&g, 0) == VAC_ARGS && vacation_start(&g, 31) == VAC_ARGS, "giorni 1..30");
+    CHECK(vacation_start(&g, 3) == VAC_OK && vacation_active(&g) && vacation_start(&g, 2) == VAC_ACTIVE, "in vacanza");
+    sim_report rep;
+    sim_advance(&g, &FD, &GD, t0 + 2 * 1440, &rep);
+    CHECK(rep.vacation && g.last_seen == t0 && farm_stock_total(&g.places[pl].deposit) == dep0,
+          "durante la vacanza non succede nulla");
+    sim_advance(&g, &FD, &GD, t0 + 3 * 1440, &rep);
+    CHECK(!vacation_active(&g) && g.last_seen == t0 + 3 * 1440, "vacanza finita");
+    CHECK(g.mons[0].cold_until == t0 + 3 * 1440 + 100, "raffreddore spostato, non scaduto");
+    CHECK(g.mons[1].energy == FARM_ENERGY_MAX, "energia piena al ritorno");
+    CHECK(vacation_start(&g, 1) == VAC_TOO_SOON && vacation_next(&g) == t0 + 30 * 1440, "una ogni 30 giorni");
+    sim_advance(&g, &FD, &GD, t0 + 30 * 1440, NULL);
+    CHECK(vacation_start(&g, 5) == VAC_OK, "di nuovo dopo 30 giorni");
+    CHECK(vacation_end(&g, g.last_seen + 1440) == VAC_OK && !vacation_active(&g) &&
+              g.last_seen == t0 + 30 * 1440 + 1440 && vacation_end(&g, 0) == VAC_NONE,
+          "rientro anticipato");
+    farm_free(&g);
+
+    // Assegnazione automatica.
+    copy_farm(&g, &f);
+    g.places[P("pascolo")].owned = true;
+    for (unsigned i = 0; i < g.mon_count; i++) farm_unassign(&g, i);
+    CHECK(autoassign_place_value(&g, &FD, orto) > 0, "valore dell'Orto");
+    autoassign_move mv[AUTOASSIGN_MAX];
+    float gain = 0;
+    uint8_t *before;
+    size_t nb;
+    farm_serialize(&g, &FD, &before, &nb);
+    unsigned n = autoassign_plan(&g, &FD, &GD, g.last_seen, mv, AUTOASSIGN_MAX, &gain);
+    farm h;
+    copy_farm(&h, &g);
+    CHECK(n == g.mon_count && gain > 0, "%u spostamenti, %.1f ₽/h", n, gain);
+    bool plan_same = true;
+    {
+        uint8_t *after;
+        size_t na;
+        farm_serialize(&g, &FD, &after, &na);
+        plan_same = na == nb && !memcmp(before, after, na);
+        free(after);
+    }
+    free(before);
+    CHECK(plan_same, "l'anteprima non cambia la partita");
+    CHECK(autoassign_apply(&g, &FD, mv, n) == n, "applicato");
+    unsigned working = 0;
+    for (unsigned i = 0; i < g.mon_count; i++) working += g.mons[i].place >= 0;
+    CHECK(working == g.mon_count, "tutti al lavoro");
+    // Lucchetto e preferiti.
+    for (unsigned i = 0; i < h.mon_count; i++) farm_unassign(&h, i);
+    farm_lock_slot(&h, orto, 0, true);
+    CHECK(farm_slot_locked(&h, orto, 0) && !farm_slot_locked(&h, orto, 1), "posto chiuso");
+    farm_set_favorite(&h, 0, true);
+    n = autoassign_plan(&h, &FD, &GD, h.last_seen, mv, AUTOASSIGN_MAX, &gain);
+    bool ok = n == h.mon_count - 1;
+    for (unsigned k = 0; k < n; k++) ok &= !(mv[k].place == orto && mv[k].slot == 0) && mv[k].mon != h.mons[0].id;
+    CHECK(ok, "rispetta lucchetti e preferiti");
+    farm_lock_slot(&h, orto, 0, false);
+    CHECK(!farm_slot_locked(&h, orto, 0), "posto riaperto");
+    farm_free(&h);
+
+    // Filtri e ordinamenti.
+    uint16_t list[64];
+    monlist_filter flt;
+    monlist_filter_none(&flt);
+    CHECK(monlist_build(&g, &FD, &GD, &flt, MON_SORT_NONE, -1, false, g.last_seen, list, 64) == g.mon_count,
+          "tutti senza filtri");
+    flt.only_free = true;
+    CHECK(monlist_build(&g, &FD, &GD, &flt, MON_SORT_NONE, -1, false, g.last_seen, list, 64) == 0, "nessuno libero");
+    monlist_filter_none(&flt);
+    g.mons[0].level = 50;
+    n = monlist_build(&g, &FD, &GD, &flt, MON_SORT_LEVEL, -1, false, g.last_seen, list, 64);
+    ok = n == g.mon_count && list[0] == 0;
+    for (unsigned k = 1; k < n; k++) ok &= g.mons[list[k - 1]].level >= g.mons[list[k]].level;
+    CHECK(ok, "per livello");
+    g.mons[1].energy = 5;
+    flt.energy_max = 10;
+    n = monlist_build(&g, &FD, &GD, &flt, MON_SORT_NONE, -1, false, g.last_seen, list, 64);
+    CHECK(n >= 1 && list[0] == 1, "filtro dell'energia");
+    monlist_filter_none(&flt);
+    farm_set_favorite(&g, 2, true);
+    n = monlist_build(&g, &FD, &GD, &flt, MON_SORT_LEVEL, -1, true, g.last_seen, list, 64);
+    CHECK(n && list[0] == 2, "preferiti in cima");
+    n = monlist_build(&g, &FD, &GD, &flt, MON_SORT_RATE, orto, false, g.last_seen, list, 64);
+    CHECK(n == g.mon_count, "per resa nell'Orto");
+    // Magazzino.
+    farm_stock_add(&g.stock, R("legna"), 1, 40);
+    farm_stock_add(&g.stock, R("perle"), 2, 3);
+    stock_entry se[160];
+    n = stock_list(&g, &FD, g.last_seen, 0, STOCK_SORT_QTY, LANG_IT, se, 160);
+    ok = n >= 2;
+    for (unsigned k = 1; k < n; k++) ok &= se[k - 1].qty >= se[k].qty;
+    CHECK(ok, "magazzino per quantita'");
+    n = stock_list(&g, &FD, g.last_seen, 0, STOCK_SORT_VALUE, LANG_IT, se, 160);
+    ok = n >= 2;
+    for (unsigned k = 1; k < n; k++) ok &= se[k - 1].value >= se[k].value;
+    CHECK(ok, "magazzino per valore");
+    g.places[P("cucina")].owned = true;
+    farm_set_choice(&g, &FD, P("cucina"), fd_recipe_find(&FD, P("cucina"), R("succo")));
+    n = stock_list(&g, &FD, g.last_seen, 0, STOCK_SORT_NAME, LANG_IT, se, 160);
+    ok = true;
+    for (unsigned k = 0; k < n; k++) ok &= se[k].idle == stock_idle(&g, &FD, se[k].res, g.last_seen);
+    CHECK(ok && stock_in_use(&g, &FD, R("bacche")), "risorse ferme e usate");
+    farm_free(&g);
+
+    // Fine giornata.
+    copy_farm(&g, &f);
+    int cucina = P("cucina"), succo = fd_recipe_find(&FD, P("cucina"), R("succo"));
+    g.places[cucina].owned = true;
+    farm_set_choice(&g, &FD, cucina, succo);
+    farm_stock_take(&g.stock, R("bacche"), farm_stock_count(&g.stock, R("bacche")));
+    farm_stock_add(&g.places[orto].deposit, R("bacche"), 1, 200);
+    CHECK(eod_set_keep(&g, &FD, R("bacche"), 20) && eod_keep_index(&g, R("bacche")) == 0, "soglia delle Bacche");
+    CHECK(eod_set_keep(&g, &FD, R("bacche"), 30) && g.eod.surplus_n == 1 && g.eod.surplus[0].keep == 30, "soglia cambiata");
+    g.mons[0].energy = 10;
+    farm_stock_add(&g.stock, R("torta"), 1, 2);
+    eod_report pr, rr;
+    copy_farm(&h, &g);
+    CHECK(eod_preview(&g, &FD, &GD, g.last_seen, EOD_ALL, &pr) && same_state(&g, &h), "anteprima senza cambiare nulla");
+    farm_free(&h);
+    eod_run(&g, &FD, &GD, g.last_seen, EOD_ALL, &rr);
+    CHECK(rr.collected >= 200 && rr.collected == pr.collected && rr.sold_units == pr.sold_units && rr.money == pr.money &&
+              rr.queued == pr.queued && rr.fed == pr.fed,
+          "anteprima uguale al giorno vero");
+    CHECK(rr.queued == legacy_lab_queue(&g) && lab_queue_len(&g, cucina) == rr.queued, "%u ricette in coda", rr.queued);
+    uint32_t need = 0;
+    const fd_recipe *rc = &FD.recipes[succo];
+    for (unsigned i = 0; i < rc->n_in; i++)
+        if (rc->in[i].res == R("bacche")) need = rc->in[i].qty;
+    uint32_t keep = 30 + stock_needed(&g, &FD, R("bacche"), g.last_seen, NULL) + need * (1 + rr.queued);
+    CHECK(rr.sold_units > 0 && farm_stock_count(&g.stock, R("bacche")) == keep && rr.money > 0,
+          "vendute le eccedenze (restano %u)", farm_stock_count(&g.stock, R("bacche")));
+    CHECK(rr.fed >= 1 && g.mons[0].energy > 10 && farm_stock_count(&g.stock, R("torta")) < 2, "nutrito chi era stanco");
+    eod_report r2;
+    eod_run(&g, &FD, &GD, g.last_seen, EOD_SELL | EOD_QUEUE, &r2);
+    CHECK(!r2.sold_units && !r2.queued, "la seconda volta non c'e' altro");
+    eod_clear_keep(&g, R("bacche"));
+    CHECK(!g.eod.surplus_n && eod_keep_index(&g, R("bacche")) < 0, "soglia tolta");
+    CHECK(!eod_set_keep(&g, &FD, R("amuleto"), 0) || market_sells(&FD, R("amuleto")), "solo risorse che si vendono");
+    farm_free(&g);
+
+    // Minigiochi.
+    copy_farm(&g, &f);
+    int pascolo = P("pascolo");
+    g.places[pascolo].owned = true;
+    int cow = add_plain(&g, "Miltank", 10, 777);
+    farm_assign(&g, &FD, (unsigned)cow, pascolo, 0);
+    uint8_t fr0 = g.mons[cow].friendship;
+    uint32_t milk0 = farm_stock_count(&g.stock, R("latte"));
+    mg_reward mr;
+    CHECK(minigame_play(&g, &FD, MG_MILK, -1, 1.0f, g.last_seen, &mr) == MG_OK && mr.qty[0] == 10 &&
+              farm_stock_count(&g.stock, R("latte")) == milk0 + 10 && g.mons[cow].friendship == fr0 + 2,
+          "mungitura");
+    CHECK(minigame_play(&g, &FD, MG_MILK, -1, 1.0f, g.last_seen, &mr) == MG_ERR_PLAYED, "una volta al giorno");
+    CHECK(minigame_can_play(&g, &FD, MG_MILK, -1, g.last_seen + 1440) == MG_OK, "domani si rigioca");
+    e = events_get(&g, 0);
+    CHECK(e && e->kind == EV_MINIGAME && e->param == MG_MILK && e->qty == 10, "evento del minigioco");
+    CHECK(minigame_can_play(&g, &FD, MG_SHEAR, -1, g.last_seen) == MG_ERR_PLACE, "tosatura dal livello 3");
+    g.places[pascolo].level = 3;
+    CHECK(minigame_play(&g, &FD, MG_SHEAR, -1, 0.5f, g.last_seen, &mr) == MG_OK && mr.qty[0] == 4, "tosatura a meta'");
+    CHECK(minigame_can_play(&g, &FD, MG_FISH, -1, g.last_seen) == MG_ERR_PLACE, "il Lago non c'e'");
+    g.places[P("lago")].owned = true;
+    CHECK(minigame_play(&g, &FD, MG_FISH, -1, 0.9f, g.last_seen, &mr) == MG_OK && mr.res[1] == R("perle") &&
+              mr.qty[1] == 1 && mr.qty[0] == 9,
+          "pesca con la perla");
+    // Frutteto: il 20% della resa di ieri.
+    int fru = P("frutteto");
+    g.places[fru].owned = true;
+    farm_day *yd = (farm_day *)stats_day_get(&g, g.last_seen, 1);
+    CHECK(yd != NULL, "statistiche di ieri");
+    if (yd) yd->produced[R("ghicocche")] = 50;
+    CHECK(minigame_play(&g, &FD, MG_SHAKE, -1, 1.0f, g.last_seen, &mr) == MG_OK && mr.qty[0] == 10, "scuoti %u",
+          mr.qty[0]);
+    // Incendio: ripara un laboratorio.
+    g.places[cucina].owned = true;
+    CHECK(minigame_can_play(&g, &FD, MG_FIRE, cucina, g.last_seen) == MG_ERR_PLACE, "niente da spegnere");
+    g.places[cucina].broken = true;
+    CHECK(minigame_play(&g, &FD, MG_FIRE, cucina, 0.2f, g.last_seen, &mr) == MG_OK && !mr.repaired &&
+              g.places[cucina].broken,
+          "incendio non spento");
+    g.minigame_day[MG_FIRE] = 0;
+    CHECK(minigame_play(&g, &FD, MG_FIRE, cucina, 0.7f, g.last_seen, &mr) == MG_OK && mr.repaired &&
+              !g.places[cucina].broken,
+          "laboratorio riparato");
+    farm_free(&g);
+
+    // Notifiche.
+    copy_farm(&g, &f);
+    notify_item ni[NOTIFY_MAX];
+    copy_farm(&h, &g);
+    n = notify_plan(&g, &FD, &GD, g.last_seen, ni, NOTIFY_MAX);
+    CHECK(same_state(&g, &h), "le notifiche non cambiano la partita");
+    farm_free(&h);
+    ok = true;
+    for (unsigned k = 0; k < n; k++) {
+        ok &= ni[k].t >= g.last_seen && (k == 0 || ni[k - 1].t <= ni[k].t);
+        if (ni[k].kind == NOTIFY_DEPOSIT_FULL) ok &= ni[k].t <= g.last_seen + NOTIFY_HOURS * 60;
+    }
+    CHECK(ok, "%u notifiche in ordine", n);
+    farm_stock_add(&g.places[orto].deposit, R("bacche"), 1, farm_capacity(&g, &FD, orto));
+    n = notify_plan(&g, &FD, &GD, g.last_seen, ni, NOTIFY_MAX);
+    CHECK(n >= 1 && ni[0].kind == NOTIFY_DEPOSIT_FULL && ni[0].place == orto && ni[0].t == g.last_seen,
+          "deposito gia' pieno");
+    g.reputation = 0;
+    CHECK(notify_special_client(&g, &FD, g.last_seen) < 0, "cliente speciale con reputazione bassa");
+    g.reputation = 10;
+    g.legend_month = 0;
+    int64_t sc = notify_special_client(&g, &FD, g.last_seen);
+    sim_date sd;
+    sim_date_from_minutes(sc, &sd);
+    sim_date now_d;
+    sim_date_from_minutes(g.last_seen, &now_d);
+    CHECK(sc > g.last_seen && sd.hour == 9 && sd.minute == 0, "cliente speciale alle 9");
+    // La simulazione lo porta davvero quel giorno.
+    sim_advance(&g, &FD, &GD, sc, NULL);
+    CHECK(g.legend_month == sd.year * 12 + sd.month - 1, "arrivato come previsto");
+    g.legend_month = now_d.year * 12 + now_d.month - 1;
+    sc = notify_special_client(&g, &FD, g.last_seen);
+    sim_date_from_minutes(sc, &sd);
+    CHECK(sd.month != now_d.month || sd.year != now_d.year, "gia' passato: il mese dopo");
+    farm_free(&g);
+
+    // Salvataggio delle comodita'.
+    copy_farm(&g, &f);
+    farm_lock_slot(&g, orto, 1, true);
+    eod_set_keep(&g, &FD, R("legna"), 7);
+    g.eod.steps = EOD_COLLECT | EOD_FEED;
+    vacation_start(&g, 4);
+    g.minigame_day[MG_FISH] = 12345;
+    copy_farm(&h, &g);
+    CHECK(same_state(&g, &h) && h.places[orto].locked == g.places[orto].locked && h.eod.steps == (EOD_COLLECT | EOD_FEED) &&
+              h.eod.surplus_n == 1 && h.eod.surplus[0].res == R("legna") && h.eod.surplus[0].keep == 7 &&
+              h.vacation.until == g.vacation.until && h.events.n == g.events.n &&
+              events_get(&h, 0)->t == events_get(&g, 0)->t && h.minigame_day[MG_FISH] == 12345,
+          "comodita' salvate");
+    farm_free(&h);
+    farm_free(&g);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -5058,6 +5344,7 @@ int main(int argc, char **argv) {
     test_festivals();
     test_legacy();
     test_story();
+    test_comfort();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

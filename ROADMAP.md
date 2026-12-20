@@ -1153,7 +1153,7 @@ Scelte del blocco 3:
   - meteo di oggi, più 3 giorni con la Torre meteo posseduta;
   - voci su fiera, venditore ambulante (il giorno prima e il giorno stesso), asta (sabato e domenica, con l'anteprima dei lotti senza le offerte degli NPC) e cliente speciale (se arriva entro 3 giorni);
   - il prodotto del concorso, annunciato il lunedì;
-  - un consiglio e una notizia buffa con il nome di un Pokémon della fattoria al posto di `{nome}`. I numeri vecchi nel Registro degli eventi arrivano con la fase 8.
+  - un consiglio e una notizia buffa con il nome di un Pokémon della fattoria al posto di `{nome}`. I numeri vecchi sono nel Registro degli eventi (fase 8, blocco 1).
 - **Asta** (`core/trade.c`):
   - 3 lotti diversi dal seme della settimana, fra Fossili, Perle, Cristalli e Polvere di stella a 3 stelle, una pietra, 2 Caramelle Rare e un uovo cromatico garantito (con la ROM, valore 6.000 ₽);
   - si offre la domenica fino alle 20 e si può solo rilanciare. I ₽ si tolgono subito;
@@ -1407,6 +1407,59 @@ Scelte del blocco 4:
   - un selvatico quando è nel Bestiario, un cliente quando ha lasciato un ordine o ha dei punti di affinità;
   - `almanac_made_by` e `almanac_used_by` danno i collegamenti fra risorse e ricette.
 - **File**: nuove sezioni `STRY` (capitoli, sconto, nome, compleanno, titoli) e `ALMA` (voci scoperte, per chiave). Ci sono anche le lettere `MAIL_STORY` e `MAIL_BIRTHDAY`.
+
+## Scelte della fase 8
+
+La fase 8 è divisa in cinque blocchi:
+
+1. **Comodità nel nucleo** (su PC, con i test): assegnazione automatica con lucchetti e anteprima, Fine giornata, filtri e ordinamenti dei Pokémon, magazzino ordinato con le risorse ferme, modalità vacanza, registro degli eventi, premi dei minigiochi, notifiche precalcolate.
+2. **Base dell'app sul 3DS**: caricamento, ciclo della simulazione e salvataggi, file di lingua it/en, stile legno e carta, mappa con cursore, menu a griglia, barra in alto, fumetti, badge e messaggi.
+3. **Sezioni**: Fattoria con le pagine dei luoghi e l'assegnazione col pennino, Magazzino, Mercato, Ordini, Posta.
+4. **Agenzia, Banca, Diario** (obiettivi, collezioni, Storia, Almanacco, statistiche), Gazzetta, opzioni, schede rapide, "Mentre eri via…".
+5. **Minigiochi sulla console** (accelerometro, microfono, pennino), grafica in pixel art (`tools/grafica.py`), 3D leggero, notifiche `news`.
+
+### Blocco 1: comodità nel nucleo
+
+- **Registro degli eventi** (`core/events.c`):
+  - un anello degli ultimi 300 eventi: raccolte, vendite, ordini consegnati, imprevisti, schiuse, lotti vinti all'asta, Gazzetta (alle 6), arrivi e partenze con la banca, minigiochi;
+  - `events_recent` conta quelli degli ultimi 7 giorni;
+  - resta dopo la Rifondazione.
+- **Modalità vacanza** (`core/vacation.c`):
+  - da 1 a 30 giorni, al massimo una ogni 30 giorni; comincia dall'ultimo minuto simulato;
+  - durante la vacanza la simulazione non avanza;
+  - al ritorno (alla data scelta, o prima con `vacation_end`) tutte le scadenze si spostano avanti della durata della vacanza: raffreddori, umore, prestiti, potenziamenti, consumabili, coppie, pensione, viaggi, regali, ordini, Palestra, Molo e settimana del contratto. Niente scade e niente si produce;
+  - al ritorno tutti i Pokémon hanno l'energia piena.
+- **Assegnazione automatica** (`core/autoassign.c`):
+  - il valore di un campo è il prezzo della risorsa scelta; quello di un laboratorio è il guadagno della ricetta (prodotto meno ingredienti) all'ora;
+  - per ogni Pokémon libero si calcola la resa in ogni posto con la simulazione vera, poi si sceglie in modo goloso la coppia Pokémon-posto che vale di più;
+  - restano fuori uova, Pokémon in viaggio, preferiti e posti chiusi col **lucchetto**;
+  - `autoassign_plan` dà l'anteprima (spostamenti e ₽ all'ora in più) senza cambiare la partita, `autoassign_apply` la applica.
+- **Filtri e ordinamenti** (`core/lists.c`):
+  - filtri per tipo, tratti, mestiere in un luogo, energia, noia, solo liberi, senza uova;
+  - ordinamenti per resa prevista in un luogo, livello, mestiere, energia e umore, con i preferiti in cima se richiesto.
+- **Magazzino ordinato**:
+  - per valore di oggi, quantità, nome, andamento del prezzo e uso;
+  - ogni risorsa dice quante unità servono a ordini aperti, contratto della settimana e opera del paese, e quante ne mancano;
+  - una risorsa è **ferma** se nessun laboratorio la usa e nessuno la chiede.
+- **Fine giornata** (`core/endday.c`):
+  - i passi sono raccolta, code dei laboratori, eccedenze e cibo. Le code vengono prima delle vendite, così non si vendono gli ingredienti già promessi;
+  - le code si riempiono con la ricetta scelta in ogni laboratorio, finché bastano gli ingredienti, contando anche gli altri laboratori;
+  - si vende solo ciò che supera la soglia scelta, più quello che serve a ordini, contratto, opera e laboratori; prima le unità con meno stelle;
+  - il cibo è quello del sapore preferito più economico; se manca, un cibo neutro;
+  - l'anteprima fa tutto su una copia (`farm_clone`) e dà lo stesso riepilogo del giorno vero;
+  - passi accesi e soglie restano dopo la Rifondazione.
+- **Minigiochi** (`core/minigame.c`): qui c'è solo la regola del premio, con un punteggio da 0 a 1. Ognuno si gioca una volta al giorno:
+  - Scuoti l'albero (Frutteto): il 20% delle Ghicocche prodotte ieri, e della Frutta dal livello 3;
+  - Mungitura (Pascolo): 10 Latte e +2 amicizia ai Pokémon del Pascolo;
+  - Tosatura (Pascolo dal livello 3): 8 Lana;
+  - Pesca (Lago): 10 Alghe, più una Perla con almeno 0,8;
+  - Soffia sul mulino (Eolico): il 15% dell'Energia prodotta ieri;
+  - Spegni l'incendio: con almeno 0,5 ripara gratis un laboratorio guasto.
+- **Notifiche precalcolate** (`core/notify.c`):
+  - per ogni campo con lavoratori, l'ora in cui il deposito si riempie nelle prossime 24 ore, simulando una copia della partita ora per ora;
+  - il giorno del mese (alle 9) in cui può arrivare il cliente speciale, o quello del mese dopo se è già passato;
+  - l'interfaccia del blocco 5 le programma con `news`.
+- **File**: nuove sezioni `CMFT` (lucchetti per chiave del luogo, passi e soglie di Fine giornata per chiave della risorsa), `VACA`, `EVLG` (eventi con luoghi e risorse per chiave) e `MINI` (giorno dell'ultima partita di ogni minigioco).
 
 ## Fasi
 

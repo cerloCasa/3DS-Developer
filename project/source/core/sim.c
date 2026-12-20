@@ -4,6 +4,7 @@
 #include "away.h"
 #include "build.h"
 #include "decor.h"
+#include "events.h"
 #include "festival.h"
 #include "incident.h"
 #include "lab.h"
@@ -15,6 +16,7 @@
 #include "stats.h"
 #include "story.h"
 #include "trade.h"
+#include "vacation.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -677,7 +679,13 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     farm_mon *m = &f->mons[i];
     const mon_cache *mc = &S->mc[i];
     if (farm_mon_is_egg(m)) {
-        if (nursery_egg_minute(f, S->fd, S->gd, i, rep)) S->dirty = true;
+        if (nursery_egg_minute(f, S->fd, S->gd, i, rep)) {
+            S->dirty = true;
+            if (!farm_mon_is_egg(&f->mons[i])) { // schiuso: registro degli eventi
+                farm_event e = {.t = c->t, .kind = EV_HATCH, .place = -1, .res = -1, .species = f->mons[i].species};
+                events_add(f, &e);
+            }
+        }
         return;
     }
     // Gli effetti del cibo durano ore vere.
@@ -762,6 +770,12 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         rep->clock_back = true;
         return;
     }
+    // Modalita' vacanza: il tempo e' fermo fino alla fine, poi riparte da li'.
+    if (!vacation_resolve(f, now)) {
+        rep->vacation = true;
+        return;
+    }
+    if (now < f->last_seen) return; // fine anticipata con l'orologio indietro: si aspetta
     const int64_t max = (int64_t)legacy_offline_days(f) * SIM_MINUTES_PER_DAY; // 1 con "Senza recupero"
     if (now - f->last_seen > max) {
         rep->lost = now - f->last_seen - max;
@@ -907,6 +921,7 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
         incident_minute(f, fd, gd, &S.au, t, rep);
         stats_minute(f, fd, t, rep);
         story_minute(f, fd, gd, t, rep);
+        events_minute(f, t);
         rep->simulated++;
         if (S.dirty) {
             state_free(&S);
