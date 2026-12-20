@@ -22,6 +22,7 @@
 #include "farm_bank.h"
 #include "lang.h"
 #include "library.h"
+#include "pixart.h"
 #include "playcoins.h"
 #include "probe.h"
 #include "story.h"
@@ -29,7 +30,7 @@
 #define SAVE_EVERY_MS 60000     // mentre la simulazione avanza
 #define CATCHUP_NOTICE 30       // minuti di assenza oltre i quali si mostra "Calcolo..."
 
-static C3D_RenderTarget *g_top, *g_bot;
+static C3D_RenderTarget *g_top, *g_top_r, *g_bot;
 
 // --- Avvio ------------------------------------------------------------------------
 
@@ -216,6 +217,7 @@ static void screen_input(void) {
     case SCR_DIARY: diary_input(); break;
     case SCR_GAZETTE: gazette_input(); break;
     case SCR_AWAY: away_input(); break;
+    case SCR_MINIGAME: minigame_input(); break;
     default: break;
     }
 }
@@ -233,6 +235,7 @@ static void screen_top(void) {
     case SCR_DIARY: diary_top(); break;
     case SCR_GAZETTE: gazette_top(); break;
     case SCR_AWAY: away_top(); break;
+    case SCR_MINIGAME: minigame_top(); break;
     default: map_draw(A.scr == SCR_HOME || A.scr == SCR_FARM, -1); break;
     }
 }
@@ -252,6 +255,7 @@ static void screen_bottom(void) {
     case SCR_DIARY: diary_bottom(); break;
     case SCR_GAZETTE: gazette_bottom(); break;
     case SCR_AWAY: away_bottom(); break;
+    case SCR_MINIGAME: minigame_bottom(); break;
     default: break;
     }
 }
@@ -277,8 +281,10 @@ int main(void) {
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS * 2);
     C2D_Prepare();
     g_top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    g_top_r = C2D_CreateScreenTarget(GFX_TOP, GFX_RIGHT);
     g_bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!draw_init()) svcBreak(USERBREAK_PANIC);
+    pixart_init(); // senza l'atlante restano i disegni semplici
     osSetSpeedupEnable(true);
 
     // Lingua: quella scelta nelle opzioni, o italiano se il 3DS e' in italiano e
@@ -294,6 +300,7 @@ int main(void) {
     if (!A.data_ok) {
         snprintf(A.error, sizeof(A.error), "%s %s", T("err.data"), A.fd.error);
     } else {
+        pixart_bind(&A.fd);
         open_rom();
         mkdirs();
         load_sd_cfg();
@@ -332,10 +339,25 @@ int main(void) {
         if (!ok) {
             error_screen();
         } else {
+            // 3D leggero solo sulla mappa: gli oggetti sollevati si spostano in senso
+            // opposto per i due occhi; con il cursore a zero tutto resta piatto.
+            float slider = osGet3DSliderState();
+            bool stereo = slider > 0.01f && (A.scr == SCR_HOME || A.scr == SCR_FARM) && !ui_modal_active();
+            gfxSet3D(stereo);
+            float d = stereo ? slider * 3.0f : 0;
             C2D_TargetClear(g_top, COL_GRASS);
             C2D_SceneBegin(g_top);
+            map_set_eye(d, true);
             screen_top();
             ui_toast_draw();
+            if (stereo) {
+                C2D_TargetClear(g_top_r, COL_GRASS);
+                C2D_SceneBegin(g_top_r);
+                map_set_eye(-d, false);
+                screen_top();
+                ui_toast_draw();
+            }
+            map_set_eye(0, true);
             C2D_TargetClear(g_bot, COL_WOOD);
             C2D_SceneBegin(g_bot);
             screen_bottom();
@@ -346,7 +368,9 @@ int main(void) {
     }
 
     bank_leave();
+    if (A.scr == SCR_MINIGAME) minigame_leave();
     app_save_now();
+    if (A.farm_ok && !A.read_only) news_on_exit();
     aptUnhook(&g_hook);
     if (A.pool_ok) roster_pool_free(&A.pool);
     free(A.bst);
@@ -359,6 +383,7 @@ int main(void) {
     if (A.data_ok) farmdata_free(&A.fd);
     gamedata_free(&A.gd);
     lang_free();
+    pixart_exit();
     draw_exit();
     C2D_Fini();
     C3D_Fini();

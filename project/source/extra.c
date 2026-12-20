@@ -3,11 +3,14 @@
 #include <3ds.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app.h"
 #include "gazette.h"
 #include "lang.h"
+#include "notify.h"
+#include "probe.h"
 #include "story.h"
 #include "vacation.h"
 
@@ -19,15 +22,21 @@ static void options_save(void) {
     FILE *fp = fopen(OPTIONS_PATH, "w");
     if (!fp) return;
     fprintf(fp, "lingua=%s\n", A.opt_lang < 0 ? "auto" : A.opt_lang == LANG_IT ? "it" : "en");
+    fprintf(fp, "notifiche=%d\n", A.opt_news ? 1 : 0);
+    fprintf(fp, "ultima_notifica=%lu\n", (unsigned long)A.news_hash);
     fclose(fp);
 }
 
 void options_load(void) {
     A.opt_lang = -1;
+    A.opt_news = true;
+    A.news_hash = 0;
     FILE *fp = fopen(OPTIONS_PATH, "r");
     if (!fp) return;
     char line[64];
     while (fgets(line, sizeof(line), fp)) {
+        if (!strncmp(line, "notifiche=", 10)) A.opt_news = line[10] != '0';
+        else if (!strncmp(line, "ultima_notifica=", 16)) A.news_hash = (uint32_t)strtoul(line + 16, NULL, 10);
         if (strncmp(line, "lingua=", 7)) continue;
         if (!strncmp(line + 7, "it", 2)) A.opt_lang = LANG_IT;
         else if (!strncmp(line + 7, "en", 2)) A.opt_lang = LANG_EN;
@@ -89,7 +98,7 @@ static void vacation_menu(void) {
     ui_menu(T("opt.vacation"), items, 5, NULL, vacation_pick, NULL);
 }
 
-enum { OPT_LANG, OPT_VACATION, OPT_STEPS, OPT_GAZETTE, OPT_QUIT, OPT_COUNT };
+enum { OPT_LANG, OPT_NEWS, OPT_VACATION, OPT_STEPS, OPT_GAZETTE, OPT_QUIT, OPT_COUNT };
 
 static void options_done(int choice, void *ctx) {
     (void)ctx;
@@ -100,6 +109,11 @@ static void options_done(int choice, void *ctx) {
         options_save();
         options_open(); // resta aperto, con la nuova lingua
         break;
+    case OPT_NEWS:
+        A.opt_news = !A.opt_news;
+        options_save();
+        options_open();
+        break;
     case OPT_VACATION: vacation_menu(); break;
     case OPT_STEPS: farm_steps_menu(); break;
     case OPT_GAZETTE: app_go(SCR_GAZETTE); break;
@@ -109,11 +123,12 @@ static void options_done(int choice, void *ctx) {
 }
 
 void options_open(void) {
-    static char lang[48], vac[48];
+    static char lang[48], vac[48], news[48];
     const char *mode = A.opt_lang < 0 ? T("opt.lang_auto") : A.opt_lang == LANG_IT ? "Italiano" : "English";
     snprintf(lang, sizeof(lang), "%s: %s", T("opt.lang"), mode);
+    snprintf(news, sizeof(news), "%s: %s", T("opt.news"), T(A.opt_news ? "ui.on" : "ui.off"));
     snprintf(vac, sizeof(vac), "%s", T(vacation_active(&A.f) ? "opt.vacation_end" : "opt.vacation"));
-    const char *items[OPT_COUNT] = {lang, vac, T("farm.steps"), T("quick.gazette"), T("opt.quit")};
+    const char *items[OPT_COUNT] = {lang, news, vac, T("farm.steps"), T("quick.gazette"), T("opt.quit")};
     ui_menu(T("opt.title"), items, OPT_COUNT, NULL, options_done, NULL);
 }
 
@@ -332,4 +347,48 @@ void away_bottom(void) {
     ui_paper(16, 40, BOT_W - 32, 110);
     ui_text_wrap(28, 52, BOT_W - 56, 11, COL_INK2, T("away.info"));
     if (ui_button_tap(BOT_W / 2 - 60, 170, 120, 28, T("away.ok"), true, true)) away_close();
+}
+
+// --- Notifiche del menu HOME ---------------------------------------------------------------------
+// Il 3DS non programma notifiche future: alla chiusura se ne scrive una sola con quello
+// che succedera' (depositi pieni nelle prossime 24 ore, prossimo cliente speciale).
+// Se e' uguale all'ultima inviata non si ripete.
+
+static uint32_t text_hash(const char *s) {
+    uint32_t h = 2166136261u;
+    for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+    return h ? h : 1;
+}
+
+void news_on_exit(void) {
+    if (!A.opt_news) return;
+    notify_item items[NOTIFY_MAX];
+    unsigned n = notify_plan(&A.f, &A.fd, &A.gd, A.f.last_seen, items, NOTIFY_MAX);
+    if (!n) return;
+    char msg[600] = "";
+    size_t len = 0;
+    unsigned deposits = 0;
+    for (unsigned k = 0; k < n && len < sizeof(msg) - 100; k++) {
+        sim_date d;
+        sim_date_from_minutes(items[k].t, &d);
+        char wd[16];
+        snprintf(wd, sizeof(wd), "wday.%d", d.wday);
+        char line[120];
+        if (items[k].kind == NOTIFY_DEPOSIT_FULL) {
+            if (++deposits > 5) continue;
+            snprintf(line, sizeof(line), T("news.full"), place_name(items[k].place), T(wd), d.hour, d.minute);
+        } else {
+            snprintf(line, sizeof(line), T("news.client"), T(wd), d.day, d.month);
+        }
+        len += (size_t)snprintf(msg + len, sizeof(msg) - len, "%s%s", len ? "\n" : "", line);
+    }
+    uint32_t h = text_hash(msg);
+    if (h == A.news_hash) return;
+    probe_news news;
+    probe_news_start(&news);
+    if (probe_news_send(&news, T("news.title"), msg)) {
+        A.news_hash = h;
+        options_save();
+    }
+    probe_news_stop(&news);
 }

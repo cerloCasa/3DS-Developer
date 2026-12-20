@@ -1,6 +1,8 @@
 // ui.c - stile legno e carta e controlli comuni (vedi ui.h).
 #include "ui.h"
 
+#include "pixart.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -114,6 +116,7 @@ void ui_res_icon(float x, float y, float size, const farmdata *fd, int res) {
         draw_rrect(x, y, size, size, size / 5, COL_DISABLED);
         return;
     }
+    if (pixart_res(res, x, y, size)) return;
     const fd_res *r = &fd->res[res];
     draw_panel(x, y, size, size, size / 5, ui_cat_color(r->cat), COL_WOOD, 1);
     // Prime due lettere del nome (anche accentate: si copia il primo carattere UTF-8 intero).

@@ -4,8 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "ui.h"     // generato da tex3ds (gfx/ui.t3s): indici delle immagini
-#include "ui_t3x.h" // generato da bin2s: il foglio incorporato nell'eseguibile
+#include "uisheet.h"     // generato da tex3ds (gfx/uisheet.t3s): indici delle immagini
+#include "uisheet_t3x.h" // generato da bin2s: il foglio incorporato nell'eseguibile
 
 static C2D_SpriteSheet g_sheet;
 static C2D_TextBuf g_text;
@@ -23,7 +23,7 @@ static int type_row(uint8_t t) {
     return -1;
 }
 
-#define TI(n) {ui_type18_##n##_idx, ui_type14_##n##_idx, ui_type11_##n##_idx}
+#define TI(n) {uisheet_type18_##n##_idx, uisheet_type14_##n##_idx, uisheet_type11_##n##_idx}
 static const int TYPE_IMG[18][3] = {
     TI(normal), TI(fighting), TI(flying), TI(poison), TI(ground), TI(rock), TI(bug), TI(ghost), TI(steel),
     TI(fire), TI(water), TI(grass), TI(electric), TI(psychic), TI(ice), TI(dragon), TI(dark), TI(fairy),
@@ -44,7 +44,7 @@ u32 draw_type_color(uint8_t cfru_type) {
 // --- Base ------------------------------------------------------------------
 
 bool draw_init(void) {
-    g_sheet = C2D_SpriteSheetLoadFromMem(ui_t3x, ui_t3x_size);
+    g_sheet = C2D_SpriteSheetLoadFromMem(uisheet_t3x, uisheet_t3x_size);
     if (!g_sheet) return false;
     g_text = C2D_TextBufNew(8192);
     C2D_Text t;
@@ -157,26 +157,26 @@ void draw_type_icon(float x, float y, uint8_t cfru_type, type_icon_size size) {
 
 void draw_emblem(float x, float y, emblem_id e, int size) {
     static const int IDX[4][3] = {
-        {ui_emblem96_unbound_idx, ui_emblem30_unbound_idx, ui_emblem14_unbound_idx},
-        {ui_emblem96_emerald_idx, ui_emblem30_emerald_idx, ui_emblem14_emerald_idx},
-        {ui_emblem96_firered_idx, ui_emblem30_firered_idx, ui_emblem14_firered_idx},
-        {ui_emblem96_generic_idx, ui_emblem30_generic_idx, ui_emblem14_generic_idx},
+        {uisheet_emblem96_unbound_idx, uisheet_emblem30_unbound_idx, uisheet_emblem14_unbound_idx},
+        {uisheet_emblem96_emerald_idx, uisheet_emblem30_emerald_idx, uisheet_emblem14_emerald_idx},
+        {uisheet_emblem96_firered_idx, uisheet_emblem30_firered_idx, uisheet_emblem14_firered_idx},
+        {uisheet_emblem96_generic_idx, uisheet_emblem30_generic_idx, uisheet_emblem14_generic_idx},
     };
     int s = size >= 96 ? 0 : size >= 30 ? 1 : 2;
     sheet_image(IDX[e][s], x, y, size, size, NULL);
 }
 
 void draw_shiny(float x, float y, int size) {
-    sheet_image(size >= 16 ? ui_shiny16_idx : ui_shiny10_idx, x, y, size, size, NULL);
+    sheet_image(size >= 16 ? uisheet_shiny16_idx : uisheet_shiny10_idx, x, y, size, size, NULL);
 }
 
 void draw_category_icon(float x, float y, uint8_t category) {
-    static const size_t IDX[3] = {ui_cat18_physical_idx, ui_cat18_special_idx, ui_cat18_status_idx};
+    static const size_t IDX[3] = {uisheet_cat18_physical_idx, uisheet_cat18_special_idx, uisheet_cat18_status_idx};
     if (category < 3) sheet_image(IDX[category], x, y, 18, 18, NULL);
 }
 
-void draw_vault(float x, float y) { sheet_image(ui_vault_idx, x, y, 32, 32, NULL); }
-void draw_lock(float x, float y) { sheet_image(ui_lock_idx, x, y, 9, 9, NULL); }
+void draw_vault(float x, float y) { sheet_image(uisheet_vault_idx, x, y, 32, 32, NULL); }
+void draw_lock(float x, float y) { sheet_image(uisheet_lock_idx, x, y, 9, 9, NULL); }
 
 // --- Sprite dalla ROM ------------------------------------------------------
 
@@ -271,14 +271,14 @@ void draw_mon(float x, float y, float w, float h, disc_inset disc, unsigned spec
     if (sp) {
         float dx = x + w * disc.side, dy = y + h * disc.top;
         float dw = w * (1 - 2 * disc.side), dh = h * (1 - disc.top - disc.bottom);
-        disc_part(ui_disc_idx, dx, dy, dw, dh, c1);
-        disc_part(ui_disc_half_idx, dx, dy, dw, dh, c2);
+        disc_part(uisheet_disc_idx, dx, dy, dw, dh, c1);
+        disc_part(uisheet_disc_half_idx, dx, dy, dw, dh, c2);
         C2D_Image img = {(C3D_Tex *)&sp->tex, &sp->sub};
         C2D_DrawImageAt(img, x, y, 0, NULL, w / sp->sub.width, h / sp->sub.height);
     } else {
         // Segnaposto senza ROM: disco pieno con le iniziali.
-        disc_part(ui_disc_idx, x, y, w, h, c1);
-        disc_part(ui_disc_half_idx, x, y, w, h, c2);
+        disc_part(uisheet_disc_idx, x, y, w, h, c1);
+        disc_part(uisheet_disc_half_idx, x, y, w, h, c2);
         char ini[8] = {0};
         if (name) {
             // Prime due lettere (UTF-8: copia fino a 2 code point).

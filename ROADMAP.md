@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi 1, 2, 3, 4 e 5 completate, fase 6 in corso (blocchi 1, 2 e 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate; prossima la fase 9 (bilanciamento)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1479,7 +1479,7 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
   - la lingua è l'italiano se il 3DS è in italiano, altrimenti l'inglese;
   - una chiave che manca si cerca in italiano e poi si mostra così com'è;
   - anche i nomi dei tratti sono tradotti.
-- **Stile** (`ui.c`): legno e carta con la palette della pagina di presentazione. Il simbolo dei Pokédollari è disegnato a mano, perché non è nel font di sistema. Le icone delle risorse per ora sono tasselli del colore della categoria con due lettere: la pixel art arriva nel blocco 5.
+- **Stile** (`ui.c`): legno e carta con la palette della pagina di presentazione. Il simbolo dei Pokédollari è disegnato a mano, perché non è nel font di sistema. Le icone delle risorse erano tasselli del colore della categoria con due lettere; dal blocco 5 sono in pixel art (il tassello resta per le risorse senza immagine).
 - **Controlli comuni**: barra in alto con ₽, stagione, meteo e ora; linguette; liste con croce e pennino; badge; fumetti "!"; messaggi in coda sullo schermo superiore; finestre di conferma, dove "No" è la scelta predefinita, e menu di scelta.
 - **Home** (`home.c`):
   - la mappa è fissa: campi, laboratori e servizi su una griglia di 5 colonne, in tre gruppi. Scorre seguendo il cursore e cambia luce fra alba, giorno, tramonto e notte;
@@ -1542,6 +1542,26 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
 - **Schede rapide**: tenendo L+R compaiono quattro schede (Gazzetta, Fine giornata, Raccogli tutto, Opzioni), da toccare o con Y, A, X e SELECT. Nella home premere prima L o R da solo sposta anche la scelta del menu.
 - **Mentre eri via**: all'avvio, o dopo più di 30 minuti di standby, se `summary_worth` lo ritiene utile si apre il riepilogo scorrevole al posto dei messaggi a comparsa; A o B tornano alla schermata di prima.
 - **Da verificare sulla console**: accesso alle Monete di gioco (archivio dei dati extra condivisi), scambi veri con una `banca.pkb` della Pokébanca, lunghezza dei testi della Storia sullo schermo superiore.
+
+### Blocco 5: minigiochi, pixel art, 3D leggero e notifiche
+
+- **Pixel art** (`tools/grafica.py`, serve solo Pillow):
+  - tutto è disegnato nello script come modelli ASCII con lettere al posto dei colori; ogni modello si colora con una palette (principale, ombra, luce, contorno e due accenti), così lo stesso disegno serve a più risorse;
+  - 91 icone delle risorse (modelli da 12×12 ingranditi a 24×24), 35 luoghi della mappa (16×16 → 32×32) e 5 icone del meteo (12×12);
+  - lo script scrive `gfx/art/*.png`, l'atlante `gfx/art.t3s` e `source/art_map.h`, che lega le chiavi di `risorse.tsv` e `luoghi.tsv` alle immagini. Una risorsa nuova senza disegno prende quello della sua categoria, con un avviso;
+  - `pixart.c` carica l'atlante con il filtro "nearest", per pixel netti anche ingranditi. `ui_res_icon` usa l'icona (il tassello con due lettere resta come riserva), la barra in alto mostra l'icona del meteo e la mappa i luoghi, con una barretta del deposito e il fumo sugli edifici guasti;
+  - l'atlante dell'interfaccia è diventato `gfx/uisheet.t3s`: il vecchio `ui.t3s` generava un `ui.h` con lo stesso nome di `source/ui.h`.
+- **3D leggero**: solo sulla mappa (home e Fattoria) e con il cursore del 3D alzato. Lo schermo superiore si disegna due volte e luoghi, lavoratori, livelli e fumetti si spostano in senso opposto per i due occhi (fino a 3 px, i fumetti di più). Terreno, nomi, intestazione e menu restano piatti; con una finestra aperta il 3D si spegne.
+- **Minigiochi** (`scr_minigame.c`): si aprono con Y nel dettaglio del luogo o con il pulsante accanto a Raccogli (il Pascolo ha un menu con Mungitura e Tosatura; un laboratorio guasto offre Spegni l'incendio). Prima del gioco si vede il premio col punteggio pieno; B durante il gioco esce senza premio e senza consumare la partita del giorno.
+  - **Scuoti l'albero** (8 s): accelerometro; senza, tocchi sull'albero. Le Ghicocche cadono man mano;
+  - **Mungitura** (12 s): tirate verso il basso col pennino (o A); quelle a meno di 0,45 s dalla precedente tolgono mezzo punto; 10 buone = punteggio pieno;
+  - **Tosatura** (12 s): 24 ciuffi su un'ellisse da toccare col pennino;
+  - **Pesca**: tre lanci; dopo il lancio il pesce abbocca fra 1,5 e 4 s e c'è 0,8 s per tirare. Tirare troppo presto vale zero;
+  - **Soffia sul mulino** (10 s): microfono (o A tenuto); 6 s di soffio = punteggio pieno, le pale girano più veloci mentre si soffia;
+  - **Spegni l'incendio** (8 s): soffiando la fiamma cala, se no ricresce piano. Con almeno 0,5 il laboratorio si ripara.
+  - Microfono e accelerometro si accendono solo durante il gioco e si spengono uscendo dalla schermata o dall'app; del microfono si legge solo il volume.
+- **Notifiche**: alla chiusura l'app scrive una sola notifica del menu HOME con i depositi che si riempiranno nelle prossime 24 ore (al massimo 5) e il prossimo giorno possibile del cliente speciale, da `notify_plan`. Se è uguale all'ultima inviata non si ripete (l'impronta sta in `opzioni.ini`). Si spengono dalle opzioni.
+- **Da verificare sulla console**: taratura di accelerometro e microfono (soglie e punteggi), comfort del 3D, leggibilità delle icone a 16 px, notifica da `.3dsx` e da `.cia`.
 
 ## Fasi
 

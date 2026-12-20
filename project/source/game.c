@@ -5,6 +5,7 @@
 #include "app.h"
 #include "lang.h"
 #include "mail.h"
+#include "pixart.h"
 #include "orders.h"
 
 app A;
@@ -30,6 +31,7 @@ const char *mon_name(const farm_mon *m) {
 
 void app_go(screen_id s) {
     if (A.scr == SCR_BANK && s != SCR_BANK) bank_leave(); // la banca resta in memoria solo li'
+    if (A.scr == SCR_MINIGAME && s != SCR_MINIGAME) minigame_leave();
     A.scr = s;
     ui_input_eat();
 }
@@ -93,9 +95,13 @@ void draw_status_bar(void) {
     char key[24];
     snprintf(key, sizeof(key), "season.%d", (int)sim_season(d));
     const char *season = T(key);
-    snprintf(key, sizeof(key), "weather.%d", (int)sim_weather_for(d->year, d->month, d->day));
+    int w = (int)sim_weather_for(d->year, d->month, d->day);
+    snprintf(key, sizeof(key), "weather.%d", w);
     snprintf(buf, sizeof(buf), "%s · %s", season, T(key));
+    float tw = draw_text_width(11, buf);
+    if (tw > 130) tw = 130;
     draw_text(BOT_W / 2 + 18, 4, 11, COL_PAPER, ALIGN_CENTER, 130, buf);
+    pixart_weather(w, BOT_W / 2 + 18 - tw / 2 - 15, 5);
     snprintf(buf, sizeof(buf), "%02d:%02d", d->hour, d->minute);
     draw_text(BOT_W - 6, 4, 12, COL_PAPER, ALIGN_RIGHT, 0, buf);
 }

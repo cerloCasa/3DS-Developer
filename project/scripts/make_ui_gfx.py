@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera la grafica dell'interfaccia (gfx/ui/*.png + gfx/ui.t3s).
+"""Genera la grafica dell'interfaccia (gfx/ui/*.png + gfx/uisheet.t3s).
 
 Le icone sono gli SVG originali del prototipo (prototype/ui-fase2.html):
 glifi dei tipi, scintilla del cromatico, emblemi dei giochi. Lo script li
@@ -23,7 +23,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 PROTO = ROOT / "prototype" / "ui-fase2.html"
 OUT = ROOT / "gfx" / "ui"
-T3S = ROOT / "gfx" / "ui.t3s"
+T3S = ROOT / "gfx" / "uisheet.t3s"
 
 CHROME_CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",

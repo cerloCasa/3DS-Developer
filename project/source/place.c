@@ -306,6 +306,7 @@ void place_input(void) {
     if (IN.down & KEY_R) A.page = (A.page + 1) % PAGE_COUNT;
     if (IN.down & KEY_L) A.page = (A.page + PAGE_COUNT - 1) % PAGE_COUNT;
     if (IN.down & KEY_X) collect_here();
+    if ((IN.down & KEY_Y) && minigame_for_place(p, true)) return;
     if (A.page == PAGE_SLOTS) {
         int n = (int)slot_count(p) + (has_guard(p) ? 1 : 0);
         int first = has_choice(p) ? -1 : 0;
@@ -421,7 +422,14 @@ static void bottom_deposit(int p) {
         ly += 18;
     }
     snprintf(buf, sizeof(buf), "%s %s", GLYPH_A, T("place.collect"));
-    if (ui_button_tap(BOT_W / 2 - 80, SCR_H - 34, 160, 28, buf, true, tot > 0)) collect_here();
+    if (minigame_for_place(p, false)) {
+        // Con un minigioco: due pulsanti affiancati.
+        if (ui_button_tap(12, SCR_H - 34, 144, 28, buf, true, tot > 0)) collect_here();
+        snprintf(buf, sizeof(buf), "%s %s", GLYPH_Y, T("mg.button"));
+        if (ui_button_tap(164, SCR_H - 34, 144, 28, buf, false, true)) minigame_for_place(p, true);
+    } else if (ui_button_tap(BOT_W / 2 - 80, SCR_H - 34, 160, 28, buf, true, tot > 0)) {
+        collect_here();
+    }
 }
 
 static void bottom_upgrade(int p) {

@@ -33,6 +33,7 @@ typedef enum {
     SCR_DIARY,      // Diario: obiettivi, collezioni, Storia, Almanacco, statistiche
     SCR_GAZETTE,    // Gazzetta del giorno
     SCR_AWAY,       // riepilogo "Mentre eri via"
+    SCR_MINIGAME,   // minigiochi (accelerometro, microfono, pennino)
     SCR_COUNT
 } screen_id;
 
@@ -74,6 +75,8 @@ typedef struct {
 
     // Opzioni (sdmc:/3ds/pokefattoria/opzioni.ini).
     int opt_lang;           // -1 = come il 3DS, altrimenti fd_lang
+    bool opt_news;          // notifiche nel menu HOME alla chiusura
+    uint32_t news_hash;     // ultima notifica inviata (per non ripeterla)
     fd_lang sys_lang;       // lingua del 3DS
     bool quit;              // "Salva ed esci" dalle opzioni
 } app;
@@ -104,6 +107,8 @@ void draw_status_bar(void);
 void draw_section_title(const char *title);
 
 // Mappa della fattoria (home.c): disegnata sullo schermo superiore, cursore su A.place.
+// 3D leggero: spostamento degli oggetti sollevati per l'occhio disegnato (0 = piatto).
+void map_set_eye(float shift, bool main_pass);
 void map_draw(bool cursor, int highlight);
 void map_move_cursor(int dx, int dy);
 // Miniatura toccabile per la sezione Fattoria: luogo toccato o -1.
@@ -149,8 +154,18 @@ void away_input(void);
 void away_top(void);
 void away_bottom(void);
 
+// Minigiochi (scr_minigame.c). minigame_for_place: true se il luogo ne ha; con open
+// apre il gioco (o il menu, se sono due).
+void minigame_open(int kind, int place);
+bool minigame_for_place(int place, bool open);
+void minigame_input(void);
+void minigame_top(void);
+void minigame_bottom(void);
+void minigame_leave(void);
+
 // Opzioni (START) e schede rapide (L+R tenuti): extra.c.
 void options_open(void);
+void news_on_exit(void);   // notifica del menu HOME con depositi pieni e cliente speciale
 void options_load(void);
 bool quick_active(void);
 void quick_input(void);

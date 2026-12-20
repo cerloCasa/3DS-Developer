@@ -3,7 +3,8 @@
 // La mappa e' fissa: i luoghi stanno su una griglia di 5 colonne, prima i campi, poi i
 // laboratori, poi i servizi, nell'ordine di luoghi.tsv. Se non entra nello schermo
 // scorre in verticale seguendo il cursore. La luce cambia con l'ora: alba, giorno,
-// tramonto e notte.
+// tramonto e notte. Con il 3D acceso edifici, lavoratori e fumetti si staccano un po'
+// dal terreno (parallasse fra i due occhi); nomi e intestazioni restano piatti.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "app.h"
 #include "story.h"
 #include "lang.h"
+#include "pixart.h"
 
 #define MAP_COLS 5
 #define TILE_W 70
@@ -52,6 +54,15 @@ static void layout(void) {
     M.ready = true;
 }
 
+// Spostamento orizzontale degli oggetti sollevati per l'occhio che si sta disegnando.
+static float g_eye;
+static bool g_eye_main = true; // solo il primo occhio fa avanzare lo scorrimento
+
+void map_set_eye(float shift, bool main_pass) {
+    g_eye = shift;
+    g_eye_main = main_pass;
+}
+
 // --- Cursore -------------------------------------------------------------------------
 
 void map_move_cursor(int dx, int dy) {
@@ -74,7 +85,21 @@ void map_move_cursor(int dx, int dy) {
 
 // --- Disegno -------------------------------------------------------------------------
 
+// Deposito: barretta in basso, piu' piena quanto piu' e' pieno.
+static void draw_fill(float x, float y, int p, const farm_place *fp) {
+    unsigned cap = farm_capacity(&A.f, &A.fd, p);
+    if (!cap) return;
+    float fill = (float)farm_stock_total(&fp->deposit) / (float)cap;
+    if (fill > 1) fill = 1;
+    draw_rect(x + 6, y + TILE_H - 6, TILE_W - 12, 3, C2D_Color32(0x5a, 0x3a, 0x20, 0xff));
+    draw_rect(x + 6, y + TILE_H - 6, (TILE_W - 12) * fill, 3, fill >= 1 ? COL_BERRY : COL_SUN);
+}
+
 static void draw_field(float x, float y, int p, const farm_place *fp) {
+    if (pixart_place(p, x + TILE_W / 2 - 18 + g_eye, y + 1, 36)) {
+        draw_fill(x, y, p, fp);
+        return;
+    }
     draw_rrect(x, y, TILE_W, TILE_H, 6, COL_SOIL);
     u32 crop = fp->choice >= 0 ? ui_cat_color(A.fd.res[fp->choice].cat) : COL_LEAF;
     if (A.fd.places[p].greenhouse) {
@@ -92,7 +117,16 @@ static void draw_field(float x, float y, int p, const farm_place *fp) {
     }
 }
 
-static void draw_building(float x, float y, u32 roof, const farm_place *fp) {
+static void draw_building(float x, float y, int p, u32 roof, const farm_place *fp) {
+    if (pixart_place(p, x + TILE_W / 2 - 18 + g_eye, y + 1, 36)) {
+        if (fp->broken) {
+            // Guasto: fumo grigio sopra il tetto.
+            for (int k = 0; k < 3; k++)
+                draw_rrect(x + TILE_W / 2 + 6 + k * 4 + g_eye * 1.3f, y + 2 - k * 3, 7, 6, 3, C2D_Color32(0x50, 0x50, 0x58, 0xd0));
+        }
+        draw_fill(x, y, p, fp);
+        return;
+    }
     draw_rect(x + 6, y + 16, TILE_W - 12, TILE_H - 16, COL_PAPER2);
     draw_rect(x + 6, y + 16, TILE_W - 12, 2, COL_WOOD2);
     draw_rrect(x + 2, y + 4, TILE_W - 4, 15, 4, roof);
@@ -109,16 +143,19 @@ static void draw_place(int p, float x, float y, bool cursor) {
     const farm_place *fp = &A.f.places[p];
     const fd_place *d = &A.fd.places[p];
     if (fp->owned) {
+        // Terreno: verde per i campi, sentiero per gli edifici.
+        draw_rrect(x, y, TILE_W, TILE_H, 6, d->kind == PLACE_FIELD ? COL_GRASS2 : COL_PATH);
         if (d->kind == PLACE_FIELD) draw_field(x, y, p, fp);
-        else draw_building(x, y, d->kind == PLACE_LAB ? COL_BERRY : COL_WATER, fp);
-        // Lavoratori: un pallino per ciascuno.
+        else draw_building(x, y, p, d->kind == PLACE_LAB ? COL_BERRY : COL_WATER, fp);
+        // Lavoratori: un pallino per ciascuno (sollevati come gli edifici).
+        float ex = x + g_eye * 1.5f;
         unsigned w = farm_place_workers(&A.f, p);
-        for (unsigned k = 0; k < w && k < 6; k++) draw_panel(x + 4 + k * 8, y + 2, 7, 7, 3.5f, COL_SUN, COL_INK, 1);
+        for (unsigned k = 0; k < w && k < 6; k++) draw_panel(ex + 4 + k * 8, y + 2, 7, 7, 3.5f, COL_SUN, COL_INK, 1);
         if (fp->level > 1) {
             char lv[8];
             snprintf(lv, sizeof(lv), "%u", fp->level);
-            draw_panel(x + TILE_W - 15, y + 2, 13, 13, 6.5f, COL_PAPER, COL_WOOD, 1);
-            draw_text(x + TILE_W - 8.5f, y + 2, 10, COL_INK, ALIGN_CENTER, 0, lv);
+            draw_panel(ex + TILE_W - 15, y + 2, 13, 13, 6.5f, COL_PAPER, COL_WOOD, 1);
+            draw_text(ex + TILE_W - 8.5f, y + 2, 10, COL_INK, ALIGN_CENTER, 0, lv);
         }
     } else {
         // Terreno in vendita: erba con un cartello.
@@ -133,7 +170,7 @@ static void draw_place(int p, float x, float y, bool cursor) {
     // Nome sotto.
     draw_text(x + TILE_W / 2, y + TILE_H + 1, 10, cursor ? COL_INK : COL_LEAF2, ALIGN_CENTER, TILE_W + GAP_X - 2,
               place_name(p));
-    if (fp->owned && place_needs_attention(p)) ui_bubble(x + TILE_W - 6, y + 2);
+    if (fp->owned && place_needs_attention(p)) ui_bubble(x + TILE_W - 6 + g_eye * 2, y + 2);
 }
 
 // Luce dell'ora: notte blu, alba e tramonto arancio.
@@ -160,8 +197,10 @@ void map_draw(bool cursor, int highlight) {
         if (want < 0) want = 0;
         if (want > M.h - view_h) want = M.h - view_h;
     }
-    M.scroll += (want - M.scroll) * 0.35f;
-    if (fabsf(want - M.scroll) < 0.5f) M.scroll = want;
+    if (g_eye_main) {
+        M.scroll += (want - M.scroll) * 0.35f;
+        if (fabsf(want - M.scroll) < 0.5f) M.scroll = want;
+    }
 
     draw_rect(0, 0, TOP_W, SCR_H, COL_GRASS);
     float oy = MAP_TOP - M.scroll;
