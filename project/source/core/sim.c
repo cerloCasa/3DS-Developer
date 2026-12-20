@@ -499,7 +499,9 @@ float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsign
 
 // --- Avanzamento -----------------------------------------------------------------------
 
+#ifndef DRAIN_PER_MIN
 #define DRAIN_PER_MIN (4.0f / 60.0f)
+#endif
 #define REST_PER_MIN (10.0f / 60.0f)
 #define EXP_PER_HOUR_PER_LEVEL 8u
 #define SALT_COLD 0x434F4C44u

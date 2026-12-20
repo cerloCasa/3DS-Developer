@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate, fase 9 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate, fase 9 in corso (blocco 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -334,6 +334,7 @@ I bonus di squadra si sommano fra loro, con un massimo di +30% per Pokémon.
 - Va da 0 a 100. Lavorando scende di 4 punti all'ora, a riposo in fattoria risale di 10 punti all'ora.
 - I Pokémon della banca arrivano sempre con l'energia piena.
 - Il cibo ridà subito energia (vedi la tabella "Cibo"). Alle **Terme** il riposo è 3 volte più veloce.
+- Un Pokémon che lavora sempre consuma circa 96 punti al giorno: senza cibo scende a 0 in un giorno e da lì produce al 25%. La **Fine giornata** e il comando **Dai a tutti gli stanchi** del Magazzino rifocillano chi è sotto il 50% fino all'80% (fase 9, blocco 3).
 
 ### Esperienza
 
@@ -691,6 +692,7 @@ L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si l
 ### Assegnazione automatica
 
 - Un pulsante nella sezione Fattoria assegna ogni Pokémon libero al posto dove dà più ₽ all'ora, calcolati con la formula della produzione e i prezzi base.
+- Un materiale che manca ai prossimi potenziamenti dei luoghi posseduti, o un suo ingrediente (il Minerale per i Lingotti, la Lana per la Stoffa), vale **×3**; nei laboratori conta il valore pieno del prodotto. Un laboratorio senza gli ingredienti per una partita vale 0. Così Fucina, Telaio e Vetreria non restano vuoti (fase 9, blocco 3).
 - Un posto si può **bloccare** con il lucchetto per escluderlo. Prima di applicare, un'anteprima mostra i cambiamenti e il guadagno previsto.
 - Rispetta i piani di turno: si può usare per riempire un piano.
 
@@ -795,7 +797,7 @@ L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si l
   1. raccoglie tutti i depositi;
   2. vende le **eccedenze** sopra una soglia scelta per ogni risorsa (per esempio "tieni 50 Bacche"), senza mai toccare quello che serve per ordini e contratti in corso;
   3. riempie le **code dei laboratori** con le ultime ricette usate, se ci sono gli ingredienti;
-  4. dà il **cibo preferito** ai Pokémon sotto il 30% di energia, se c'è in magazzino.
+  4. rifocilla i Pokémon sotto il **50%** di energia fino all'**80%**, con al massimo 4 cibi a testa: prima il cibo preferito, poi uno neutro, poi uno qualsiasi che non sia sgradito. Lo stesso passo è nel Magazzino come **Dai a tutti gli stanchi**.
 - Prima di applicare mostra un **riepilogo** con quanto si vende, i ₽ che si incassano e il cibo usato; ogni passo si può spegnere.
 
 ### Visualizzatore su PC
@@ -917,7 +919,7 @@ L'accelerometro va attivato con `HIDUSER_EnableAccelerometer`. Il microfono si l
 - **Assegnare un Pokémon**, in due modi:
   - **trascinandolo** col pennino o con A da una lista sotto i posti, come nella Pokébanca; durante il trascinamento ogni posto mostra la resa prevista;
   - **toccando un posto vuoto**: si apre una lista di Pokémon ordinata per **resa in quel posto**, con il migliore in cima.
-- **Magazzino**: **griglia di icone 24×24** con la quantità e filtri Grezze · Prodotti · Cibo · Strumenti · Decorazioni, e ordinamenti (vedi "Ordina magazzino"). Toccando un'icona si sceglie: vendi, usa (cibo), dai a un Pokémon (strumenti).
+- **Magazzino**: **griglia di icone 24×24** con la quantità e filtri Grezze · Prodotti · Cibo · Strumenti · Decorazioni, e ordinamenti (vedi "Ordina magazzino"). Toccando un'icona si sceglie: vendi, usa (cibo: al più stanco o **a tutti gli stanchi**), dai a un Pokémon (strumenti).
 - **Mercato**: lista delle risorse con il prezzo di oggi, una freccia rispetto al prezzo base e la domanda rimasta. Il grafico dei 7 giorni è sullo schermo superiore. I prezzi passati non si salvano: si ricalcolano dal seme della data.
 
 ### Stile
@@ -1605,6 +1607,52 @@ La fase 9 è divisa in quattro blocchi:
   - gli Attrezzi mancano sempre (servono a riparazioni e potenziamenti);
   - a livelli massimi i ₽ si accumulano (oltre 500.000) senza nulla da comprare, a parte lo sportello di cambio;
   - gli incassi "altro" danno picchi isolati molto alti.
+
+### Blocco 2: visualizzatore
+
+- **Uso**: `python tools/fattoria_viewer.py fattoria.pkf [-c farmsim.csv] [-o pagina.html]`, oppure solo con il CSV del simulatore. Legge una **copia** del salvataggio (controlla firma, lunghezza e CRC, non scrive mai) e i nomi dai TSV di `project/romfs/data`.
+- **Sezioni lette**: FARM, PLAC, STOR, MONS (solo i campi in testa al record, il resto si salta con la lunghezza), STAT, REGI, STRY, LGCY, TOWN, EVLG, TRNR. Le altre si saltano con la lunghezza della sezione: il visualizzatore regge le versioni future del formato.
+- **Pagina** (un solo file HTML, senza rete, tema chiaro e scuro): riepilogo; incassi degli ultimi 30 giorni per fonte (barre impilate con il dettaglio al passaggio e la tabella dei giorni); statistiche di sempre; luoghi; magazzino per stelle; Pokémon con energia, lavoro e strumento; Diario, titoli, registro dei mestieri e Pokémon del mese; registro degli eventi. Con il CSV: mediana di 28 giorni in Monete con la soglia di 100, incassi per fonte e ₽ in cassa giorno per giorno, tabella delle tappe.
+- Il visualizzatore ha mostrato subito il problema principale: a mezzanotte tutti i lavoratori avevano energia 0.
+
+### Blocco 3: ritocchi guidati dal simulatore
+
+- **Come si misura adesso**: `tests/farmsim_serie.sh` gioca **9 partite** (tre profili × tre date d'inizio: 1/3, 1/6 e 1/9/2027) di 365 giorni; `python tools/farmsim_riepilogo.py project/tests/sim` stampa le mediane. L'obiettivo si misura sulla **mediana di 28 giorni** dell'incasso, non più sulla media di 7: i premi una tantum degli obiettivi (526.300 ₽ in tutto, fino a 100.000 per "tutti i 34 luoghi") e i colpi di fortuna non la spostano. Una sola partita è troppo rumorosa: la stessa regola cambia il giorno delle 100 Monete anche di 100 giorni con un'altra data d'inizio.
+- **Cosa ha trovato il simulatore** (con il visualizzatore):
+  - **l'energia decide tutto**: un lavoratore consuma 96 punti al giorno e la Fine giornata dava un solo cibo a chi era sotto il 30%, quindi tutti lavoravano al 25%. Senza fatica le 100 Monete arrivano al giorno 36 invece che al 196 e l'incasso dell'anno raddoppia;
+  - **l'assegnazione automatica bloccava la crescita**: guardava solo i ₽ all'ora, e Fucina e Telaio rendono poco. Chi usa solo l'assegnazione automatica restava per sempre a livello 2 con 10 letti (Stoffa e Lingotti non arrivavano mai);
+  - il giocatore automatico teneva tutti i materiali di tutti i potenziamenti futuri, anche senza i ₽ per farli, e non vendeva niente (giorni a incasso zero all'inizio). Non è un difetto del gioco: ora tiene solo i materiali dei 3 potenziamenti più economici, come farebbe una persona;
+  - la Fucina sceglieva sempre i Lingotti (la mancanza più grande) e non faceva mai gli Attrezzi: ora il giocatore automatico preferisce una ricetta che può partire subito.
+- **Ritocchi del nucleo**:
+  - **Fine giornata**: rifocilla sotto il 50% fino all'80% con al massimo 4 cibi (prima: un cibo sotto il 30%); se manca il cibo preferito e quello neutro va bene qualsiasi cibo non sgradito (`EOD_FEED_BELOW`, `EOD_FEED_UPTO`, `EOD_FEED_MAX` in `endday.h`);
+  - **Magazzino**: nuovo comando **Dai a tutti gli stanchi** (`eod_feed`), per chi passa più volte al giorno;
+  - **assegnazione automatica**: materiali mancanti e loro ingredienti ×3, laboratori senza ingredienti a 0 (`AUTOASSIGN_NEED_MULT` in `autoassign.c`).
+- **Valori provati e lasciati com'erano**:
+  - fatica a 2 o 3 punti all'ora: con 2 le 100 Monete arrivano già al giorno 30–45, con i luoghi a livello 1–2 (troppo presto per "partita avanzata"); 3 non cambia nulla rispetto al rumore. Resta **4 all'ora**: il cibo diventa un vero costo di gestione (circa 2 cibi al giorno per Pokémon);
+  - premi della guida iniziale ×3: il primo mese non cambia in modo misurabile. Restano com'erano;
+  - letti (30 al massimo) e posti liberi: con 28 lavoratori l'obiettivo si supera, i posti in più servono a scegliere dove lavorare. Restano com'erano;
+  - ₽ che si accumulano a fine anno: sono la riserva per lo sportello di cambio (100 ₽ per Moneta), non un difetto.
+- **Il giocatore automatico** ora: dà da mangiare a ogni visita, fa produrre alla Cucina il cibo più economico (scorta di 3 a lavoratore), tiene i materiali dei 3 potenziamenti più economici, manda fino a 3 lavoratori nei laboratori dei materiali che mancano molto e una volta alla settimana rivede tutte le assegnazioni. Per i confronti: `FARMSIM_NOFOOD=1`, `FARMSIM_NOSTAFF=1`, `FARMSIM_NORESHUFFLE=1`.
+- **Misura dopo i ritocchi** (mediana di 9 partite, Monete al giorno come mediana di 28 giorni; fra parentesi il giorno più presto e più tardi fra le tre date):
+
+  | Profilo | Giorno 30 | Giorno 90 | Giorno 180 | Giorno 365 | 100 Monete al giorno | Livello medio a 365 | Lavoratori | Energia media |
+  |---|---|---|---|---|---|---|---|---|
+  | calmo (1 visita) | 7 | 41 | 100 | 163 | giorno 167 (156–186) | 5,0 | 28 | 56 |
+  | normale (3 visite) | 13 | 118 | 250 | 282 | giorno 83 (82–90) | 4,3 | 28 | 72 |
+  | assiduo (6 visite) | 13 | 117 | 213 | 302 | giorno 87 (71–100) | 4,2 | 28 | 70 |
+
+  Prima (blocco 1, media di 7 giorni, una sola partita): 100 Monete al giorno dal giorno 196–245 e 94–109 Monete a fine anno.
+- **Controprove** (stesse 9 partite, profilo normale):
+
+  | Variante | Giorno 90 | Giorno 365 | 100 Monete al giorno | Livello medio |
+  |---|---|---|---|---|
+  | tutto attivo | 118 | 282 | giorno 83 | 4,3 |
+  | senza cibo | 30 | 116 | giorno 252 | 4,2 |
+  | solo assegnazione automatica (nessuno spostamento a mano) | 32 | 128 | giorno 219 | 4,9 |
+  | solo assegnazione automatica, versione prima del blocco 3 | 21 | 31 | mai | 2,0 |
+
+- **Lettura**: chi gioca tre volte al giorno arriva a 100 Monete in circa 3 mesi, chi passa una volta la sera in 5–6 mesi; a un anno si sta fra 160 e 300 Monete al giorno, oltre il tetto di 300 Monete del 3DS solo per chi gioca molto. Il primo mese resta lento (5–15 Monete al giorno): è la fase in cui si comprano i primi luoghi. Le visite contano di più di prima (calmo 163, normale 282).
+- **Cose da controllare sul 3DS**: il comando "Dai a tutti gli stanchi" e il riepilogo della Fine giornata con più cibi a testa.
 
 ## Fasi
 

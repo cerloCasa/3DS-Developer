@@ -5163,6 +5163,80 @@ static void test_comfort(void) {
     CHECK(!r2.sold_units && !r2.queued, "la seconda volta non c'e' altro");
     eod_clear_keep(&g, R("bacche"));
     CHECK(!g.eod.surplus_n && eod_keep_index(&g, R("bacche")) < 0, "soglia tolta");
+    // Pasto per tutti (Fine giornata e Magazzino): sotto il 50% fino all'80%, al massimo 4
+    // cibi a testa, mai un cibo sgradito.
+    {
+        for (unsigned r = 0; r < FD.res_count; r++)
+            if (FD.res[r].cat == RES_FOOD) farm_stock_take(&g.stock, (int)r, farm_stock_count(&g.stock, (int)r));
+        for (unsigned i = 0; i < g.mon_count; i++) g.mons[i].energy = 60;
+        int juice = R("succo");
+        int mi = -1;
+        for (unsigned i = 0; i < g.mon_count && mi < 0; i++)
+            if (!farm_mon_is_egg(&g.mons[i]) && farm_disliked_flavor(&g.mons[i]) != FD.res[juice].flavor) mi = (int)i;
+        CHECK(mi >= 0, "un Pokemon a cui il Succo non dispiace");
+        if (mi >= 0) {
+            g.mons[mi].energy = 0;
+            farm_stock_add(&g.stock, juice, 1, 10);
+            eod_report fr;
+            memset(&fr, 0, sizeof(fr));
+            unsigned fed = eod_feed(&g, &FD, &fr);
+            uint32_t used = 10 - farm_stock_count(&g.stock, juice);
+            CHECK(fed == 1 && fr.fed == 1 && used >= 1 && used <= EOD_FEED_MAX &&
+                      (g.mons[mi].energy >= EOD_FEED_UPTO || used == EOD_FEED_MAX) && fr.food_n == 1 &&
+                      fr.food[0].qty == used,
+                  "nutrito fino all'80%% (%u Succhi, energia %.0f)", used, (double)g.mons[mi].energy);
+            unsigned others = 0;
+            for (unsigned i = 0; i < g.mon_count; i++) others += (int)i != mi && g.mons[i].energy != 60.0f;
+            CHECK(!others, "chi e' sopra il 50%% non mangia");
+            CHECK(eod_feed(&g, &FD, NULL) == 0, "la seconda volta nessuno");
+        }
+        int hi = -1;
+        for (unsigned i = 0; i < g.mon_count && hi < 0; i++)
+            if (!farm_mon_is_egg(&g.mons[i]) && farm_disliked_flavor(&g.mons[i]) != FLAVOR_NONE) hi = (int)i;
+        if (hi >= 0) {
+            int bad = -1;
+            for (unsigned r = 0; r < FD.res_count && bad < 0; r++)
+                if (FD.res[r].cat == RES_FOOD && FD.res[r].flavor == farm_disliked_flavor(&g.mons[hi])) bad = (int)r;
+            for (unsigned r = 0; r < FD.res_count; r++)
+                if (FD.res[r].cat == RES_FOOD) farm_stock_take(&g.stock, (int)r, farm_stock_count(&g.stock, (int)r));
+            for (unsigned i = 0; i < g.mon_count; i++) g.mons[i].energy = 60;
+            g.mons[hi].energy = 0;
+            if (bad >= 0) farm_stock_add(&g.stock, bad, 1, 5);
+            CHECK(bad < 0 || (eod_feed(&g, &FD, NULL) == 0 && g.mons[hi].energy == 0.0f), "il cibo sgradito non si da'");
+        }
+    }
+
+    // Assegnazione automatica e potenziamenti: un materiale che manca vale x3, anche come
+    // ingrediente; un laboratorio senza ingredienti vale 0.
+    {
+        int bosco = P("bosco"), miniera = P("miniera"), fucina = P("fucina");
+        g.places[bosco].owned = g.places[miniera].owned = g.places[fucina].owned = true;
+        g.places[orto].level = 2; // il prossimo potenziamento dell'Orto chiede Legna e Lingotti
+        farm_set_choice(&g, &FD, bosco, R("legna"));
+        farm_set_choice(&g, &FD, miniera, R("minerale"));
+        int ling = fd_recipe_find(&FD, fucina, R("lingotto"));
+        farm_set_choice(&g, &FD, fucina, ling);
+        const int mats[] = {R("legna"), R("minerale"), R("lingotto")};
+        for (unsigned k = 0; k < 3; k++) farm_stock_take(&g.stock, mats[k], farm_stock_count(&g.stock, mats[k]));
+        g.places[fucina].batch = false;
+        CHECK(autoassign_place_value(&g, &FD, fucina) == 0.0f, "Fucina senza ingredienti: vale 0");
+        float wood_short = autoassign_place_value(&g, &FD, bosco);
+        float ore_short = autoassign_place_value(&g, &FD, miniera);
+        farm_stock_add(&g.stock, R("minerale"), 1, 3);
+        farm_stock_add(&g.stock, R("legna"), 1, 1);
+        const fd_recipe *lr = &FD.recipes[ling];
+        float forge_short = autoassign_place_value(&g, &FD, fucina);
+        float gross = (float)FD.res[R("lingotto")].price * (float)lr->qty / lr->hours;
+        CHECK(fabsf(forge_short - gross * 3.0f) < 0.01f, "Lingotti che mancano: valore pieno x3 (%.1f)", (double)forge_short);
+        CHECK(fabsf(wood_short - (float)FD.res[R("legna")].price * 3.0f) < 0.01f, "Legna che manca: x3");
+        CHECK(fabsf(ore_short - (float)FD.res[R("minerale")].price * 3.0f) < 0.01f, "Minerale per i Lingotti: x3");
+        for (unsigned k = 0; k < 3; k++) farm_stock_add(&g.stock, mats[k], 1, 100000);
+        CHECK(autoassign_place_value(&g, &FD, bosco) == (float)FD.res[R("legna")].price &&
+                  autoassign_place_value(&g, &FD, miniera) == (float)FD.res[R("minerale")].price &&
+                  autoassign_place_value(&g, &FD, fucina) < forge_short,
+              "con il magazzino pieno tornano i valori normali");
+    }
+
     CHECK(!eod_set_keep(&g, &FD, R("amuleto"), 0) || market_sells(&FD, R("amuleto")), "solo risorse che si vendono");
     farm_free(&g);
 

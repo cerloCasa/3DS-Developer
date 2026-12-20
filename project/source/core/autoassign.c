@@ -4,7 +4,51 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "build.h"
 #include "sim.h"
+
+// Un materiale che manca ai prossimi potenziamenti dei luoghi posseduti vale di piu': se no
+// Fucina, Telaio e Vetreria (che rendono poco all'ora) restano vuoti e la fattoria non cresce.
+#define AUTOASSIGN_NEED_MULT 3.0f
+
+// Unita' di res che servono ai prossimi potenziamenti dei luoghi posseduti.
+static uint32_t upgrade_need(const farm *f, const farmdata *fd, int res) {
+    uint32_t need = 0;
+    for (unsigned p = 0; p < f->place_count; p++) {
+        if (!f->places[p].owned || f->places[p].level >= FD_MAX_LEVEL) continue;
+        const fd_upgrade *u = build_upgrade_needs(fd, (int)p, f->places[p].level + 1u);
+        for (unsigned k = 0; u && k < u->n; k++)
+            if (u->res[k] == res) need += u->qty[k];
+    }
+    return need;
+}
+
+// Manca res a un potenziamento, o manca come ingrediente di un materiale che manca
+// (un passo solo: il minerale per i lingotti, la lana per la stoffa)?
+static bool material_missing(const farm *f, const farmdata *fd, int res) {
+    uint32_t have = farm_stock_count(&f->stock, res);
+    uint32_t need = upgrade_need(f, fd, res);
+    if (need > have) return true;
+    for (unsigned c = 0; c < fd->recipe_count; c++) {
+        const fd_recipe *r = &fd->recipes[c];
+        if (r->secret >= 0 || !f->places[r->place].owned) continue;
+        for (unsigned i = 0; i < r->n_in; i++) {
+            if (r->in[i].res != res) continue;
+            uint32_t pn = upgrade_need(f, fd, r->product), ph = farm_stock_count(&f->stock, r->product);
+            if (pn <= ph) continue;
+            uint32_t batches = (pn - ph + (r->qty ? r->qty : 1) - 1) / (r->qty ? r->qty : 1);
+            need += batches * r->in[i].qty;
+        }
+    }
+    return need > have;
+}
+
+// Ci sono gli ingredienti per almeno una partita (se no chi ci lavora sta fermo)?
+static bool has_batch(const farm *f, const fd_recipe *r) {
+    for (unsigned i = 0; i < r->n_in; i++)
+        if (farm_stock_count(&f->stock, r->in[i].res) < r->in[i].qty) return false;
+    return true;
+}
 
 bool farm_slot_locked(const farm *f, int place, unsigned slot) {
     return place >= 0 && (unsigned)place < f->place_count && slot < 8 && (f->places[place].locked >> slot & 1);
@@ -21,12 +65,18 @@ float autoassign_place_value(const farm *f, const farmdata *fd, int place) {
     const fd_place *pd = &fd->places[place];
     int choice = f->places[place].choice;
     if (choice < 0) return 0.0f;
-    if (pd->kind == PLACE_FIELD) return (float)fd->res[choice].price;
+    if (pd->kind == PLACE_FIELD) {
+        float v = (float)fd->res[choice].price;
+        return material_missing(f, fd, choice) ? v * AUTOASSIGN_NEED_MULT : v;
+    }
     if (pd->kind != PLACE_LAB) return 0.0f;
     const fd_recipe *r = &fd->recipes[choice];
     if (fd->res[r->product].cat == RES_POKEMON || r->hours <= 0.0f) return 0.0f;
-    float net = (float)fd->res[r->product].price * (float)r->qty;
+    if (!f->places[place].batch && !has_batch(f, r)) return 0.0f; // nessuna partita avviata o possibile
+    float gross = (float)fd->res[r->product].price * (float)r->qty, net = gross;
     for (unsigned i = 0; i < r->n_in; i++) net -= (float)fd->res[r->in[i].res].price * (float)r->in[i].qty;
+    // Per un materiale che manca conta quanto vale, non quanto ci si guadagna rivendendolo.
+    if (material_missing(f, fd, r->product)) return gross * AUTOASSIGN_NEED_MULT / r->hours;
     return net > 0.0f ? net / r->hours : 0.0f;
 }
 

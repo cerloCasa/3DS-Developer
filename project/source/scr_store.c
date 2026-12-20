@@ -5,6 +5,7 @@
 
 #include "app.h"
 #include "build.h"
+#include "endday.h"
 #include "lang.h"
 #include "lists.h"
 #include "market.h"
@@ -90,6 +91,21 @@ static void feed_tired(int res) {
     }
 }
 
+// Tutti i Pokemon stanchi, con il cibo che piace a ciascuno (come la Fine giornata).
+static void feed_all(void) {
+    eod_report r;
+    memset(&r, 0, sizeof(r));
+    unsigned fed = eod_feed(&A.f, &A.fd, &r);
+    if (!fed) {
+        ui_toast("%s", T("store.feed_none"));
+        return;
+    }
+    unsigned food = 0;
+    for (unsigned k = 0; k < r.food_n; k++) food += r.food[k].qty;
+    ui_toast(T("store.fed_all"), fed, food);
+    app_changed(false);
+}
+
 // Consumabile: si sceglie il luogo fra quelli dove vale.
 static int g_use_places[UI_MENU_MAX];
 static void use_done(int choice, void *ctx) {
@@ -121,7 +137,7 @@ static void use_on_place(int res) {
     ui_menu(T("store.use_where"), items, n, NULL, use_done, (void *)(intptr_t)res);
 }
 
-enum { ACT_SELL1, ACT_SELL10, ACT_SELLALL, ACT_FEED, ACT_USE, ACT_COUNT };
+enum { ACT_SELL1, ACT_SELL10, ACT_SELLALL, ACT_FEED, ACT_FEEDALL, ACT_USE, ACT_COUNT };
 static void action_done(int choice, void *ctx) {
     int res = (int)(intptr_t)ctx;
     uint32_t have = farm_stock_count(&A.f.stock, res);
@@ -130,6 +146,7 @@ static void action_done(int choice, void *ctx) {
     case ACT_SELL10: sell(res, have < 10 ? have : 10); break;
     case ACT_SELLALL: sell(res, have); break;
     case ACT_FEED: feed_tired(res); break;
+    case ACT_FEEDALL: feed_all(); break;
     case ACT_USE: use_on_place(res); break;
     default: break;
     }
@@ -151,9 +168,9 @@ void store_actions(int res) {
     snprintf(s10, sizeof(s10), T("store.sell_n"), (unsigned)ten, money);
     ui_money(money, sizeof(money), (int64_t)market_quote(&A.f, &A.fd, res, 1, have, A.f.last_seen));
     snprintf(sall, sizeof(sall), T("store.sell_all"), (unsigned)have, money);
-    const char *items[ACT_COUNT] = {s1, s10, sall, T("store.feed"), T("store.use")};
+    const char *items[ACT_COUNT] = {s1, s10, sall, T("store.feed"), T("store.feed_all"), T("store.use")};
     bool en[ACT_COUNT] = {sells && have >= 1, sells && have >= 2, sells && have > 10, r->cat == RES_FOOD,
-                          r->cat == RES_CONSUMABLE};
+                          r->cat == RES_FOOD, r->cat == RES_CONSUMABLE};
     ui_menu(res_name(res), items, ACT_COUNT, en, action_done, (void *)(intptr_t)res);
 }
 

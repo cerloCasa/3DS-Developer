@@ -7,7 +7,8 @@
 //   3. vende le eccedenze sopra la soglia scelta per ogni risorsa (solo quelle con una
 //      soglia), senza toccare cio' che serve a ordini, contratto, opera in corso e
 //      laboratori;
-//   4. da' il cibo preferito (o uno neutro) ai Pokemon sotto il 30% di energia.
+//   4. rifocilla i Pokemon sotto il 50% di energia fino all'80% (al massimo 4 cibi a testa):
+//      prima il cibo preferito, poi uno neutro, poi uno qualsiasi che non sia sgradito.
 // L'anteprima fa la stessa cosa su una copia della partita.
 #pragma once
 
@@ -18,7 +19,9 @@
 #include "farmdata.h"
 #include "gamedata.h"
 
-#define EOD_FEED_BELOW 30.0f
+#define EOD_FEED_BELOW 50.0f   // si nutre chi e' sotto questa energia...
+#define EOD_FEED_UPTO 80.0f    // ...finche' non arriva qui
+#define EOD_FEED_MAX 4         // cibi al massimo per Pokemon
 #define EOD_LINES 24
 
 typedef struct {
@@ -49,3 +52,7 @@ int eod_keep_index(const farm *f, int res); // -1 = nessuna soglia
 void eod_run(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, unsigned steps, eod_report *r);
 // Anteprima su una copia: la partita non cambia. false se la copia non riesce.
 bool eod_preview(const farm *f, const farmdata *fd, const gamedata *gd, int64_t now, unsigned steps, eod_report *r);
+
+// Solo il passo 4 (anche dal Magazzino: "Dai a tutti gli stanchi"). Restituisce i Pokemon
+// nutriti; in r (puo' essere NULL) aggiunge fed e il cibo usato.
+unsigned eod_feed(farm *f, const farmdata *fd, eod_report *r);
