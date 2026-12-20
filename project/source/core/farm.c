@@ -388,9 +388,9 @@ void farm_unassign(farm *f, unsigned mon) {
     f->mons[mon].slot = 0;
 }
 
-bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
+bool farm_choice_ok(const farm *f, const farmdata *fd, int place, int choice) {
     if (place < 0 || (unsigned)place >= f->place_count) return false;
-    farm_place *p = &f->places[place];
+    const farm_place *p = &f->places[place];
     const fd_place *fp = &fd->places[place];
     if (fp->kind == PLACE_FIELD) {
         if (choice < 0 || (unsigned)choice >= fd->res_count) return false;
@@ -398,30 +398,36 @@ bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
         if (fp->greenhouse) {
             // Serra: una risorsa di un altro campo gia' comprato, sbloccata dal livello di quel campo.
             if (r->cat != RES_RAW || r->place < 0 || r->place == place || fd->places[r->place].greenhouse) return false;
-            if (!f->places[r->place].owned || r->level > f->places[r->place].level) return false;
-        } else if (r->place != place || r->level > p->level) {
-            return false;
+            return f->places[r->place].owned && r->level <= f->places[r->place].level;
         }
-        if (p->choice != choice) p->acc = 0;
-    } else if (fp->kind == PLACE_LAB) {
+        return r->place == place && r->level <= p->level;
+    }
+    if (fp->kind == PLACE_LAB) {
         if (choice < 0 || (unsigned)choice >= fd->recipe_count) return false;
         const fd_recipe *r = &fd->recipes[choice];
         if (r->place != place || r->level > p->level) return false;
         if (r->secret >= 0 && !(f->secrets_known >> r->secret & 1)) return false; // segreta, non ancora scoperta
         if (!strcmp(fd->res[r->product].key, "amuleto") && (!f->legacy.refounds || f->legacy.charm))
             return false; // Amuleto cromatico: dopo la prima Rifondazione, uno solo
-        if (p->choice != choice && p->batch && p->choice >= 0) {
-            // Ricetta cambiata a meta': gli ingredienti tornano in magazzino.
-            const fd_recipe *old = &fd->recipes[p->choice];
-            // Tornano con le stelle medie della partita (arrotondate per difetto: non si guadagna).
-            unsigned st = p->batch_stars ? p->batch_stars : 1;
-            for (unsigned i = 0; i < old->n_in; i++) farm_stock_add(&f->stock, old->in[i].res, st, old->in[i].qty);
-            p->batch = false;
-            p->batch_stars = 0;
-            p->progress = 0;
-        }
-    } else {
-        return false;
+        return true;
+    }
+    return false;
+}
+
+bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice) {
+    if (!farm_choice_ok(f, fd, place, choice)) return false;
+    farm_place *p = &f->places[place];
+    if (fd->places[place].kind == PLACE_FIELD) {
+        if (p->choice != choice) p->acc = 0;
+    } else if (p->choice != choice && p->batch && p->choice >= 0) {
+        // Ricetta cambiata a meta': gli ingredienti tornano in magazzino.
+        const fd_recipe *old = &fd->recipes[p->choice];
+        // Tornano con le stelle medie della partita (arrotondate per difetto: non si guadagna).
+        unsigned st = p->batch_stars ? p->batch_stars : 1;
+        for (unsigned i = 0; i < old->n_in; i++) farm_stock_add(&f->stock, old->in[i].res, st, old->in[i].qty);
+        p->batch = false;
+        p->batch_stars = 0;
+        p->progress = 0;
     }
     p->choice = (int16_t)choice;
     return true;

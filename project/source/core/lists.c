@@ -51,6 +51,24 @@ static int cmp_mon(const void *a, const void *b) {
     return x->idx < y->idx ? -1 : x->idx > y->idx;
 }
 
+float monlist_rate_in(farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int place, int64_t now) {
+    if (mon >= f->mon_count || place < 0 || (unsigned)place >= f->place_count) return 0;
+    farm_mon *m = &f->mons[mon];
+    if (m->place == place) return sim_mon_rate(f, fd, gd, mon, now);
+    // Resa se lavorasse nel luogo, nel primo posto (come durante il trascinamento).
+    int16_t op = m->place;
+    uint8_t os = m->slot;
+    int8_t trip = m->trip;
+    m->place = (int16_t)place;
+    m->slot = 0;
+    m->trip = -1;
+    float r = sim_mon_rate(f, fd, gd, mon, now);
+    m->place = op;
+    m->slot = os;
+    m->trip = trip;
+    return r;
+}
+
 unsigned monlist_build(farm *f, const farmdata *fd, const gamedata *gd, const monlist_filter *flt, monlist_sort sort,
                        int place, bool favorites_first, int64_t now, uint16_t *out, unsigned max) {
     mon_key *v = calloc(f->mon_count + 1, sizeof(*v));
@@ -62,19 +80,7 @@ unsigned monlist_build(farm *f, const farmdata *fd, const gamedata *gd, const mo
         float key = 0.0f;
         switch (sort) {
         case MON_SORT_RATE:
-            // Resa se lavorasse nel luogo, nel primo posto (come durante il trascinamento).
-            if (place >= 0 && (unsigned)place < f->place_count && !farm_mon_is_egg(m)) {
-                int16_t op = m->place;
-                uint8_t os = m->slot;
-                int8_t trip = m->trip;
-                m->place = (int16_t)place;
-                m->slot = 0;
-                m->trip = -1;
-                key = sim_mon_rate(f, fd, gd, i, now);
-                m->place = op;
-                m->slot = os;
-                m->trip = trip;
-            }
+            if (!farm_mon_is_egg(m)) key = monlist_rate_in(f, fd, gd, i, place, now);
             break;
         case MON_SORT_LEVEL: key = (float)m->level; break;
         case MON_SORT_JOB:

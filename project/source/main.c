@@ -1,293 +1,275 @@
-// Pokefattoria - prototipo della fase 1 (vedi ROADMAP.md, "Fasi").
+// Pokefattoria - app per 3DS (fase 8, blocchi 2 e 3: base dell'app e sezioni).
 //
-// Prova sul 3DS i rischi tecnici del progetto prima di scrivere il gioco:
-//   - profilo del 3DS (nome, compleanno, lingua) con cfg:u;
-//   - accelerometro, per "Scuoti l'albero";
-//   - microfono, per "Soffia sul mulino" e "Spegni l'incendio";
-//   - notifiche del menu HOME con news:s, da .cia con Luma3DS;
-//   - lettura, solo in lettura, di banca.pkb e delle Monete di gioco.
+// All'avvio legge i dati dalla romfs, la ROM di Unbound se c'e' (sprite e pensione) e
+// la partita da sdmc:/3ds/pokefattoria/fattoria.pkf, o ne crea una nuova. Poi a ogni
+// fotogramma porta la simulazione all'ora del 3DS, minuto per minuto, e salva:
+// qualche secondo dopo ogni azione, ogni minuto mentre la fattoria lavora, e sempre
+// all'uscita, prima della sospensione e prima dello spegnimento dello schermo.
 //
-// Nulla viene scritto: ne' la banca, ne' le Monete, ne' altri file sulla SD.
-//
-// Comandi:
-//   X       invia una notifica di prova al menu HOME
-//   A       (tenuto) riempie il mulino come il soffio, per chi non puo' soffiare
-//   Y       azzera i due misuratori
-//   START   esci
+// Comandi della home: croce = cursore sulla mappa, A = apri il luogo, X = raccogli
+// tutto, L/R + Y = pulsanti del menu (o il pennino), START = salva ed esci.
 #include <3ds.h>
 #include <citro2d.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-#include "bank.h"
+#include "app.h"
 #include "draw.h"
+#include "lang.h"
 #include "library.h"
-#include "playcoins.h"
 #include "probe.h"
+#include "story.h"
 
-#define TOP_W 400
-#define BOT_W 320
-#define SCR_H 240
+#define SAVE_EVERY_MS 60000     // mentre la simulazione avanza
+#define CATCHUP_NOTICE 30       // minuti di assenza oltre i quali si mostra "Calcolo..."
 
-// Legno e carta: palette provvisoria, la grafica vera arriva nella fase 8.
-#define COL_WOOD    C2D_Color32(0x6e, 0x47, 0x26, 0xff)
-#define COL_WOOD2   C2D_Color32(0x9a, 0x6a, 0x3f, 0xff)
-#define COL_PAPER   C2D_Color32(0xff, 0xf8, 0xec, 0xff)
-#define COL_INK     C2D_Color32(0x2b, 0x21, 0x18, 0xff)
-#define COL_INK2    C2D_Color32(0x6b, 0x5a, 0x4a, 0xff)
-#define COL_LEAF    C2D_Color32(0x3f, 0xae, 0x5a, 0xff)
-#define COL_BERRY   C2D_Color32(0xe2, 0x45, 0x6a, 0xff)
-#define COL_SUN     C2D_Color32(0xf2, 0xb7, 0x05, 0xff)
-#define COL_TRACK   C2D_Color32(0xe8, 0xdc, 0xc6, 0xff)
+static C3D_RenderTarget *g_top, *g_bot;
 
-typedef enum { ST_OK, ST_WARN, ST_FAIL } status_t;
+// --- Avvio ------------------------------------------------------------------------
 
-static struct {
-    probe_profile prof;
-    probe_accel accel;
-    probe_mic mic;
-    probe_news news;
-    bool is_cia;
-
-    status_t bank_st;
-    char bank_msg[96];
-    status_t coins_st;
-    char coins_msg[96];
-
-    float tree;  // "Scuoti l'albero", 0..1
-    float mill;  // "Soffia sul mulino", 0..1
-    char toast[120];
-    u64 toast_until;
-} P;
-
-static const char *const LANG_NAMES[] = {"giapponese", "inglese", "francese", "tedesco", "italiano", "spagnolo",
-                                         "cinese semplificato", "coreano", "olandese", "portoghese", "russo",
-                                         "cinese tradizionale"};
-
-static void toast(const char *msg) {
-    snprintf(P.toast, sizeof(P.toast), "%s", msg);
-    P.toast_until = osGetTime() + 3500;
+static void frame_message(const char *msg) {
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    draw_frame_begin();
+    C2D_TargetClear(g_top, COL_WOOD);
+    C2D_SceneBegin(g_top);
+    ui_wood_bg();
+    ui_paper(40, 80, TOP_W - 80, 80);
+    ui_text_wrap(56, 96, TOP_W - 112, 13, COL_INK, msg);
+    C2D_TargetClear(g_bot, COL_WOOD);
+    C2D_SceneBegin(g_bot);
+    ui_wood_bg();
+    C3D_FrameEnd(0);
 }
 
-static bool file_exists(const char *path) {
-    struct stat st;
-    return stat(path, &st) == 0;
+// ROM di Unbound accanto a un salvataggio: serve per sprite, mosse e pensione.
+static void open_rom(void) {
+    static library lib;
+    library_scan(&lib);
+    for (unsigned i = 0; i < lib.count && !A.has_rom; i++) {
+        const save_entry *e = &lib.items[i];
+        if (!e->rom_ok || e->game != GAME_UNBOUND) continue;
+        if (!gbarom_open(&A.rom, e->rom_path)) continue;
+        if (farmrom_load(&A.fr, &A.rom, &A.gd)) {
+            A.has_rom = true;
+            A.fd.rom = &A.fr;
+            draw_set_rom(&A.rom);
+        } else {
+            gbarom_close(&A.rom);
+        }
+    }
 }
 
-// Banca della Pokebanca, solo in lettura: stesso controllo che fara' la fattoria
-// prima di ogni scambio (journal in corso, firma, versione e CRC).
-static void check_bank(void) {
-    if (file_exists(JOURNAL_PATH) || file_exists(SHOP_JOURNAL_PATH)) {
-        P.bank_st = ST_WARN;
-        snprintf(P.bank_msg, sizeof(P.bank_msg), "Pokébanca a metà di un'operazione: aprila prima");
+static void mkdirs(void) {
+    mkdir("sdmc:/3ds", 0777);
+    mkdir(FARM_DIR, 0777);
+}
+
+static void load_farm(const probe_profile *prof) {
+    int64_t now = sim_minutes_from_3ds_ms(osGetTime());
+    farm_status st = farm_load(&A.f, &A.fd, FARM_PATH);
+    if (st == FARM_NEW) {
+        if (!farm_new(&A.f, &A.fd, &A.gd, now)) {
+            snprintf(A.error, sizeof(A.error), "%s", T("err.new"));
+            return;
+        }
+        A.farm_ok = true;
+        A.dirty = true;
+        ui_toast("%s", T("app.welcome"));
+    } else if (st == FARM_OK) {
+        A.farm_ok = true;
+    } else {
+        // File danneggiato o di una versione piu' nuova: si mostra l'errore e non si scrive.
+        snprintf(A.error, sizeof(A.error), "%s\n(%s)", T(st == FARM_ERR_VERSION ? "err.version" : "err.corrupt"),
+                 farm_status_str(st));
+        A.read_only = true;
         return;
     }
-    bank b;
-    memset(&b, 0, sizeof(b));
-    bank_status bs = bank_load(&b, BANK_PATH);
-    switch (bs) {
-    case BANK_OK:
-        P.bank_st = ST_OK;
-        snprintf(P.bank_msg, sizeof(P.bank_msg), "%u box, %u Pokémon", b.box_count, bank_total(&b));
-        break;
-    case BANK_NEW:
-        P.bank_st = ST_WARN;
-        snprintf(P.bank_msg, sizeof(P.bank_msg), "banca.pkb assente: solo Pokémon interni");
-        break;
-    case BANK_ERR_CORRUPT:
-        P.bank_st = ST_FAIL;
-        snprintf(P.bank_msg, sizeof(P.bank_msg), "banca.pkb danneggiata: non si tocca");
-        break;
-    default:
-        P.bank_st = ST_FAIL;
-        snprintf(P.bank_msg, sizeof(P.bank_msg), "banca.pkb non leggibile");
-        break;
-    }
-    bank_free(&b);
-}
-
-static void check_coins(void) {
-    wallet w;
-    uint16_t coins = 0;
-    if (playcoins_open(&w) && wallet_read(&w, &coins)) {
-        P.coins_st = ST_OK;
-        snprintf(P.coins_msg, sizeof(P.coins_msg), "%u Monete di gioco", coins);
-    } else {
-        P.coins_st = ST_FAIL;
-        snprintf(P.coins_msg, sizeof(P.coins_msg), "gamecoin.dat non accessibile");
-    }
-    playcoins_close();
-}
-
-static void send_test_notification(void) {
-    char msg[256];
-    if (P.prof.ok)
-        snprintf(msg, sizeof(msg),
-                 "Ciao %s! Questa è una notifica di prova della Pokéfattoria.\n"
-                 "Più avanti qui leggerai quando i depositi saranno pieni.",
-                 P.prof.name);
-    else
-        snprintf(msg, sizeof(msg), "Questa è una notifica di prova della Pokéfattoria.");
-    if (probe_news_send(&P.news, "Pokéfattoria", msg)) toast("Notifica inviata: guarda nel menu HOME");
-    else {
-        char t[80];
-        snprintf(t, sizeof(t), "Notifica rifiutata (0x%08lX)", (unsigned long)P.news.rc_last);
-        toast(t);
+    // Profilo del 3DS: nome e compleanno per la Storia.
+    if (prof->ok || prof->birthday_ok) {
+        if (story_set_profile(&A.f, prof->ok ? prof->name : "", prof->birthday_ok ? prof->month : 0,
+                              prof->birthday_ok ? prof->day : 0))
+            A.dirty = true;
     }
 }
 
-// --- Disegno --------------------------------------------------------------------
+// --- Simulazione --------------------------------------------------------------------
 
-static u32 status_color(status_t s) {
-    return s == ST_OK ? COL_LEAF : s == ST_WARN ? COL_SUN : COL_BERRY;
+static void report_toasts(const sim_report *r) {
+    if (r->orders_new) ui_toast(T("toast.orders"), (unsigned)r->orders_new);
+    if (r->hatched) ui_toast(T("toast.hatched"), (unsigned)r->hatched);
+    if (r->incident_total) ui_toast(T("toast.incidents"), (unsigned)r->incident_total);
+    if (r->levelups) ui_toast(T("toast.levelups"), (unsigned)r->levelups);
+    if (r->full_places) ui_toast("%s", T("toast.full"));
 }
 
-static void row(float y, status_t st, const char *label, const char *value) {
-    draw_rrect(14, y + 4, 10, 10, 5, status_color(st));
-    draw_text(32, y, 12, COL_INK, ALIGN_LEFT, 0, label);
-    draw_text(150, y, 12, COL_INK2, ALIGN_LEFT, 236, value);
-}
+static u64 g_last_sim_save;
 
-static void gauge(float x, float y, float w, const char *label, float v, u32 color) {
-    draw_text(x, y, 12, COL_INK, ALIGN_LEFT, 0, label);
-    draw_rrect(x, y + 18, w, 14, 7, COL_TRACK);
-    if (v > 0.02f) draw_rrect(x, y + 18, w * (v > 1 ? 1 : v), 14, 7, color);
-}
-
-static void render_top(C3D_RenderTarget *t) {
-    C2D_TargetClear(t, COL_WOOD);
-    C2D_SceneBegin(t);
-    draw_gradient_v(0, 0, TOP_W, 26, COL_WOOD2, COL_WOOD);
-    draw_text(TOP_W / 2, 5, 14, COL_PAPER, ALIGN_CENTER, 0, "Pokéfattoria · prototipo fase 1");
-    draw_panel(6, 32, TOP_W - 12, SCR_H - 38, 10, COL_PAPER, COL_WOOD2, 2);
-
-    char buf[96];
-    float y = 42;
-    // Profilo
-    if (P.prof.ok) snprintf(buf, sizeof(buf), "%s", P.prof.name);
-    else snprintf(buf, sizeof(buf), "non leggibile (0x%08lX)", (unsigned long)P.prof.rc);
-    row(y, P.prof.ok ? ST_OK : ST_FAIL, "Nome del 3DS", buf);
-    y += 20;
-    if (P.prof.birthday_ok) snprintf(buf, sizeof(buf), "%u/%u", P.prof.day, P.prof.month);
-    else snprintf(buf, sizeof(buf), "non impostato: si userà la fondazione");
-    row(y, P.prof.birthday_ok ? ST_OK : ST_WARN, "Compleanno", buf);
-    y += 20;
-    if (P.prof.lang_ok && P.prof.language < sizeof(LANG_NAMES) / sizeof(LANG_NAMES[0]))
-        snprintf(buf, sizeof(buf), "%s → testi in %s", LANG_NAMES[P.prof.language],
-                 P.prof.language == CFG_LANGUAGE_IT ? "italiano" : "inglese");
-    else snprintf(buf, sizeof(buf), "non leggibile");
-    row(y, P.prof.lang_ok ? ST_OK : ST_FAIL, "Lingua", buf);
-    y += 20;
-
-    // Servizi
-    if (P.news.on)
-        snprintf(buf, sizeof(buf), "%d inviate, %lu nel sistema%s", P.news.sent, (unsigned long)P.news.total,
-                 P.news.rc_last ? " · ultimo errore" : "");
-    else snprintf(buf, sizeof(buf), "servizio non disponibile (0x%08lX)", (unsigned long)P.news.rc_init);
-    row(y, !P.news.on ? ST_FAIL : P.news.rc_last ? ST_WARN : P.news.sent ? ST_OK : ST_WARN, "Notifiche", buf);
-    y += 20;
-    if (P.accel.on) snprintf(buf, sizeof(buf), "x %d · y %d · z %d", P.accel.last.x, P.accel.last.y, P.accel.last.z);
-    else snprintf(buf, sizeof(buf), "non attivo (0x%08lX)", (unsigned long)P.accel.rc);
-    row(y, P.accel.on ? ST_OK : ST_FAIL, "Accelerometro", buf);
-    y += 20;
-    if (P.mic.on) snprintf(buf, sizeof(buf), "volume %d%%", (int)(P.mic.level * 100));
-    else snprintf(buf, sizeof(buf), "non attivo (0x%08lX)", (unsigned long)P.mic.rc);
-    row(y, P.mic.on ? ST_OK : ST_FAIL, "Microfono", buf);
-    y += 20;
-
-    // Collegamenti
-    row(y, P.bank_st, "Pokébanca", P.bank_msg);
-    y += 20;
-    row(y, P.coins_st, "Monete di gioco", P.coins_msg);
-    y += 20;
-    row(y, P.is_cia ? ST_OK : ST_WARN, "Avvio", P.is_cia ? "da .cia" : "da .3dsx: le notifiche vanno provate dal .cia");
-
-    if (P.toast[0] && osGetTime() < P.toast_until) {
-        draw_rrect(20, SCR_H - 30, TOP_W - 40, 22, 11, COL_INK);
-        draw_text(TOP_W / 2, SCR_H - 27, 12, COL_PAPER, ALIGN_CENTER, TOP_W - 60, P.toast);
+static void tick(bool first) {
+    if (!A.farm_ok || A.read_only) return;
+    A.now = sim_minutes_from_3ds_ms(osGetTime());
+    if (A.now > A.f.last_seen) {
+        int64_t away = A.now - A.f.last_seen;
+        if (first && away > CATCHUP_NOTICE) frame_message(T("app.catchup"));
+        sim_report rep;
+        sim_advance(&A.f, &A.fd, &A.gd, A.now, &rep);
+        if (first && away > CATCHUP_NOTICE) {
+            ui_toast(T("app.away"), (unsigned)(away / 60), (unsigned)(away % 60));
+        }
+        report_toasts(&rep);
+        A.dirty = true;
+        u64 t = osGetTime();
+        if (!A.save_at && t - g_last_sim_save > SAVE_EVERY_MS) A.save_at = t;
+    }
+    sim_date_from_minutes(A.f.last_seen, &A.date);
+    if (A.save_at && osGetTime() >= A.save_at) {
+        app_save_now();
+        g_last_sim_save = osGetTime();
     }
 }
 
-static void render_bottom(C3D_RenderTarget *t) {
-    C2D_TargetClear(t, COL_WOOD);
-    C2D_SceneBegin(t);
-    draw_panel(6, 6, BOT_W - 12, SCR_H - 12, 10, COL_PAPER, COL_WOOD2, 2);
+static aptHookCookie g_hook;
+static void on_apt(APT_HookType type, void *param) {
+    (void)param;
+    if (type == APTHOOK_ONSUSPEND || type == APTHOOK_ONSLEEP || type == APTHOOK_ONEXIT) app_save_now();
+}
 
-    gauge(18, 16, BOT_W - 36, "Scuoti l'albero: scuoti il 3DS", P.tree, COL_BERRY);
-    gauge(18, 60, BOT_W - 36, "Soffia sul mulino: soffia o tieni " GLYPH_A, P.mill, COL_LEAF);
-    char buf[48];
-    snprintf(buf, sizeof(buf), "Scuotimento %d%%", (int)(P.accel.shake * 100));
-    draw_text(18, 98, 11, COL_INK2, ALIGN_LEFT, 0, buf);
-    snprintf(buf, sizeof(buf), "Soffio %d%%", (int)(P.mic.level * 100));
-    draw_text(BOT_W - 18, 98, 11, COL_INK2, ALIGN_RIGHT, 0, buf);
+// --- Schermate ----------------------------------------------------------------------
 
-    // Pulsante della notifica, anche col pennino.
-    draw_panel(40, 128, BOT_W - 80, 40, 10, COL_WOOD2, COL_WOOD, 2);
-    draw_text(BOT_W / 2, 139, 14, COL_PAPER, ALIGN_CENTER, 0, GLYPH_X " Invia una notifica di prova");
+static void screen_input(void) {
+    switch (A.scr) {
+    case SCR_HOME: home_input(); break;
+    case SCR_FARM: farm_input(); break;
+    case SCR_PLACE: place_input(); break;
+    case SCR_PICK: pick_input(); break;
+    case SCR_STORE: store_input(); break;
+    case SCR_MARKET: market_input(); break;
+    case SCR_ORDERS: orders_input(); break;
+    case SCR_MAIL: mail_input(); break;
+    default: break;
+    }
+}
 
-    draw_text(BOT_W / 2, 186, 11, COL_INK2, ALIGN_CENTER, 280, GLYPH_Y " azzera i misuratori · START esci");
-    draw_text(BOT_W / 2, 204, 11, COL_INK2, ALIGN_CENTER, 280, "Nessun file viene modificato.");
+static void screen_top(void) {
+    switch (A.scr) {
+    case SCR_PLACE: place_top(); break;
+    case SCR_PICK: pick_top(); break;
+    case SCR_STORE: store_top(); break;
+    case SCR_MARKET: market_top(); break;
+    case SCR_ORDERS: orders_top(); break;
+    case SCR_MAIL: mail_top(); break;
+    default: map_draw(A.scr == SCR_HOME || A.scr == SCR_FARM, -1); break;
+    }
+}
+
+static void screen_bottom(void) {
+    switch (A.scr) {
+    case SCR_HOME: home_bottom(); break;
+    case SCR_FARM: farm_bottom(); break;
+    case SCR_PLACE: place_bottom(); break;
+    case SCR_PICK: pick_bottom(); break;
+    case SCR_STORE: store_bottom(); break;
+    case SCR_MARKET: market_bottom(); break;
+    case SCR_ORDERS: orders_bottom(); break;
+    case SCR_MAIL: mail_bottom(); break;
+    default: break;
+    }
+}
+
+static void error_screen(void) {
+    C2D_TargetClear(g_top, COL_WOOD);
+    C2D_SceneBegin(g_top);
+    ui_wood_bg();
+    ui_paper(30, 50, TOP_W - 60, 140);
+    draw_text(TOP_W / 2, 60, 14, COL_BERRY, ALIGN_CENTER, 0, T("app.title"));
+    ui_text_wrap(46, 86, TOP_W - 92, 12, COL_INK, A.error[0] ? A.error : T("err.data"));
+    C2D_TargetClear(g_bot, COL_WOOD);
+    C2D_SceneBegin(g_bot);
+    ui_wood_bg();
+    draw_text(BOT_W / 2, SCR_H / 2 - 8, 12, COL_PAPER, ALIGN_CENTER, BOT_W - 20, T("err.exit"));
 }
 
 int main(void) {
     romfsInit();
+    cfguInit();
     gfxInitDefault();
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-    C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+    C2D_Init(C2D_DEFAULT_MAX_OBJECTS * 2);
     C2D_Prepare();
-    C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
-    C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    g_top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    g_bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!draw_init()) svcBreak(USERBREAK_PANIC);
+    osSetSpeedupEnable(true);
 
-    P.is_cia = !envIsHomebrew();
-    probe_profile_read(&P.prof);
-    probe_accel_start(&P.accel);
-    probe_mic_start(&P.mic);
-    probe_news_start(&P.news);
-    check_bank();
-    check_coins();
+    // Lingua: italiano se il 3DS e' in italiano, inglese altrimenti.
+    probe_profile prof;
+    probe_profile_read(&prof);
+    lang_load(prof.lang_ok && prof.language == CFG_LANGUAGE_IT ? LANG_IT : LANG_EN);
+    frame_message(T("app.loading"));
+
+    A.data_ok = gamedata_load(&A.gd, "romfs:/data/unbound") && farmdata_load(&A.fd, "romfs:/data/fattoria", &A.gd);
+    if (!A.data_ok) {
+        snprintf(A.error, sizeof(A.error), "%s %s", T("err.data"), A.fd.error);
+    } else {
+        open_rom();
+        mkdirs();
+        load_farm(&prof);
+    }
+    if (A.farm_ok) {
+        // Il luogo iniziale del cursore: il primo posseduto.
+        for (unsigned p = 0; p < A.f.place_count; p++)
+            if (A.f.places[p].owned) {
+                A.place = (int)p;
+                break;
+            }
+        tick(true);
+        if (A.dirty) app_save_now();
+    }
+    aptHook(&g_hook, on_apt, NULL);
 
     while (aptMainLoop()) {
-        hidScanInput();
-        u32 down = hidKeysDown(), held = hidKeysHeld();
-        if (down & KEY_START) break;
-
-        probe_accel_update(&P.accel);
-        probe_mic_update(&P.mic);
-
-        // I misuratori si riempiono con l'impegno e calano piano se ci si ferma.
-        P.tree += P.accel.shake > 0.15f ? P.accel.shake * 0.02f : -0.002f;
-        float blow = (held & KEY_A) ? 0.5f : P.mic.level;
-        P.mill += blow > 0.25f ? blow * 0.015f : -0.002f;
-        if (P.tree < 0) P.tree = 0;
-        if (P.tree > 1) P.tree = 1;
-        if (P.mill < 0) P.mill = 0;
-        if (P.mill > 1) P.mill = 1;
-        if (down & KEY_Y) P.tree = P.mill = 0;
-
-        bool tap_button = false;
-        if (down & KEY_TOUCH) {
-            touchPosition tp;
-            hidTouchRead(&tp);
-            tap_button = tp.px >= 40 && tp.px < BOT_W - 40 && tp.py >= 128 && tp.py < 168;
+        ui_input_scan();
+        if (IN.down & KEY_START) break;
+        bool ok = A.farm_ok && !A.read_only;
+        if (ok) {
+            tick(false);
+            if (ui_modal_active()) ui_modal_input();
+            else screen_input();
         }
-        if ((down & KEY_X) || tap_button) send_test_notification();
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         draw_frame_begin();
-        render_top(top);
-        render_bottom(bot);
+        if (!ok) {
+            error_screen();
+        } else {
+            C2D_TargetClear(g_top, COL_GRASS);
+            C2D_SceneBegin(g_top);
+            screen_top();
+            ui_toast_draw();
+            C2D_TargetClear(g_bot, COL_WOOD);
+            C2D_SceneBegin(g_bot);
+            screen_bottom();
+            ui_modal_draw();
+        }
         C3D_FrameEnd(0);
     }
 
-    probe_news_stop(&P.news);
-    probe_mic_stop(&P.mic);
-    probe_accel_stop(&P.accel);
+    app_save_now();
+    aptUnhook(&g_hook);
+    if (A.farm_ok) farm_free(&A.f);
+    if (A.has_rom) {
+        draw_set_rom(NULL);
+        farmrom_free(&A.fr);
+        gbarom_close(&A.rom);
+    }
+    if (A.data_ok) farmdata_free(&A.fd);
+    gamedata_free(&A.gd);
+    lang_free();
     draw_exit();
     C2D_Fini();
     C3D_Fini();
     gfxExit();
+    cfguExit();
     romfsExit();
     return 0;
 }

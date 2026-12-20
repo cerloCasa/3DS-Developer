@@ -876,6 +876,8 @@ unsigned farm_place_workers(const farm *f, int place);
 // con la ricetta vecchia solo se non cambia: cambiando, la partita riparte
 // da zero e gli ingredienti presi tornano in magazzino.
 bool farm_set_choice(farm *f, const farmdata *fd, int place, int choice);
+// La scelta si puo' fare adesso? (non cambia la partita: serve all'interfaccia per le liste)
+bool farm_choice_ok(const farm *f, const farmdata *fd, int place, int choice);
 
 // Mestiere: punti in un luogo e livello corrispondente (1..10).
 uint32_t farm_job_points(const farm *f, uint32_t pid, uint32_t otid, int place);

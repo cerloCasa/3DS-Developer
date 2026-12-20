@@ -41,6 +41,8 @@ void monlist_filter_none(monlist_filter *flt);
 bool monlist_match(const farm *f, const farmdata *fd, const gamedata *gd, const monlist_filter *flt, unsigned mon,
                    int64_t now);
 // Indici dei Pokemon (al massimo `max`). `place` serve agli ordinamenti per resa e mestiere.
+// Resa all'ora del Pokemon nel luogo (dove lavora, o come se ci lavorasse nel primo posto).
+float monlist_rate_in(farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int place, int64_t now);
 unsigned monlist_build(farm *f, const farmdata *fd, const gamedata *gd, const monlist_filter *flt, monlist_sort sort,
                        int place, bool favorites_first, int64_t now, uint16_t *out, unsigned max);
 

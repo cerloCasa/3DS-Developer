@@ -1461,6 +1461,60 @@ La fase 8 è divisa in cinque blocchi:
   - l'interfaccia del blocco 5 le programma con `news`.
 - **File**: nuove sezioni `CMFT` (lucchetti per chiave del luogo, passi e soglie di Fine giornata per chiave della risorsa), `VACA`, `EVLG` (eventi con luoghi e risorse per chiave) e `MINI` (giorno dell'ultima partita di ogni minigioco).
 
+### Blocchi 2 e 3: base dell'app e sezioni
+
+Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il profilo del 3DS e tornerà con accelerometro, microfono e notifiche nel blocco 5.
+
+- **Avvio** (`main.c`):
+  - si leggono i dati dalla romfs e, se c'è, la ROM di Unbound accanto a un salvataggio (sprite e pensione);
+  - poi la partita da `fattoria.pkf`, oppure se ne crea una nuova con nome e compleanno del profilo del 3DS;
+  - un file danneggiato o di una versione più nuova mostra l'errore e non viene mai scritto.
+- **Ciclo**:
+  - a ogni fotogramma la simulazione arriva all'ora del 3DS;
+  - dopo un'assenza di più di 30 minuti compare "Calcolo il raccolto…" e poi un messaggio con il tempo passato. Il riepilogo completo "Mentre eri via…" arriva nel blocco 4;
+  - i messaggi a comparsa annunciano ordini nuovi, schiuse, imprevisti, livelli e depositi pieni.
+- **Salvataggi**: 1,5 secondi dopo ogni azione, subito dopo acquisti, consegne e premi, ogni minuto mentre la fattoria lavora, all'uscita (START) e quando l'app viene sospesa o il 3DS va in standby.
+- **Lingue** (`lang.c`):
+  - i testi stanno in `romfs:/lang/it.txt` e `en.txt`, nel formato `chiave = testo`;
+  - la lingua è l'italiano se il 3DS è in italiano, altrimenti l'inglese;
+  - una chiave che manca si cerca in italiano e poi si mostra così com'è;
+  - anche i nomi dei tratti sono tradotti.
+- **Stile** (`ui.c`): legno e carta con la palette della pagina di presentazione. Il simbolo dei Pokédollari è disegnato a mano, perché non è nel font di sistema. Le icone delle risorse per ora sono tasselli del colore della categoria con due lettere: la pixel art arriva nel blocco 5.
+- **Controlli comuni**: barra in alto con ₽, stagione, meteo e ora; linguette; liste con croce e pennino; badge; fumetti "!"; messaggi in coda sullo schermo superiore; finestre di conferma, dove "No" è la scelta predefinita, e menu di scelta.
+- **Home** (`home.c`):
+  - la mappa è fissa: campi, laboratori e servizi su una griglia di 5 colonne, in tre gruppi. Scorre seguendo il cursore e cambia luce fra alba, giorno, tramonto e notte;
+  - ogni luogo mostra i lavoratori, il livello e il fumetto "!" (deposito pieno o laboratorio guasto). I terreni in vendita hanno un cartello;
+  - in basso c'è un menu a griglia di 8 pulsanti (le 7 sezioni più la Posta), con i badge di Fattoria, Ordini e Posta;
+  - Agenzia, Banca e Diario arrivano nel blocco 4.
+- **Fattoria** (`place.c`):
+  - c'è una miniatura toccabile della mappa con i pulsanti Fine giornata (con anteprima e conferma), passi della Fine giornata, Raccogli tutto e Assegna da solo (con la stima dei ₽ all'ora in più);
+  - il dettaglio di un luogo ha tre pagine, che si cambiano con L/R o con le linguette:
+    - **Posti**: la risorsa o la ricetta si cambia con la croce o con le frecce. Le caselle mostrano energia e resa all'ora; il posto di guardia è a parte;
+    - **Deposito**: contenuto, capienza, tempo che manca a riempirlo e Raccogli;
+    - **Potenzia**: costo, materiali posseduti e richiesti;
+  - per un terreno non ancora tuo c'è la pagina d'acquisto, con lo sconto della Storia se c'è;
+  - toccando un posto libero si apre la lista dei Pokémon. È ordinata per resa in quel posto, con i preferiti in cima, e con Y si cambia ordine (livello, mestiere, energia, umore). Sullo schermo superiore c'è la scheda del Pokémon;
+  - un posto occupato apre il menu Cambia, Togli e Lucchetto. Il trascinamento col pennino resta per dopo.
+- **Magazzino** (`scr_store.c`):
+  - griglia di icone da 24 px con la quantità e i filtri Tutto, Grezze, Prodotti, Cibo, Strumenti e Altro;
+  - 5 ordinamenti; un pallino rosso segna le risorse che mancano agli ordini, uno grigio quelle ferme;
+  - A apre le azioni: vendi 1, 10 o tutto (con il ricavo di oggi), dai il cibo al Pokémon più stanco, usa un consumabile su un luogo;
+  - la scheda in alto mostra quantità per stelle, prezzo di oggi e base, valore, a cosa serve, dove si fa e per quali ricette.
+- **Mercato** (`scr_market.c`):
+  - linguette Vendi e Compra. Nella vendita compaiono prima le risorse che possiedi, con il prezzo di oggi, la freccia rispetto al prezzo base, la domanda rimasta e l'offerta del giorno;
+  - in alto c'è il grafico dei 7 giorni, ricalcolato dal seme della data.
+- **Ordini** (`scr_orders.c`):
+  - ordini aperti e contratto, con le quantità possedute e richieste, le stelle, la ricompensa e la scadenza; il bordo verde segna quelli pronti;
+  - A consegna subito. Il contratto si accetta con una conferma che spiega cosa succede se si salta una settimana;
+  - in alto ci sono il cliente con i suoi cuori, i prodotti, la ricompensa e l'eventuale leggendario in premio.
+- **Posta** (`scr_mail.c`):
+  - lettere dalla più recente; A le legge e ritira il premio, X le butta con una conferma, solo se non hanno premi;
+  - i capitoli della Storia mostrano il loro testo, le altre lettere una frase per tipo.
+- **Nucleo**:
+  - `farm_choice_ok` controlla una scelta senza cambiare la partita, e `farm_set_choice` la usa;
+  - `monlist_rate_in` dà la resa prevista di un Pokémon in un luogo, la stessa usata per ordinare le liste.
+- **Da verificare sulla console**: il tempo di recupero di 7 giorni di assenza, la velocità delle liste con molti Pokémon e la leggibilità dei testi più piccoli.
+
 ## Fasi
 
 1. **Ramo e base**: `app/pokefattoria` da `main`, copia del nucleo della Pokébanca, nuovo ID con `tools/uniqueid.py`, questo documento come `ROADMAP`. Prototipo dei rischi: notifiche `news`, accelerometro, microfono e lettura del profilo (`CFGU`) da `.cia` con Luma3DS.
