@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "lang.h"
 #include "orders.h"
 
@@ -47,6 +48,7 @@ static void deliver(unsigned slot) {
     if (st == ORD_OK) {
         char money[32];
         ui_money(money, sizeof(money), r.money);
+        audio_play(SFX_ORDER);
         ui_toast(T("orders.delivered"), money, (unsigned)r.rep);
         if (r.heart) ui_toast(T("orders.heart"), r.heart);
         if (r.levels_up) ui_toast(T("orders.rep_up"), (unsigned)A.f.reputation);
@@ -83,6 +85,7 @@ static void contract_action(void) {
     if (st == CONTRACT_OK) {
         char money[32];
         ui_money(money, sizeof(money), paid);
+        audio_play(SFX_ORDER);
         ui_toast(T("orders.contract_paid"), money);
         app_changed(true);
     } else {

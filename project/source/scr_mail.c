@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "lang.h"
 #include "mail.h"
 
@@ -38,9 +39,11 @@ static const char *mail_subject(const farm_mail *m) {
 
 static void claim(int idx) {
     int mon = -1;
+    bool legend = A.f.mail[idx].kind == MAIL_LEGEND;
     mail_claim_result r = mail_claim(&A.f, &A.fd, &A.gd, (unsigned)idx, &mon);
     switch (r) {
     case MAIL_CLAIM_OK:
+        audio_play(legend && mon >= 0 ? SFX_LEGEND : SFX_ORDER);
         if (mon >= 0) ui_toast(T("mail.got_mon"), mon_name(&A.f.mons[mon]));
         else ui_toast("%s", T("mail.claimed"));
         app_changed(true);

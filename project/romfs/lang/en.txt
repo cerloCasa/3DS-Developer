@@ -642,6 +642,9 @@ mgr.3 = Not available here: you need the right place (or level).
 
 # --- Notifications ---
 opt.news = Notifications
+opt.music = Music
+opt.sfx = Sounds
+opt.no_dsp = no dspfirm.cdc
 news.title = Pokéfattoria
 news.full = %s: storage full %s at %02d:%02d
 news.client = Special client possible %s %d/%d

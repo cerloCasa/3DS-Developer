@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "build.h"
 #include "endday.h"
 #include "lang.h"
@@ -63,6 +64,7 @@ static void sell(int res, uint32_t qty) {
     if (sold) {
         char money[32];
         ui_money(money, sizeof(money), (int64_t)total);
+        audio_play(SFX_SELL);
         ui_toast(T("store.sold"), (unsigned)sold, res_name(res), money);
         app_changed(false);
     }

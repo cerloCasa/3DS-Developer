@@ -76,6 +76,8 @@ typedef struct {
     // Opzioni (sdmc:/3ds/pokefattoria/opzioni.ini).
     int opt_lang;           // -1 = come il 3DS, altrimenti fd_lang
     bool opt_news;          // notifiche nel menu HOME alla chiusura
+    bool opt_music;         // tema della fattoria (fase 10)
+    bool opt_sfx;           // suoni di raccolta, vendita, ordini, schiuse, leggendari
     uint32_t news_hash;     // ultima notifica inviata (per non ripeterla)
     fd_lang sys_lang;       // lingua del 3DS
     bool quit;              // "Salva ed esci" dalle opzioni

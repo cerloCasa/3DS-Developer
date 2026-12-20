@@ -1,149 +1,107 @@
 <div align="center">
 
-<img src="project/meta/banner.png" alt="3DS-Developer" width="384">
+<img src="project/meta/banner.png" alt="Pokéfattoria" width="384">
 
-# 3DS-Developer
+# Pokéfattoria
 
-**Crea app per il Nintendo 3DS con un solo comando.**
+**Una fattoria gestionale dove i tuoi Pokémon lavorano, compagna della Pokébanca sul Nintendo 3DS.**
 
-![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 ![Nintendo 3DS](https://img.shields.io/badge/Nintendo_3DS-homebrew-E60012?logo=nintendo3ds&logoColor=white)
+![Gioco](https://img.shields.io/badge/gioco-Pok%C3%A9mon_Unbound_2.1-4CC36A)
 ![Output](https://img.shields.io/badge/output-.3dsx_%7C_.cia-4CC36A)
 
 </div>
 
 ---
 
-## 🚀 Genera il software
+Pokéfattoria è un gestionale che va avanti anche ad app chiusa. Tu:
 
-**1. Compila**
+- metti i Pokémon al lavoro in **34 luoghi**: campi, laboratori e servizi;
+- raccogli, trasformi e **vendi** le risorse, consegni gli **ordini** dei clienti e fai crescere il paese;
+- curi i Pokémon: **energia**, cibo preferito, mestieri, amicizia, uova e coppie di amici;
+- porti i Pokémon dalla **Pokébanca** e li rimandi indietro con l'esperienza guadagnata;
+- cambi i Pokédollari della fattoria in **Monete di gioco** del 3DS, da spendere nel negozio della Pokébanca.
 
-```powershell
-docker compose run --rm build
-```
+Ci sono anche diario, collezioni, feste stagionali, minigiochi con accelerometro e microfono, 3D sulla mappa, musica chiptune e notifiche nel menu HOME. Oggi supporta **Pokémon Unbound 2.1**.
 
-**2. Prendi i file** dalla cartella `output/`
+## 📦 Installazione
 
-| File | Come si usa |
-|---|---|
-| `hello3ds.3dsx` | Aprilo dall'Homebrew Launcher |
-| `hello3ds.cia` | Installalo con FBI, comparirà nel menu HOME |
+Ti serve un 3DS con **Luma3DS** e **FBI**, oppure l'**Homebrew Launcher**.
 
-**3. Gioca** 🎮 Muovi il quadrato con il Circle Pad, **A** cambia colore, **START** esce.
-
-> [!TIP]
-> Il primo avvio richiede qualche minuto per preparare l'ambiente. Dopo è questione di secondi.
-
----
-
-## 🧰 Comandi
-
-| Comando | Cosa fa |
-|---|---|
-| `docker compose run --rm build` | 🔨 Compila e mette i file in `output/` |
-| `docker compose run --rm clean` | 🧹 Cancella i file generati |
-| `docker compose run --rm shell` | 💻 Apre un terminale nell'ambiente di sviluppo |
-| `docker compose run --rm uniqueid` | 🎲 Genera un `UNIQUE_ID` non ancora usato da altre app |
-
----
-
-## ✏️ Crea la tua app
-
-Tutto quello che serve è in `project/`:
-
-```
-project/
-├── source/main.c          🧠  il codice
-├── Makefile               ⚙️  regole di compilazione (di solito non serve toccarlo)
-└── meta/
-    ├── Software-Manifest  📝  nome, autore e ID dell'app
-    ├── icon.png           🖼️  icona 48×48
-    ├── banner.png         🏞️  banner del menu HOME 256×128
-    ├── banner.wav         🔊  suono del banner (max 3 secondi)
-    └── app.rsf            🔐  permessi del .cia (di solito non serve toccarlo)
-```
-
-Apri `meta/Software-Manifest` e cambia i valori:
-
-```ini
-NAME = hello3ds              # nome dei file generati, senza spazi
-TITLE = Hello 3DS            # nome nel menu HOME
-DESCRIPTION = Esempio citro2d
-AUTHOR = 3DS-Developer
-PRODUCT_CODE = CTR-H-HELO    # CTR-H- + 4 lettere o cifre
-UNIQUE_ID = 0xB3D5A          # ID dell'app
-```
-
-Alla compilazione successiva icona, banner e `.cia` usano i nuovi valori. Se un valore non è valido, la build si ferma e ti dice quale correggere.
-
-> [!IMPORTANT]
-> Ogni app deve avere un **`UNIQUE_ID` diverso**, altrimenti installandola sovrascrivi un'altra app.
-> Per generarne uno libero e scriverlo direttamente nel `Software-Manifest`:
->
-> ```powershell
-> docker compose run --rm uniqueid --apply
-> ```
->
-> Senza `--apply` lo stampa e basta. Il tool genera ID casuali fra `0x00300` e `0xF7FFF` finché non ne trova uno che non compare in [Universal-Updater DB](https://db.universal-team.net/3ds/), nella [tabella di Hacks Guide Wiki](https://wiki.hacks.guide/wiki/User:ItsCrocoSwine/3DS_homebrew_title_information), fra i giochi retail di [3dsdb.com](http://3dsdb.com/) e negli altri branch di questa repo.
-
----
-
-<details>
-<summary><b>📚 Partire da un esempio ufficiale</b></summary>
-
-<br>
-
-L'ambiente contiene decine di esempi di devkitPro (grafica, audio, fotocamera, rete…).
-
-Per vederli:
-
-```powershell
-docker compose run --rm shell -c "ls /opt/devkitpro/examples/3ds"
-```
-
-Per copiarne uno in `project/`:
-
-```powershell
-docker compose run --rm shell -c "cp -r /opt/devkitpro/examples/3ds/graphics/printing/hello-world/. /project/"
-```
-
-Gli esempi ufficiali producono solo il `.3dsx`. Per avere anche il `.cia`, tieni il `Makefile` e la cartella `meta/` di questo progetto.
-
-</details>
-
-<details>
-<summary><b>🔧 Cosa c'è dentro</b></summary>
-
-<br>
-
-| Strumento | A cosa serve | Versione |
-|---|---|---|
-| devkitARM | Compilatore C/C++ per il 3DS | `20260610` |
-| libctru | Accesso all'hardware del 3DS | inclusa |
-| citro2d / citro3d | Grafica 2D e 3D | incluse |
-| makerom | Creazione del `.cia` | `0.19.0` |
-| bannertool | Icona e banner del menu HOME | `1.2.3` |
-
-Comandi del `Makefile`: `make` (tutto), `make 3dsx`, `make cia`, `make clean`.
-
-</details>
-
-<details>
-<summary><b>✅ Requisiti</b></summary>
-
-<br>
-
-- 🐳 [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- 🎮 Per provare sulla console: un 3DS con **Luma3DS**, **Homebrew Launcher** e **FBI**
-
-</details>
-
----
+**Con FBI, senza cavi:** apri FBI → *Remote Install* → *Scan QR Code* e inquadra il codice. FBI scarica e installa il `.cia`.
 
 <div align="center">
 
-**🔗 Link utili**
-
-[devkitPro](https://devkitpro.org/wiki/Getting_Started) · [Documentazione libctru](https://libctru.devkitpro.org/) · [Esempi 3DS](https://github.com/devkitPro/3ds-examples)
+<img src="project/meta/qr-pokefattoria.png" alt="QR per installare Pokéfattoria 0.9.0 con FBI" width="200">
 
 </div>
+
+**A mano:** scarica i file dalla [release 0.9.0](https://github.com/cerloCasa/3DS-Developer/releases/tag/pokefattoria-v0.9.0).
+
+| File | Come si usa |
+|---|---|
+| `pokefattoria.cia` | Copialo sulla SD e installalo con FBI: compare nel menu HOME |
+| `pokefattoria.3dsx` | Copialo in `sdmc:/3ds/` e aprilo dall'Homebrew Launcher |
+
+Per le Monete di gioco e le notifiche nel menu HOME installa il `.cia`.
+
+> [!TIP]
+> Per musica e suoni serve `sdmc:/3ds/dspfirm.cdc`: se non ce l'hai, crealo una volta con **DSP1**. Senza, la fattoria funziona lo stesso, in silenzio.
+
+## 🎮 Prima di iniziare
+
+- **Da sola** la fattoria funziona: parti con 3 Pokémon e il vecchio fattore ti guida passo passo.
+- **Con la Pokébanca** puoi portare i tuoi Pokémon a lavorare. La banca è `sdmc:/3ds/pokebanca/banca.pkb`; se la Pokébanca ha un'operazione a metà, aprila prima lei.
+- **Con la ROM di Unbound** (`.gba`, nelle stesse cartelle della Pokébanca: `sdmc:/pokedaisy/roms`, `sdmc:/roms/gba` o `sdmc:/gba`) vedi gli sprite dei Pokémon e l'Agenzia offre tutte le specie. La ROM si legge e basta: non si copia da nessuna parte.
+- Per spedire in banca i Pokémon nati in fattoria, la prima volta scegli un salvataggio di Unbound: la fattoria ne legge **solo** nome e ID dell'allenatore. I salvataggi `.sav` non vengono mai scritti.
+
+## 🕹️ Comandi
+
+| Tasto | Cosa fa |
+|---|---|
+| Croce | Cursore sulla mappa o nelle liste |
+| **A** | Apri, scegli, prendi o posa un Pokémon |
+| **B** | Indietro, fino alla home |
+| **X** | Raccogli tutti i depositi |
+| **Y** | Scheda del Pokémon o della risorsa; nel luogo, il minigioco |
+| **L / R** | Pagina precedente o successiva |
+| **L + R** (tenuti) | Schede rapide: Gazzetta, Fine giornata, Raccogli, Opzioni |
+| **START** | Opzioni (lingua, notifiche, musica, suoni, vacanza) ed esci |
+
+Il pennino fa tutto quello che fanno i tasti.
+
+## 🌾 Come si gioca
+
+1. **Assegna** i Pokémon ai posti di lavoro, a mano o con l'**assegnazione automatica**, che pensa anche ai materiali dei potenziamenti.
+2. Il tempo passa anche ad app chiusa (fino a 7 giorni recuperati). Quando torni **raccogli** dai depositi.
+3. Vendi al **mercato** (ogni risorsa ha una domanda al giorno), consegna gli **ordini** e usa i laboratori per i prodotti che valgono di più.
+4. Con i ₽ compra **luoghi** e **potenziamenti** (dal livello 3 servono anche materiali: Legna, Lingotti, Stoffa, Vetro, Attrezzi).
+5. Tieni d'occhio l'**energia**: chi lavora sempre si stanca in un giorno e rende un quarto. Il cibo rimedia: nel Magazzino c'è **Dai a tutti gli stanchi**, e la **Fine giornata** fa raccolta, vendita delle eccedenze, code dei laboratori e pasti in un tocco.
+6. Allo **sportello di cambio** (scheda Banca) 100 ₽ diventano 1 Moneta di gioco; una Moneta torna a valere 50 ₽.
+
+Giocando tre volte al giorno si arriva a circa **100 Monete al giorno in 3 mesi**, con una visita la sera in 5–6 mesi.
+
+## 💾 File sulla SD
+
+| File | Contenuto |
+|---|---|
+| `sdmc:/3ds/pokefattoria/fattoria.pkf` | La partita, con firma e CRC |
+| `sdmc:/3ds/pokefattoria/opzioni.ini` | Lingua, notifiche, musica e suoni |
+| `sdmc:/3ds/pokefattoria/fattoria.ini` | Facoltativo: valori dell'economia (cambio, imprevisti) |
+| `sdmc:/3ds/pokefattoria/backup/` | Ultime copie di partita, banca e Monete di gioco |
+| `sdmc:/3ds/pokebanca/banca.pkb` | La banca, condivisa con la Pokébanca |
+
+## 🛠️ Per chi sviluppa
+
+| Comando | Cosa fa |
+|---|---|
+| `docker compose run --rm build` | Compila `.3dsx` e `.cia` in `output/` |
+| `make -C tests farmtest && ./farmtest` | Test del nucleo su PC (con `FARMTEST_ROM` anche quelli con la ROM) |
+| `make -C tests balance` | Guardia del bilanciamento: 9 partite simulate di un anno |
+| `python tools/fattoria_viewer.py fattoria.pkf` | Pagina HTML con statistiche e collezioni da una copia della partita |
+| `py -3 tools/grafica.py`, `meta_grafica.py`, `audio.py` | Rigenerano pixel art, icona e banner, musica e suoni |
+
+Il progetto completo, con tutte le regole del gioco, è in [ROADMAP.md](ROADMAP.md). Grafica, musica e suoni sono originali, fatti dagli script in `tools/`.
+
+> [!NOTE]
+> Progetto amatoriale, non affiliato a Nintendo, Game Freak o The Pokémon Company. Pokémon è un marchio dei rispettivi proprietari.

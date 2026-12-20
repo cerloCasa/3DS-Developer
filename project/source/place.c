@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "autoassign.h"
 #include "build.h"
 #include "endday.h"
@@ -46,6 +47,7 @@ static void endday_done(int yes, void *ctx) {
     if (yes != 1) return;
     eod_report r;
     eod_run(&A.f, &A.fd, &A.gd, A.f.last_seen, A.f.eod.steps, &r);
+    audio_play(r.sold_units ? SFX_SELL : SFX_COLLECT);
     char money[32];
     ui_money(money, sizeof(money), (int64_t)r.money);
     ui_toast(T("farm.endday_done"), (unsigned)r.collected, (unsigned)r.sold_units, money, r.queued, r.fed);
@@ -111,9 +113,7 @@ void farm_input(void) {
         return;
     }
     if (IN.down & KEY_X) {
-        uint32_t n = farm_collect_all(&A.f);
-        ui_toast(n ? T("home.collected") : T("home.nothing"), (unsigned)n);
-        if (n) app_changed(false);
+        app_collect_all();
     }
     if (IN.down & KEY_Y) farm_endday_ask();
 }
@@ -138,9 +138,7 @@ void farm_bottom(void) {
     y += 32;
     snprintf(label, sizeof(label), GLYPH_X " %s", T("farm.collect_all"));
     if (ui_button_tap(8, y, w, 26, label, false, true)) {
-        uint32_t n = farm_collect_all(&A.f);
-        ui_toast(n ? T("home.collected") : T("home.nothing"), (unsigned)n);
-        if (n) app_changed(false);
+        app_collect_all();
     }
     if (ui_button_tap(16 + w, y, w, 26, T("farm.auto"), false, true)) autoassign_ask();
 }
@@ -288,7 +286,10 @@ static void ask_upgrade(void) {
 static void collect_here(void) {
     uint32_t n = farm_collect(&A.f, A.place);
     ui_toast(n ? T("home.collected") : T("home.nothing"), (unsigned)n);
-    if (n) app_changed(false);
+    if (n) {
+        audio_play(SFX_COLLECT);
+        app_changed(false);
+    }
 }
 
 void place_input(void) {

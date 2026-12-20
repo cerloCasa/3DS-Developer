@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 
 #include "app.h"
+#include "audio.h"
 #include "draw.h"
 #include "exchange.h"
 #include "farm_bank.h"
@@ -164,7 +165,10 @@ static void load_farm(const probe_profile *prof) {
 
 static void report_toasts(const sim_report *r) {
     if (r->orders_new) ui_toast(T("toast.orders"), (unsigned)r->orders_new);
-    if (r->hatched) ui_toast(T("toast.hatched"), (unsigned)r->hatched);
+    if (r->hatched) {
+        audio_play(SFX_HATCH);
+        ui_toast(T("toast.hatched"), (unsigned)r->hatched);
+    }
     if (r->incident_total) ui_toast(T("toast.incidents"), (unsigned)r->incident_total);
     if (r->levelups) ui_toast(T("toast.levelups"), (unsigned)r->levelups);
     if (r->full_places) ui_toast("%s", T("toast.full"));
@@ -294,6 +298,11 @@ int main(void) {
     A.sys_lang = prof.lang_ok && prof.language == CFG_LANGUAGE_IT ? LANG_IT : LANG_EN;
     options_load();
     lang_load(A.opt_lang < 0 ? A.sys_lang : (fd_lang)A.opt_lang);
+    // Audio: senza sdmc:/3ds/dspfirm.cdc l'app resta muta.
+    if (audio_init()) {
+        audio_set(A.opt_music, A.opt_sfx);
+        audio_music(true);
+    }
     frame_message(T("app.loading"));
 
     A.data_ok = gamedata_load(&A.gd, "romfs:/data/unbound") && farmdata_load(&A.fd, "romfs:/data/fattoria", &A.gd);
@@ -383,6 +392,7 @@ int main(void) {
     if (A.data_ok) farmdata_free(&A.fd);
     gamedata_free(&A.gd);
     lang_free();
+    audio_exit();
     pixart_exit();
     draw_exit();
     C2D_Fini();

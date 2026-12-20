@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "story.h"
 #include "lang.h"
 #include "pixart.h"
@@ -301,6 +302,7 @@ static unsigned g_home_sel;
 void app_collect_all(void) {
     uint32_t n = farm_collect_all(&A.f);
     if (n) {
+        audio_play(SFX_COLLECT);
         ui_toast(T("home.collected"), (unsigned)n);
         app_changed(false);
     } else {

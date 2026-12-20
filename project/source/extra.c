@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "audio.h"
 #include "gazette.h"
 #include "lang.h"
 #include "notify.h"
@@ -23,6 +24,8 @@ static void options_save(void) {
     if (!fp) return;
     fprintf(fp, "lingua=%s\n", A.opt_lang < 0 ? "auto" : A.opt_lang == LANG_IT ? "it" : "en");
     fprintf(fp, "notifiche=%d\n", A.opt_news ? 1 : 0);
+    fprintf(fp, "musica=%d\n", A.opt_music ? 1 : 0);
+    fprintf(fp, "suoni=%d\n", A.opt_sfx ? 1 : 0);
     fprintf(fp, "ultima_notifica=%lu\n", (unsigned long)A.news_hash);
     fclose(fp);
 }
@@ -30,12 +33,15 @@ static void options_save(void) {
 void options_load(void) {
     A.opt_lang = -1;
     A.opt_news = true;
+    A.opt_music = A.opt_sfx = true;
     A.news_hash = 0;
     FILE *fp = fopen(OPTIONS_PATH, "r");
     if (!fp) return;
     char line[64];
     while (fgets(line, sizeof(line), fp)) {
         if (!strncmp(line, "notifiche=", 10)) A.opt_news = line[10] != '0';
+        else if (!strncmp(line, "musica=", 7)) A.opt_music = line[7] != '0';
+        else if (!strncmp(line, "suoni=", 6)) A.opt_sfx = line[6] != '0';
         else if (!strncmp(line, "ultima_notifica=", 16)) A.news_hash = (uint32_t)strtoul(line + 16, NULL, 10);
         if (strncmp(line, "lingua=", 7)) continue;
         if (!strncmp(line + 7, "it", 2)) A.opt_lang = LANG_IT;
@@ -98,7 +104,7 @@ static void vacation_menu(void) {
     ui_menu(T("opt.vacation"), items, 5, NULL, vacation_pick, NULL);
 }
 
-enum { OPT_LANG, OPT_NEWS, OPT_VACATION, OPT_STEPS, OPT_GAZETTE, OPT_QUIT, OPT_COUNT };
+enum { OPT_LANG, OPT_NEWS, OPT_MUSIC, OPT_SFX, OPT_VACATION, OPT_STEPS, OPT_GAZETTE, OPT_QUIT, OPT_COUNT };
 
 static void options_done(int choice, void *ctx) {
     (void)ctx;
@@ -114,6 +120,14 @@ static void options_done(int choice, void *ctx) {
         options_save();
         options_open();
         break;
+    case OPT_MUSIC:
+    case OPT_SFX:
+        if (choice == OPT_MUSIC) A.opt_music = !A.opt_music;
+        else A.opt_sfx = !A.opt_sfx;
+        audio_set(A.opt_music, A.opt_sfx);
+        options_save();
+        options_open();
+        break;
     case OPT_VACATION: vacation_menu(); break;
     case OPT_STEPS: farm_steps_menu(); break;
     case OPT_GAZETTE: app_go(SCR_GAZETTE); break;
@@ -123,12 +137,16 @@ static void options_done(int choice, void *ctx) {
 }
 
 void options_open(void) {
-    static char lang[48], vac[48], news[48];
+    static char lang[48], vac[48], news[48], music[48], sfx[48];
     const char *mode = A.opt_lang < 0 ? T("opt.lang_auto") : A.opt_lang == LANG_IT ? "Italiano" : "English";
     snprintf(lang, sizeof(lang), "%s: %s", T("opt.lang"), mode);
     snprintf(news, sizeof(news), "%s: %s", T("opt.news"), T(A.opt_news ? "ui.on" : "ui.off"));
+    // Senza il firmware del DSP l'audio non c'e': lo si dice nella voce stessa.
+    const char *off = audio_ok() ? T("ui.off") : T("opt.no_dsp");
+    snprintf(music, sizeof(music), "%s: %s", T("opt.music"), A.opt_music && audio_ok() ? T("ui.on") : off);
+    snprintf(sfx, sizeof(sfx), "%s: %s", T("opt.sfx"), A.opt_sfx && audio_ok() ? T("ui.on") : off);
     snprintf(vac, sizeof(vac), "%s", T(vacation_active(&A.f) ? "opt.vacation_end" : "opt.vacation"));
-    const char *items[OPT_COUNT] = {lang, news, vac, T("farm.steps"), T("quick.gazette"), T("opt.quit")};
+    const char *items[OPT_COUNT] = {lang, news, music, sfx, vac, T("farm.steps"), T("quick.gazette"), T("opt.quit")};
     ui_menu(T("opt.title"), items, OPT_COUNT, NULL, options_done, NULL);
 }
 

@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 9 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 10 completate, versione 0.9.0 pronta per la release**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -961,7 +961,7 @@ Il pennino può fare tutto quello che fanno i tasti. I comandi sono coerenti con
   - "Giovedì arriva un cliente speciale". Gli arrivi si calcolano da un seme, quindi si conoscono prima.
 
   Da verificare nella fase 1: che `news` funzioni da `.cia` con Luma3DS.
-- **Audio**: musica chiptune e suoni composti apposta, per raccolta, vendita, ordine completato, uovo schiuso e leggendario. Il formato è Ogg o WAV in `romfs`, riprodotto con `ndsp`. Si può spegnere dalle opzioni.
+- **Audio**: musica chiptune e suoni composti apposta, per raccolta, vendita, ordine completato, uovo schiuso e leggendario. Il formato è WAV in `romfs:/audio`, riprodotto con `ndsp`. Musica e suoni si spengono separatamente dalle opzioni. Serve `sdmc:/3ds/dspfirm.cdc` (DSP1): senza, l'app resta muta.
 
 ## Tempo e orologio
 
@@ -976,6 +976,7 @@ Il pennino può fare tutto quello che fanno i tasti. I comandi sono coerenti con
 |---|---|
 | `sdmc:/3ds/pokefattoria/fattoria.pkf` | Partita: ₽, reputazione, magazzino, luoghi, posti, Pokémon interni, Pokémon della banca al lavoro (byte originali + posto in banca), mestieri, energia, ordini, allenatore, ultima ora vista. Con firma, versione e CRC32 |
 | `sdmc:/3ds/pokefattoria/fattoria.ini` | Facoltativo: cambio e moltiplicatori dell'economia |
+| `sdmc:/3ds/pokefattoria/opzioni.ini` | Lingua, notifiche (con l'impronta dell'ultima), musica e suoni |
 | `sdmc:/3ds/pokefattoria/backup/` | Backup di partita, banca e Monete di gioco |
 | `tools/fattoria_viewer.py` | Sul PC: legge una copia di `fattoria.pkf` e genera una pagina HTML con statistiche e collezioni |
 | `sdmc:/3ds/pokebanca/banca.pkb` | La banca, condivisa con la Pokébanca |
@@ -1667,6 +1668,26 @@ La fase 9 è divisa in quattro blocchi:
 - **Ritocchi**: Fine giornata che rifocilla davvero (sotto il 50% fino all'80%), "Dai a tutti gli stanchi" nel Magazzino, assegnazione automatica che pensa ai materiali dei potenziamenti. Nessun prezzo dei TSV è cambiato: i problemi erano nelle regole, non nei numeri.
 - **Obiettivo**: 100 Monete al giorno a partita avanzata, raggiunto in circa 3 mesi giocando tre volte al giorno e in 5–6 mesi con una visita la sera; a un anno fra 160 e 300 Monete al giorno. Lo sportello di cambio resta senza guadagno in andata e ritorno (100 ₽ per Moneta, 50 ₽ per rivenderla).
 - **Limiti della misura**: il giocatore automatico non usa banca, minigiochi, opere, aste e Rifondazione, quindi una persona attenta va un po' più veloce. La calibrazione dei minigiochi, il 3D e i comandi nuovi vanno provati sul 3DS.
+
+## Scelte della fase 10
+
+- **Icona e banner** (`tools/meta_grafica.py`): pixel art fatta riusando i modelli dei luoghi di `tools/grafica.py`. Icona 48×48 con il fienile sotto il sole; banner 256×128 con mulino, fienile, silo, orto, frutteto e campo arato, e il titolo "Pokéfattoria" in un carattere 5×9 disegnato apposta, bianco con il contorno scuro.
+- **Musica e suoni** (`tools/audio.py`, solo libreria standard): sintesi in stile chip da console portatile, con onde quadre per melodia e arpeggi, triangolo per il basso e rumore a registro per i piatti. Tutto in WAV PCM 16 bit mono a 22.050 Hz.
+  - **Tema della fattoria**: 16 battute a 112 BPM in Do maggiore (Do, La minore, Fa, Sol e una seconda parte da Fa), 34 secondi in loop, circa 1,5 MB nella romfs.
+  - **Suoni**: raccolta (arpeggio in su), vendita (moneta), ordine o contratto (fanfara), schiusa (scoppio e trillo), leggendario (salita e accordo con vibrato).
+  - **Sigla del banner**: l'inizio del tema più veloce, chiuso sull'accordo di Do (2,3 secondi).
+- **Riproduzione** (`source/audio.c`): `ndsp` con la musica sul canale 0 in loop e i suoni a turno sui canali 1–3, ognuno con il suo buffer. I WAV si leggono dalla romfs in memoria lineare all'avvio. Se `ndspInit` fallisce, cioè manca `dspfirm.cdc`, l'app resta muta e le opzioni lo dicono ("manca dspfirm.cdc").
+- **Dove suonano**:
+  - raccolta: X, il pulsante Raccogli, il deposito del luogo;
+  - vendita: Magazzino e Fine giornata con vendite;
+  - ordine: consegna di ordini e contratti, premi della posta;
+  - schiusa: uova schiuse durante la simulazione;
+  - leggendario: leggendario ritirato dalla posta.
+- **Opzioni**: due voci nuove, Musica e Suoni, salvate in `opzioni.ini` (`musica=`, `suoni=`). Il menu delle opzioni arriva a 8 voci, il massimo di `ui_menu`.
+- **README** del ramo: presentazione, installazione con il QR per FBI (`project/meta/qr-pokefattoria.png`, punta al `.cia` della release `pokefattoria-v0.9.0`), primi passi, comandi, come si gioca, file sulla SD, comandi per chi sviluppa.
+- **Versione 0.9.0**: è la prima uscita pubblica. Come la Pokébanca (0.8.0), resta sotto la 1.0 finché le parti nuove delle fasi 8–10 non sono provate sul 3DS: minigiochi, 3D, notifiche, audio e "Dai a tutti gli stanchi".
+- **Release**: tag `pokefattoria-v0.9.0` con `pokefattoria.cia` e `pokefattoria.3dsx`, pubblicata da `gh release create` dopo il via dell'autore.
+- **Da provare sul 3DS**: volume e loop della musica, che i suoni non si taglino a vicenda, la sigla del banner nel menu HOME, la leggibilità dell'icona.
 
 ## Fasi
 
