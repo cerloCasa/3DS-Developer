@@ -31,6 +31,10 @@
 #define SAVE_EVERY_MS 60000     // mentre la simulazione avanza
 #define CATCHUP_NOTICE 30       // minuti di assenza oltre i quali si mostra "Calcolo..."
 
+// Stack del thread principale: i 32 KB predefiniti di libctru sono pochi per la
+// simulazione e i caricamenti (le strutture grandi stanno comunque sull'heap).
+u32 __stacksize__ = 256 * 1024;
+
 static C3D_RenderTarget *g_top, *g_top_r, *g_bot;
 
 // --- Avvio ------------------------------------------------------------------------

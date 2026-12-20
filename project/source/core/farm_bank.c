@@ -369,8 +369,13 @@ fbank_recover_result fbank_recover(const char *journal_path, const char *farm_pa
     }
     savefile_recover(farm_path);
     savefile_recover(bank_path);
-    farm f;
-    if (farm_load(&f, fd, farm_path) != FARM_OK) {
+    farm *f = calloc(1, sizeof(*f)); // ~58 KB: sullo stack del 3DS (32 KB) non ci sta
+    if (!f) {
+        snprintf(msg, msg_size, "Memoria insufficiente");
+        return FBANK_RECOVER_FAILED;
+    }
+    if (farm_load(f, fd, farm_path) != FARM_OK) {
+        free(f);
         snprintf(msg, msg_size, "Scambio a meta': fattoria.pkf non leggibile");
         return FBANK_RECOVER_FAILED;
     }
@@ -378,7 +383,8 @@ fbank_recover_result fbank_recover(const char *journal_path, const char *farm_pa
     memset(&b, 0, sizeof(b));
     bank_status bs = bank_load(&b, bank_path);
     if (bs != BANK_OK && bs != BANK_NEW) {
-        farm_free(&f);
+        farm_free(f);
+        free(f);
         snprintf(msg, msg_size, "Scambio a meta': banca.pkb non leggibile");
         return FBANK_RECOVER_FAILED;
     }
@@ -386,7 +392,7 @@ fbank_recover_result fbank_recover(const char *journal_path, const char *farm_pa
     bool ok = true;
     if (j.op == J_RECEIVE) {
         // Il primo file e' la fattoria: se il Pokemon c'e', la banca deve perderlo.
-        if (farm_mon_find(&f, j.mon_id) >= 0) {
+        if (farm_mon_find(f, j.mon_id) >= 0) {
             if (slot_holds(&b, j.box, j.slot, j.raw)) {
                 memset(&b.boxes[j.box].slots[j.slot], 0, sizeof(bank_slot));
                 ok = bank_save(&b, bank_path);
@@ -398,16 +404,17 @@ fbank_recover_result fbank_recover(const char *journal_path, const char *farm_pa
     } else {
         // Il primo file e' la banca: se il Pokemon c'e', la fattoria deve perderlo.
         if (slot_holds(&b, j.box, j.slot, j.raw)) {
-            if (farm_mon_find(&f, j.mon_id) >= 0) {
-                send_apply_farm(&f, &j, j.ball[0] ? fd_res_find(fd, j.ball) : -1);
-                ok = farm_save(&f, fd, farm_path);
+            if (farm_mon_find(f, j.mon_id) >= 0) {
+                send_apply_farm(f, &j, j.ball[0] ? fd_res_find(fd, j.ball) : -1);
+                ok = farm_save(f, fd, farm_path);
             }
             snprintf(msg, msg_size, "Spedizione nella banca completata");
         } else {
             snprintf(msg, msg_size, "Spedizione annullata: il Pokemon e' rimasto in fattoria");
         }
     }
-    farm_free(&f);
+    farm_free(f);
+    free(f);
     bank_free(&b);
     if (!ok) {
         snprintf(msg, msg_size, "Scambio a meta': scrittura non riuscita, si riprova al prossimo avvio");

@@ -128,18 +128,24 @@ fx_recover_result fx_recover(const char *journal_path, const char *farm_path, co
         return FX_RECOVER_NONE;
     }
     savefile_recover(farm_path);
-    farm f;
-    if (farm_load(&f, fd, farm_path) != FARM_OK) {
+    farm *f = calloc(1, sizeof(*f)); // ~58 KB: sullo stack del 3DS (32 KB) non ci sta
+    if (!f) {
+        snprintf(msg, msg_size, "Memoria insufficiente");
+        return FX_RECOVER_FAILED;
+    }
+    if (farm_load(f, fd, farm_path) != FARM_OK) {
+        free(f);
         snprintf(msg, msg_size, "Cambio a meta': fattoria.pkf non leggibile");
         return FX_RECOVER_FAILED;
     }
     bool ok = true;
-    if (f.exchange_seq >= j.seq) {
+    if (f->exchange_seq >= j.seq) {
         snprintf(msg, msg_size, "Cambio completato");
     } else {
         uint16_t coins;
         if (!wallet_read(w, &coins)) {
-            farm_free(&f);
+            farm_free(f);
+            free(f);
             snprintf(msg, msg_size, "Cambio a meta': Monete di gioco non accessibili");
             return FX_RECOVER_FAILED;
         }
@@ -147,13 +153,14 @@ fx_recover_result fx_recover(const char *journal_path, const char *farm_path, co
             snprintf(msg, msg_size, "Cambio annullato: nulla e' cambiato");
         } else {
             // Le Monete sono state scritte: la partita riceve (o paga) i Pokedollari.
-            f.money += j.money_delta;
-            f.exchange_seq = j.seq;
-            ok = farm_save(&f, fd, farm_path);
+            f->money += j.money_delta;
+            f->exchange_seq = j.seq;
+            ok = farm_save(f, fd, farm_path);
             snprintf(msg, msg_size, "Cambio completato");
         }
     }
-    farm_free(&f);
+    farm_free(f);
+    free(f);
     if (!ok) {
         snprintf(msg, msg_size, "Cambio a meta': scrittura non riuscita, si riprova al prossimo avvio");
         return FX_RECOVER_FAILED;
