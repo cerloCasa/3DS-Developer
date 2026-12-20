@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate; prossima la fase 9 (bilanciamento)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate, fase 9 in corso (blocco 1 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1562,6 +1562,49 @@ Il prototipo della fase 1 lascia il posto all'app vera. `probe.c` resta per il p
   - Microfono e accelerometro si accendono solo durante il gioco e si spengono uscendo dalla schermata o dall'app; del microfono si legge solo il volume.
 - **Notifiche**: alla chiusura l'app scrive una sola notifica del menu HOME con i depositi che si riempiranno nelle prossime 24 ore (al massimo 5) e il prossimo giorno possibile del cliente speciale, da `notify_plan`. Se è uguale all'ultima inviata non si ripete (l'impronta sta in `opzioni.ini`). Si spengono dalle opzioni.
 - **Da verificare sulla console**: taratura di accelerometro e microfono (soglie e punteggi), comfort del 3D, leggibilità delle icone a 16 px, notifica da `.3dsx` e da `.cia`.
+
+## Scelte della fase 9
+
+La fase 9 è divisa in quattro blocchi:
+
+1. **Simulatore con un giocatore automatico** (`tests/farmsim.c`): partite intere con il nucleo vero, tre profili di giocatore, una riga per giorno e un riepilogo alle tappe.
+2. **Visualizzatore** (`tools/fattoria_viewer.py`): pagina HTML da una copia di `fattoria.pkf` o dalle righe del simulatore, con statistiche, magazzino, Pokémon, collezioni, registro degli eventi e storico di ₽ e Monete.
+3. **Ritocchi dei valori** (TSV, `fattoria.ini`, costanti del nucleo) guidati dal simulatore, con le tabelle prima e dopo.
+4. **Guardie del bilanciamento**: un test che fa girare il simulatore e controlla che le curve restino negli intervalli scelti, più il resoconto finale.
+
+### Blocco 1: simulatore con un giocatore automatico
+
+- **Uso**: da `project/tests/`, `make farmsim && ./farmsim -p normale -d 365`. Opzioni: `-p calmo|normale|assiduo` (1, 3 o 6 visite al giorno), `-d` giorni, `-s` primo giorno, `-o` file CSV, `-f` partita finale da salvare, `-q` solo il riepilogo. Con `FARMTEST_ROM` i BST dell'Agenzia vengono dalla ROM; `FARMSIM_DEBUG=1` stampa ogni Fine giornata.
+- **Cosa fa il giocatore a ogni visita**:
+  - ritira i premi della posta e ripara i guasti (compra gli Attrezzi che mancano);
+  - raccoglie, consegna gli ordini possibili, accetta e consegna il contratto;
+  - compra le migliorie, poi il luogo o il potenziamento più economico, tenendo sempre 300 ₽ da parte;
+  - assume all'Agenzia se ha letti, posti liberi e almeno il doppio del prezzo;
+  - sceglie risorse e ricette: prima i materiali che mancano ai prossimi potenziamenti (e i loro ingredienti), poi il guadagno migliore;
+  - usa l'assegnazione automatica, poi manda un lavoratore nei luoghi che producono un materiale mancante e sono vuoti;
+  - all'ultima visita imposta le soglie della Fine giornata (tiene i materiali dei potenziamenti e 15 unità degli ingredienti, vende il resto) e la fa.
+- **Cosa non fa**: minigiochi, banca, donazioni alle opere, decorazioni, aste, baratto e Rifondazione. Il simulatore misura quindi una partita un po' sotto quella di chi gioca con attenzione.
+- **Uscita**: una riga CSV per giorno (₽, incassi di ieri per fonte, Monete equivalenti, luoghi, somma dei livelli, Pokémon, lavoratori, reputazione, livello del paese, migliorie) e un riepilogo con le azioni fatte, il giorno in cui la media di 7 giorni arriva a 100 Monete e i materiali che bloccano i potenziamenti.
+- **Lezioni dal giocatore automatico** (utili anche per la guida del gioco):
+  - la Fine giornata vende solo le risorse con una soglia: senza soglie non si vende niente;
+  - i materiali dei potenziamenti vanno tenuti, altrimenti la Fine giornata li vende;
+  - con pochi letti l'assegnazione automatica riempie i campi e lascia vuoti Telaio e Fucina: senza stoffa e lingotti il Dormitorio non sale e i letti restano 10.
+- **Prima misura** (365 giorni dal 1/3/2027, BST dalla ROM, incasso = media di 7 giorni):
+
+  | Profilo | Giorno 30 | Giorno 90 | Giorno 180 | Giorno 365 | 100 Monete al giorno | Livello medio a 365 |
+  |---|---|---|---|---|---|---|
+  | calmo (1 visita) | 903 ₽ | 3.229 ₽ | 5.902 ₽ | 9.443 ₽ | giorno 233 | 4,2 |
+  | normale (3 visite) | 1.917 ₽ | 2.739 ₽ | 8.341 ₽ | 10.880 ₽ | giorno 196 | 4,9 |
+  | assiduo (6 visite) | 2.089 ₽ | 3.781 ₽ | 6.731 ₽ | 9.603 ₽ | giorno 245 | 4,4 |
+
+- **Cose da guardare nel blocco 3**:
+  - l'obiettivo di 10.000 ₽ al giorno si raggiunge, ma tardi (6–8 mesi) e restando appena sopra la soglia;
+  - le visite contano poco: il profilo calmo guadagna quanto quello assiduo;
+  - i primi 30 giorni sono lenti (meno di 2.000 ₽ al giorno) e ci sono giorni con incasso quasi zero;
+  - i letti (al massimo 30) limitano tutto: a fine anno restano più di 100 posti di lavoro liberi;
+  - gli Attrezzi mancano sempre (servono a riparazioni e potenziamenti);
+  - a livelli massimi i ₽ si accumulano (oltre 500.000) senza nulla da comprare, a parte lo sportello di cambio;
+  - gli incassi "altro" danno picchi isolati molto alti.
 
 ## Fasi
 

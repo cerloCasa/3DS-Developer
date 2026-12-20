@@ -10,7 +10,7 @@ CFLAGS  := -std=c11 -Wall -Wextra -O2 -g -I../source/core
 CORE    := $(wildcard ../source/core/*.c)
 DEPS    := $(CORE) $(wildcard ../source/core/*.h)
 
-all: pkdump romdump libtest banktest edittest eggdump shoptest searchtest farmtest
+all: pkdump romdump libtest banktest edittest eggdump shoptest searchtest farmtest farmsim
 
 pkdump: pkdump.c $(DEPS)
 	$(CC) $(CFLAGS) -o $@ pkdump.c $(CORE)
@@ -31,7 +31,7 @@ eggdump: eggdump.c ../source/library.c ../source/library.h $(DEPS)
 	$(CC) $(CFLAGS) -I../source -o $@ eggdump.c ../source/library.c $(CORE)
 
 clean:
-	rm -f pkdump romdump libtest banktest edittest eggdump shoptest searchtest farmtest
+	rm -f pkdump romdump libtest banktest edittest eggdump shoptest searchtest farmtest farmsim farmsim_*.csv
 
 .PHONY: all clean
 
@@ -43,3 +43,6 @@ searchtest: searchtest.c ../source/library.c ../source/library.h $(DEPS)
 
 farmtest: farmtest.c $(DEPS)
 	$(CC) $(CFLAGS) -o $@ farmtest.c $(CORE) -lm
+
+farmsim: farmsim.c $(DEPS)
+	$(CC) $(CFLAGS) -o $@ farmsim.c $(CORE) -lm
