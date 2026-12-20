@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 8 completate, fase 9 in corso (blocco 3 di 4)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 9 completate**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1617,7 +1617,7 @@ La fase 9 è divisa in quattro blocchi:
 
 ### Blocco 3: ritocchi guidati dal simulatore
 
-- **Come si misura adesso**: `tests/farmsim_serie.sh` gioca **9 partite** (tre profili × tre date d'inizio: 1/3, 1/6 e 1/9/2027) di 365 giorni; `python tools/farmsim_riepilogo.py project/tests/sim` stampa le mediane. L'obiettivo si misura sulla **mediana di 28 giorni** dell'incasso, non più sulla media di 7: i premi una tantum degli obiettivi (526.300 ₽ in tutto, fino a 100.000 per "tutti i 34 luoghi") e i colpi di fortuna non la spostano. Una sola partita è troppo rumorosa: la stessa regola cambia il giorno delle 100 Monete anche di 100 giorni con un'altra data d'inizio.
+- **Come si misura adesso**: `tests/farmsim_serie.sh` gioca **9 partite** (tre profili × tre date d'inizio: 1/3, 1/6 e 1/9/2027) di 365 giorni; `python3 farmsim_riepilogo.py sim` (da `project/tests/`) stampa le mediane. L'obiettivo si misura sulla **mediana di 28 giorni** dell'incasso, non più sulla media di 7: i premi una tantum degli obiettivi (526.300 ₽ in tutto, fino a 100.000 per "tutti i 34 luoghi") e i colpi di fortuna non la spostano. Una sola partita è troppo rumorosa: la stessa regola cambia il giorno delle 100 Monete anche di 100 giorni con un'altra data d'inizio.
 - **Cosa ha trovato il simulatore** (con il visualizzatore):
   - **l'energia decide tutto**: un lavoratore consuma 96 punti al giorno e la Fine giornata dava un solo cibo a chi era sotto il 30%, quindi tutti lavoravano al 25%. Senza fatica le 100 Monete arrivano al giorno 36 invece che al 196 e l'incasso dell'anno raddoppia;
   - **l'assegnazione automatica bloccava la crescita**: guardava solo i ₽ all'ora, e Fucina e Telaio rendono poco. Chi usa solo l'assegnazione automatica restava per sempre a livello 2 con 10 letti (Stoffa e Lingotti non arrivavano mai);
@@ -1653,6 +1653,20 @@ La fase 9 è divisa in quattro blocchi:
 
 - **Lettura**: chi gioca tre volte al giorno arriva a 100 Monete in circa 3 mesi, chi passa una volta la sera in 5–6 mesi; a un anno si sta fra 160 e 300 Monete al giorno, oltre il tetto di 300 Monete del 3DS solo per chi gioca molto. Il primo mese resta lento (5–15 Monete al giorno): è la fase in cui si comprano i primi luoghi. Le visite contano di più di prima (calmo 163, normale 282).
 - **Cose da controllare sul 3DS**: il comando "Dai a tutti gli stanchi" e il riepilogo della Fine giornata con più cibi a testa.
+
+### Blocco 4: guardie del bilanciamento
+
+- **Uso**: da `project/tests/`, con `FARMTEST_ROM`, `make balance`. Gioca le 9 partite di `farmsim_serie.sh` (in parallelo, circa 25 secondi) e controlla le mediane con `farmsim_riepilogo.py --guardia farmguard.ini`; esce con errore se un valore è fuori.
+- **Intervalli** (`tests/farmguard.ini`, si cambiano senza toccare il codice), per ogni profilo: giorno delle 100 Monete, Monete ai giorni 30, 90 e 365, livello medio, lavoratori ed energia media a un anno. Per esempio il profilo normale deve arrivare alle 100 Monete fra il giorno 60 e il 130 e stare fra 180 e 400 Monete a un anno. In più chi passa più spesso non deve arrivare alle 100 Monete più di 15 giorni dopo chi passa meno.
+- **Prova che scatta**: senza cibo 11 valori fuori; con la fatica a 2 punti all'ora il profilo calmo arriva alle 100 Monete al giorno 96, sotto il minimo di 120.
+- La guardia non è dentro `make all` né in `farmtest`, perché vuole la ROM: va lanciata dopo ogni ritocco di TSV, `fattoria.ini` o costanti dell'economia.
+
+### Resoconto della fase 9
+
+- **Strumenti**: simulatore con un giocatore automatico (`tests/farmsim.c`), serie di 9 partite (`tests/farmsim_serie.sh`), riepilogo e guardia (`tests/farmsim_riepilogo.py`, `tests/farmguard.ini`, `make balance`), visualizzatore su PC (`tools/fattoria_viewer.py`).
+- **Ritocchi**: Fine giornata che rifocilla davvero (sotto il 50% fino all'80%), "Dai a tutti gli stanchi" nel Magazzino, assegnazione automatica che pensa ai materiali dei potenziamenti. Nessun prezzo dei TSV è cambiato: i problemi erano nelle regole, non nei numeri.
+- **Obiettivo**: 100 Monete al giorno a partita avanzata, raggiunto in circa 3 mesi giocando tre volte al giorno e in 5–6 mesi con una visita la sera; a un anno fra 160 e 300 Monete al giorno. Lo sportello di cambio resta senza guadagno in andata e ritorno (100 ₽ per Moneta, 50 ₽ per rivenderla).
+- **Limiti della misura**: il giocatore automatico non usa banca, minigiochi, opere, aste e Rifondazione, quindi una persona attenta va un po' più veloce. La calibrazione dei minigiochi, il 3D e i comandi nuovi vanno provati sul 3DS.
 
 ## Fasi
 

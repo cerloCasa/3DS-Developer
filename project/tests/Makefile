@@ -3,6 +3,8 @@
 #   make -C tests            compila pkdump, romdump, libtest, banktest, edittest, farmtest
 #   farmtest                 nucleo della Pokefattoria (dati, partita, simulazione)
 #   banktest <file.sav> <cartella>   prova banca e scritture su copie del salvataggio
+#   make -C tests balance    guardia del bilanciamento: 9 partite di farmsim (con FARMTEST_ROM),
+#                            mediane controllate con farmguard.ini (qualche minuto)
 #   make -C tests clean
 
 CC      ?= gcc
@@ -33,7 +35,11 @@ eggdump: eggdump.c ../source/library.c ../source/library.h $(DEPS)
 clean:
 	rm -f pkdump romdump libtest banktest edittest eggdump shoptest searchtest farmtest farmsim farmsim_*.csv
 
-.PHONY: all clean
+balance: farmsim
+	sh farmsim_serie.sh ./farmsim 365 sim
+	python3 farmsim_riepilogo.py sim --guardia farmguard.ini
+
+.PHONY: all clean balance
 
 shoptest: shoptest.c $(DEPS)
 	$(CC) $(CFLAGS) -o $@ shoptest.c $(CORE)
