@@ -1,6 +1,6 @@
 # Pokéfattoria — ROADMAP
 
-> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 10 completate, versione 0.9.1 pubblicata (correzione del crash all'avvio della 0.9.0)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
+> Progetto del 18/12/2026, app separata per 3DS e compagna della Pokébanca. **Stato: fasi da 1 a 10 completate, versione 0.10.0 pubblicata (fase 11 in corso: stato dei luoghi e comandi di servizi e laboratori)**. La fase 3 è stata divisa in 4 blocchi: resa e stato dei Pokémon; piani di turno, Agenzia e congedo; pensione, uova, fossili ed evoluzioni; esplorazioni, soccorso, prestiti e aure. I test sono in `project/tests/farmtest.c`.
 
 Pokéfattoria è un gestionale di media profondità. I Pokémon lavorano in **campi** e producono **risorse**. Nei **laboratori** altri Pokémon le trasformano in prodotti migliori. I prodotti si vendono al **mercato**, con prezzi che cambiano ogni giorno, oppure ai **clienti** che lasciano ordini ben pagati. Con il denaro si comprano e si potenziano i luoghi, si assumono Pokémon all'**Agenzia**, e lo **sportello di cambio** converte il denaro in Monete di gioco del 3DS.
 
@@ -1684,10 +1684,11 @@ La fase 9 è divisa in quattro blocchi:
   - schiusa: uova schiuse durante la simulazione;
   - leggendario: leggendario ritirato dalla posta.
 - **Opzioni**: due voci nuove, Musica e Suoni, salvate in `opzioni.ini` (`musica=`, `suoni=`). Il menu delle opzioni arriva a 8 voci, il massimo di `ui_menu`.
-- **README** del ramo: presentazione, installazione con il QR per FBI (`project/meta/qr-pokefattoria.png`, punta al `.cia` dell'ultima release, ora `pokefattoria-v0.9.1`), primi passi, comandi, come si gioca, file sulla SD, comandi per chi sviluppa.
+- **README** del ramo: presentazione, installazione con il QR per FBI (`project/meta/qr-pokefattoria.png`, punta al `.cia` dell'ultima release, ora `pokefattoria-v0.10.0`), primi passi, comandi, come si gioca, file sulla SD, comandi per chi sviluppa.
 - **Versione 0.9.0**: è la prima uscita pubblica. Come la Pokébanca (0.8.0), resta sotto la 1.0 finché le parti nuove delle fasi 8–10 non sono provate sul 3DS: minigiochi, 3D, notifiche, audio e "Dai a tutti gli stanchi".
 - **Release**: tag `pokefattoria-v0.9.0` con `pokefattoria.cia` e `pokefattoria.3dsx`, pubblicata da `gh release create` dopo il via dell'autore.
 - **Versione 0.9.1** (correzione): la 0.9.0 si chiudeva all'avvio con *data abort, translation fault* subito dopo il caricamento. La causa è lo stack: `fbank_recover` e `fx_recover` tenevano una `farm` (~58 KB) come variabile locale, mentre il thread principale di libctru ha 32 KB di stack. Lo spazio si riserva all'ingresso della funzione, quindi il crash avveniva a ogni avvio anche senza nulla da recuperare (sul PC lo stack è di 8 MB e i test non se ne accorgono). Ora la `farm` sta sull'heap e `main.c` porta lo stack a 256 KB (`__stacksize__`). Controllo da ripetere prima di ogni release: `arm-none-eabi-objdump -d` dell'`.elf`, cercando le `sub sp, sp, #N` con N grande; oggi il frame più grande è `load_cfg` con 4,3 KB.
+- **Versione 0.10.0** (fase 11, blocchi 1-5): stato e tempi di ogni luogo (`placeinfo`, previsione con `sim_place_forecast`), schermo superiore dei luoghi rifatto, pillole di stato sulla mappa, pagine Coda e Prova dei laboratori, pagina Gestione per Scuola, Bancarella, Museo e Molo, voce Servizi… nel Magazzino. Controllo dello stack ripetuto: il frame più grande resta `load_cfg` con 4,3 KB.
 - **Da provare sul 3DS**: volume e loop della musica, che i suoni non si taglino a vicenda, la sigla del banner nel menu HOME, la leggibilità dell'icona.
 
 ## Fasi

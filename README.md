@@ -32,11 +32,11 @@ Ti serve un 3DS con **Luma3DS** e **FBI**, oppure l'**Homebrew Launcher**.
 
 <div align="center">
 
-<img src="project/meta/qr-pokefattoria.png" alt="QR per installare Pokéfattoria 0.9.1 con FBI" width="200">
+<img src="project/meta/qr-pokefattoria.png" alt="QR per installare Pokéfattoria 0.10.0 con FBI" width="200">
 
 </div>
 
-**A mano:** scarica i file dalla [release 0.9.1](https://github.com/cerloCasa/3DS-Developer/releases/tag/pokefattoria-v0.9.1).
+**A mano:** scarica i file dalla [release 0.10.0](https://github.com/cerloCasa/3DS-Developer/releases/tag/pokefattoria-v0.10.0).
 
 | File | Come si usa |
 |---|---|
