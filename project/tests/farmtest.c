@@ -50,6 +50,7 @@
 #include "events.h"
 #include "endday.h"
 #include "autoassign.h"
+#include "placeinfo.h"
 
 static int g_fail, g_checks;
 
@@ -5339,6 +5340,115 @@ static void test_comfort(void) {
     farm_free(&f);
 }
 
+// --- Fase 11, blocco 4: stato e tempi dei luoghi ---------------------------------------------
+
+// Minuti veri fino a quando il deposito del luogo supera `above` unita' (o -1 oltre `limit`).
+static int32_t real_minutes(const farm *src, int place, uint32_t above, int32_t limit) {
+    farm c;
+    copy_farm(&c, src);
+    int32_t got = -1;
+    for (int32_t k = 1; k <= limit; k++) {
+        sim_advance(&c, &FD, &GD, src->last_seen + k, NULL);
+        if (farm_stock_total(&c.places[place].deposit) > above) {
+            got = k;
+            break;
+        }
+    }
+    farm_free(&c);
+    return got;
+}
+
+// Tolleranza: 10% del tempo o 5 minuti.
+static bool close_to(int32_t want, int32_t got) {
+    if (want < 0 || got < 0) return want == got;
+    int32_t d = want > got ? want - got : got - want, tol = got / 10 > 5 ? got / 10 : 5;
+    return d <= tol;
+}
+
+static void check_times(const char *what, farm *f, int place, uint32_t full_from) {
+    place_info pi;
+    place_info_get(f, &FD, &GD, place, f->last_seen, &pi);
+    CHECK(pi.state == PST_WORKING, "%s: stato %d", what, (int)pi.state);
+    uint32_t stored = farm_stock_total(&f->places[place].deposit);
+    int32_t next = real_minutes(f, place, stored, PLACE_INFO_HORIZON);
+    printf("  %s: %.2f/h, prossimo fra %d min (vero %d)", what, pi.rate, pi.next_min, next);
+    CHECK(close_to(pi.next_min, next), "%s: prossimo %d, vero %d", what, pi.next_min, next);
+    if (full_from) {
+        int32_t full = real_minutes(f, place, pi.cap - 1, PLACE_INFO_HORIZON);
+        printf(", pieno fra %d min (vero %d)", pi.full_min, full);
+        CHECK(close_to(pi.full_min, full), "%s: pieno %d, vero %d", what, pi.full_min, full);
+    }
+    printf("\n");
+}
+
+static void test_place_info(void) {
+    printf("stato e tempi dei luoghi\n");
+    farm f, g;
+    rich_farm(&f, T0);
+    int mine = P("miniera"), wood = P("bosco"), kitchen = P("cucina");
+    // La previsione non cambia la partita.
+    copy_farm(&g, &f);
+    place_info pi;
+    for (unsigned p = 0; p < f.place_count; p++) place_info_get(&f, &FD, &GD, (int)p, f.last_seen, &pi);
+    CHECK(same_state(&f, &g), "place_info_get ha cambiato la partita");
+    farm_free(&g);
+
+    // Campi: prossima unita' e deposito pieno (riempito quasi tutto, per non aspettare giorni).
+    uint32_t cap = farm_capacity(&f, &FD, mine);
+    farm_stock_add(&f.places[mine].deposit, R("minerale"), 1, cap - 12);
+    check_times("Miniera", &f, mine, 1);
+    check_times("Bosco", &f, wood, 0);
+    // Laboratorio: fine della partita.
+    check_times("Cucina", &f, kitchen, 0);
+    // Con poca energia i lavoratori rendono meno, e la previsione lo sa.
+    for (unsigned i = 0; i < f.mon_count; i++)
+        if (f.mons[i].place == mine) f.mons[i].energy = 55;
+    check_times("Miniera stanca", &f, mine, 1);
+    // Dopo qualche ora (sera, altra resa) i tempi tornano ancora.
+    sim_advance(&f, &FD, &GD, T0 + 11 * 60, NULL);
+    farm_collect_all(&f);
+    farm_stock_add(&f.places[mine].deposit, R("minerale"), 1, cap - 8);
+    check_times("Miniera di sera", &f, mine, 1);
+
+    // Stati.
+    place_info_get(&f, &FD, &GD, P("dormitorio"), f.last_seen, &pi);
+    CHECK(pi.state == PST_SERVICE, "Dormitorio: stato %d", (int)pi.state);
+    place_info_get(&f, &FD, &GD, P("lago"), f.last_seen, &pi);
+    CHECK(pi.state == PST_NOT_OWNED, "Lago non comprato: stato %d", (int)pi.state);
+    f.places[P("lago")].owned = true;
+    place_info_get(&f, &FD, &GD, P("lago"), f.last_seen, &pi);
+    CHECK(pi.state == PST_NO_WORKERS && pi.next_min < 0, "Lago senza lavoratori: stato %d", (int)pi.state);
+    farm_stock_add(&f.places[mine].deposit, R("minerale"), 1, cap);
+    place_info_get(&f, &FD, &GD, mine, f.last_seen, &pi);
+    CHECK(pi.state == PST_FULL && place_info_stopped(&pi) && pi.next_min < 0, "Miniera piena: stato %d",
+          (int)pi.state);
+    // Cucina senza Bacche: ferma, e dice dove sono.
+    farm_collect_all(&f);
+    farm_place *kp = &f.places[kitchen];
+    if (kp->batch) { // finisce la partita in corso
+        kp->batch = false;
+        kp->progress = 0;
+    }
+    uint32_t berries = farm_stock_count(&f.stock, R("bacche"));
+    farm_stock_take(&f.stock, R("bacche"), berries);
+    f.places[P("orto")].owned = true;
+    farm_stock_add(&f.places[P("orto")].deposit, R("bacche"), 1, 7);
+    place_info_get(&f, &FD, &GD, kitchen, f.last_seen, &pi);
+    CHECK(pi.state == PST_NO_INPUT && pi.res_missing == R("bacche") && pi.missing_from == P("orto") &&
+              pi.missing_there == 7,
+          "Cucina senza ingredienti: stato %d, manca %d da %d (%u)", (int)pi.state, pi.res_missing, pi.missing_from,
+          pi.missing_there);
+    farm_stock_add(&f.stock, R("bacche"), 1, 50);
+    kp->broken = true;
+    place_info_get(&f, &FD, &GD, kitchen, f.last_seen, &pi);
+    CHECK(pi.state == PST_BROKEN && place_info_stopped(&pi), "Cucina guasta: stato %d", (int)pi.state);
+    kp->broken = false;
+    kp->choice = -1;
+    place_info_get(&f, &FD, &GD, kitchen, f.last_seen, &pi);
+    CHECK(pi.state == PST_NO_CHOICE && !place_info_stopped(&pi), "Cucina senza ricetta: stato %d", (int)pi.state);
+    farm_free(&f);
+}
+
 int main(int argc, char **argv) {
     const char *fdir = argc > 1 ? argv[1] : "../romfs/data/fattoria";
     const char *udir = argc > 2 ? argv[2] : "../romfs/data/unbound";
@@ -5419,6 +5529,7 @@ int main(int argc, char **argv) {
     test_legacy();
     test_story();
     test_comfort();
+    test_place_info();
     if (BST_ROM) {
         FD.rom = &FROM;
         test_gifts_and_file(); // con la ROM: anche l'uovo accolto

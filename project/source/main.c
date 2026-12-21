@@ -340,6 +340,7 @@ int main(void) {
         if (!ok && (IN.down & KEY_START)) break;
         if (ok) {
             tick(false);
+            place_info_tick();
             if (ui_modal_active()) ui_modal_input();
             else if (quick_active()) quick_input();
             else if (IN.down & KEY_START) options_open();

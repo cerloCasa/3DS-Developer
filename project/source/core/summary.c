@@ -66,9 +66,9 @@ void summary_incident(const farmdata *fd, const gamedata *gd, const sim_incident
         break;
     case INC_WILD_SCARED: snprintf(buf, size, "%s: lo Spaventapasseri ha messo in fuga un %s", pl, sp); break;
     case INC_BREAKDOWN: snprintf(buf, size, "%s: guasto! Si ripara con Attrezzi o un Kit", pl); break;
-    case INC_RARE: snprintf(buf, size, "%s: trovata una rarita' nel deposito, %s", pl, res_name(fd, x->res)); break;
+    case INC_RARE: snprintf(buf, size, "%s: trovata una rarità nel deposito, %s", pl, res_name(fd, x->res)); break;
     case INC_VISITOR: snprintf(buf, size, "Un visitatore ha lasciato %s ₽", num(n, sizeof(n), x->money)); break;
-    case INC_EGG: snprintf(buf, size, "Un uovo misterioso e' arrivato per posta"); break;
+    case INC_EGG: snprintf(buf, size, "Un uovo misterioso è arrivato per posta"); break;
     default: snprintf(buf, size, "?"); break;
     }
 }
@@ -77,19 +77,23 @@ unsigned summary_build(const farmdata *fd, const gamedata *gd, const sim_report 
     sb b = {out, max, 0};
     char n1[32], n2[32];
     if (r->clock_back) {
-        add(&b, "L'orologio e' tornato indietro: nulla e' cambiato");
+        add(&b, "L'orologio è tornato indietro: nulla è cambiato");
         return b.n;
     }
     int64_t h = r->simulated / 60, m = r->simulated % 60;
-    if (h >= 24) add(&b, "Mentre eri via... (%lld giorni e %lld ore)", (long long)(h / 24), (long long)(h % 24));
-    else add(&b, "Mentre eri via... (%lld ore e %lld minuti)", (long long)h, (long long)m);
+    // Singolare e plurale: "1 giorno e 4 ore", "2 ore e 1 minuto".
+    long long d = (long long)(h / 24), hh = (long long)(h % 24), mm = (long long)m;
+    if (h >= 24)
+        add(&b, "Mentre eri via... (%lld %s e %lld %s)", d, d == 1 ? "giorno" : "giorni", hh, hh == 1 ? "ora" : "ore");
+    else
+        add(&b, "Mentre eri via... (%lld %s e %lld %s)", hh, hh == 1 ? "ora" : "ore", mm, mm == 1 ? "minuto" : "minuti");
     if (r->lost) add(&b, "Oltre i 7 giorni il tempo non conta: %lld ore perse", (long long)(r->lost / 60));
 
     // Produzione: totale e le 3 risorse piu' prodotte.
     uint64_t tot = 0;
     for (unsigned i = 0; i < 128; i++) tot += r->produced[i];
     if (tot) {
-        add(&b, "Prodotte %s unita' (%u a 2 stelle, %u a 3 stelle)", num(n1, sizeof(n1), tot), r->stars[0], r->stars[1]);
+        add(&b, "Prodotte %s unità (%u a 2 stelle, %u a 3 stelle)", num(n1, sizeof(n1), tot), r->stars[0], r->stars[1]);
         bool used[128] = {false};
         for (unsigned k = 0; k < 3; k++) {
             int best = -1;
@@ -124,7 +128,7 @@ unsigned summary_build(const farmdata *fd, const gamedata *gd, const sim_report 
 
     // Viaggi.
     if (r->trips) add(&b, "Viaggi finiti: %u (soccorsi: %u)", r->trips, r->rescues);
-    if (r->loot) add(&b, "Bottino delle esplorazioni: %u unita'", r->loot);
+    if (r->loot) add(&b, "Bottino delle esplorazioni: %u unità", r->loot);
     if (r->gifts) add(&b, "Uova e selvatici che aspettano di entrare: %u", r->gifts);
     if (r->gifts_lost) add(&b, "Regali persi (nessun posto o scaduti): %u", r->gifts_lost);
     if (r->loans_ended) add(&b, "Prestiti tornati dal proprietario: %u", r->loans_ended);
@@ -135,7 +139,7 @@ unsigned summary_build(const farmdata *fd, const gamedata *gd, const sim_report 
     if (r->orders_expired) add(&b, "Ordini scaduti: %u", r->orders_expired);
     if (r->contracts_broken) add(&b, "Contratto rotto");
     if (r->auctions_won) add(&b, "Lotti vinti all'asta: %u", r->auctions_won);
-    if (r->contest_rank) add(&b, "Concorso: %u' posto", r->contest_rank);
+    if (r->contest_rank) add(&b, "Concorso: %u° posto", r->contest_rank);
     if (r->tickets) add(&b, "Biglietteria: %s ₽", num(n1, sizeof(n1), r->tickets));
     if (r->stall_money) add(&b, "Bancarella: %s ₽", num(n1, sizeof(n1), r->stall_money));
     if (r->ships) add(&b, "Navi tornate al Molo: %u (%s ₽)", r->ships, num(n1, sizeof(n1), r->ship_money));

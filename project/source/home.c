@@ -88,6 +88,7 @@ void map_move_cursor(int dx, int dy) {
 
 // Deposito: barretta in basso, piu' piena quanto piu' e' pieno.
 static void draw_fill(float x, float y, int p, const farm_place *fp) {
+    if (A.fd.places[p].kind == PLACE_SERVICE) return; // i servizi non hanno deposito
     unsigned cap = farm_capacity(&A.f, &A.fd, p);
     if (!cap) return;
     float fill = (float)farm_stock_total(&fp->deposit) / (float)cap;
@@ -140,9 +141,31 @@ static void draw_building(float x, float y, int p, u32 roof, const farm_place *f
     }
 }
 
+// Stato sul luogo: pallino del colore dello stato e il tempo del prossimo evento (campi:
+// deposito pieno; laboratori: partita pronta), o la parola se e' fermo.
+static void draw_status_pill(float x, float y, int p) {
+    const place_info *pi = place_info_of(p);
+    if (pi->state == PST_SERVICE || pi->state == PST_NOT_OWNED) return;
+    char buf[24];
+    if (pi->state == PST_WORKING) {
+        int32_t m = A.fd.places[p].kind == PLACE_FIELD ? pi->full_min : pi->next_min;
+        fmt_eta(buf, sizeof(buf), m < 0 ? PLACE_INFO_HORIZON : m);
+    } else {
+        snprintf(buf, sizeof(buf), "%s", place_state_name(pi->state));
+    }
+    float tw = draw_text_width(9, buf);
+    if (tw > TILE_W - 20) tw = TILE_W - 20;
+    float w = tw + 14, px = x + TILE_W - w - 2 + g_eye, py = y + TILE_H - 19;
+    draw_rrect(px, py, w, 11, 5.5f, C2D_Color32(0x2b, 0x21, 0x18, 0xc0));
+    draw_rrect(px + 3, py + 3, 5, 5, 2.5f, place_state_color(pi->state));
+    draw_text(px + 10, py, 9, COL_PAPER, ALIGN_LEFT, TILE_W - 20, buf);
+}
+
 static void draw_place(int p, float x, float y, bool cursor) {
     const farm_place *fp = &A.f.places[p];
     const fd_place *d = &A.fd.places[p];
+    // Cursore: cornice gialla sotto il luogo (disegnata dopo, coprirebbe il disegno).
+    if (cursor) draw_rrect(x - 3, y - 3, TILE_W + 6, TILE_H + 6, 8, COL_SUN);
     if (fp->owned) {
         // Terreno: verde per i campi, sentiero per gli edifici.
         draw_rrect(x, y, TILE_W, TILE_H, 6, d->kind == PLACE_FIELD ? COL_GRASS2 : COL_PATH);
@@ -152,6 +175,7 @@ static void draw_place(int p, float x, float y, bool cursor) {
         float ex = x + g_eye * 1.5f;
         unsigned w = farm_place_workers(&A.f, p);
         for (unsigned k = 0; k < w && k < 6; k++) draw_panel(ex + 4 + k * 8, y + 2, 7, 7, 3.5f, COL_SUN, COL_INK, 1);
+        draw_status_pill(x, y, p);
         if (fp->level > 1) {
             char lv[8];
             snprintf(lv, sizeof(lv), "%u", fp->level);
@@ -164,9 +188,6 @@ static void draw_place(int p, float x, float y, bool cursor) {
         draw_rect(x + TILE_W / 2 - 1, y + 22, 3, 18, COL_WOOD);
         ui_tag(x + 8, y + 8, TILE_W - 16, 18, COL_PAPER);
         draw_text(x + TILE_W / 2, y + 10, 10, COL_INK, ALIGN_CENTER, TILE_W - 20, T("map.for_sale"));
-    }
-    if (cursor) {
-        draw_panel(x - 3, y - 3, TILE_W + 6, TILE_H + 6, 8, C2D_Color32(0, 0, 0, 0), COL_SUN, 3);
     }
     // Nome sotto.
     draw_text(x + TILE_W / 2, y + TILE_H + 1, 10, cursor ? COL_INK : COL_LEAF2, ALIGN_CENTER, TILE_W + GAP_X - 2,

@@ -38,6 +38,7 @@ void app_go(screen_id s) {
 
 void app_changed(bool now) {
     A.dirty = true;
+    place_info_dirty();
     u64 t = osGetTime() + (now ? 0 : 1500);
     if (!A.save_at || t < A.save_at) A.save_at = t;
 }
@@ -55,13 +56,92 @@ void app_save_now(void) {
 
 // --- Badge e fumetti ----------------------------------------------------------------
 
+// --- Stato dei luoghi ---------------------------------------------------------------
+
+static place_info g_pi[FD_MAX_PLACES];
+static int64_t g_pi_at[FD_MAX_PLACES];      // minuto del calcolo
+static uint32_t g_pi_gen[FD_MAX_PLACES];    // 0 = mai calcolato
+static uint32_t g_gen = 1;
+static unsigned g_rr;
+
+static bool pi_valid(int p) { return p >= 0 && p < FD_MAX_PLACES && (unsigned)p < A.f.place_count; }
+static bool pi_stale(int p) { return g_pi_gen[p] != g_gen || g_pi_at[p] != A.f.last_seen; }
+
+static void pi_compute(int p) {
+    place_info_get(&A.f, &A.fd, &A.gd, p, A.f.last_seen, &g_pi[p]);
+    g_pi_at[p] = A.f.last_seen;
+    g_pi_gen[p] = g_gen;
+}
+
+const place_info *place_info_of(int p) {
+    static place_info none;
+    if (!pi_valid(p)) return &none;
+    // Mai calcolato, o e' il luogo aperto: subito. Gli altri li aggiorna place_info_tick.
+    if (!g_pi_gen[p] || (p == A.place && pi_stale(p))) pi_compute(p);
+    return &g_pi[p];
+}
+
+void place_info_tick(void) {
+    unsigned n = A.f.place_count < FD_MAX_PLACES ? A.f.place_count : FD_MAX_PLACES;
+    for (unsigned k = 0; k < n; k++) {
+        unsigned p = (g_rr + k) % n;
+        if (pi_stale((int)p)) {
+            pi_compute((int)p);
+            g_rr = p + 1;
+            return; // uno per fotogramma
+        }
+    }
+}
+
+void place_info_dirty(void) { g_gen++; }
+
+const char *place_state_name(place_state s) {
+    char key[16];
+    snprintf(key, sizeof(key), "pst.%d", (int)s);
+    return T(key);
+}
+
+u32 place_state_color(place_state s) {
+    switch (s) {
+    case PST_WORKING: return COL_LEAF;
+    case PST_FULL:
+    case PST_NO_INPUT:
+    case PST_NO_BED: return COL_SUN;
+    case PST_BROKEN: return COL_BERRY;
+    case PST_SERVICE: return COL_WATER;
+    default: return COL_DISABLED;
+    }
+}
+
+float ui_state_chip(float x, float y, float px, place_state s) {
+    const char *name = place_state_name(s);
+    float h = px + 6, tw = draw_text_width(px, name), w = tw + h + 6;
+    draw_rrect(x, y, w, h, h / 2, COL_PAPER2);
+    draw_panel(x + 3, y + 3, h - 6, h - 6, (h - 6) / 2, place_state_color(s), COL_INK2, 1);
+    draw_text(x + h, y + 2, px, COL_INK, ALIGN_LEFT, 0, name);
+    return w;
+}
+
+void fmt_eta(char *out, size_t size, int32_t m) {
+    if (m < 0) snprintf(out, size, "-");
+    else if (m < 1) snprintf(out, size, "%s", T("eta.now"));
+    else if (m < 60) snprintf(out, size, "%d min", (int)m);
+    else if (m < 180 && m % 60) snprintf(out, size, "~%d h %02d", (int)(m / 60), (int)(m % 60));
+    else if (m < 180) snprintf(out, size, "~%d h", (int)(m / 60));
+    else if (m <= 24 * 60) snprintf(out, size, "~%d h", (int)((m + 30) / 60));
+    else snprintf(out, size, "%s", T("eta.day"));
+}
+
+void fmt_dec(char *out, size_t size, float v) {
+    snprintf(out, size, "%.1f", v);
+    if (app_lang() == LANG_IT)
+        for (char *c = out; *c; c++)
+            if (*c == '.') *c = ',';
+}
+
 bool place_needs_attention(int p) {
-    const farm_place *fp = &A.f.places[p];
-    if (!fp->owned) return false;
-    const fd_place *d = &A.fd.places[p];
-    if (d->kind == PLACE_SERVICE) return false;
-    if (d->kind == PLACE_LAB && fp->broken) return true;
-    return farm_stock_total(&fp->deposit) >= farm_capacity(&A.f, &A.fd, p); // deposito pieno: si ferma
+    if (!pi_valid(p) || !A.f.places[p].owned) return false;
+    return place_info_stopped(place_info_of(p));
 }
 
 unsigned badge_farm(void) {

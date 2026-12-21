@@ -18,6 +18,7 @@
 #include "trade.h"
 #include "vacation.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -676,6 +677,21 @@ static void school_minute(sim_state *S, unsigned i, unsigned job_pts) {
     f->jobs[j].points = f->jobs[j].points + add > top ? top : f->jobs[j].points + add;
 }
 
+// Energia persa in un minuto di lavoro (o di viaggio).
+static float mon_drain(const sim_state *S, unsigned i, const tctx *c) {
+    const farm_mon *m = &S->f->mons[i];
+    const mon_cache *mc = &S->mc[i];
+    const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
+    float drain = DRAIN_PER_MIN;
+    if (mc->traits & TRAIT_TIRELESS) drain *= 0.75f;
+    if (mc->traits & TRAIT_GLUTTON) drain *= 1.1f;
+    if (tool) drain *= tool->drain;
+    if (farm_aura_on(&S->au, AURA_STAMINA)) drain *= AURA_STAMINA_MULT;
+    if (farm_perk(S->f, PERK_ENERGY)) drain *= LEGACY_ENERGY_MULT; // miglioria "Pause ben fatte"
+    if (m->buff_icecream && c->season == SEASON_SUMMER) drain = 0.0f;
+    return drain;
+}
+
 static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep) {
     farm *f = S->f;
     farm_mon *m = &f->mons[i];
@@ -695,13 +711,7 @@ static void mon_minute(sim_state *S, unsigned i, const tctx *c, sim_report *rep)
     if (m->buff_icecream) m->buff_icecream--;
     if (m->buff_block) m->buff_block--;
     const fd_tool *tool = m->tool >= 0 ? fd_tool_for(S->fd, m->tool) : NULL;
-    float drain = DRAIN_PER_MIN;
-    if (mc->traits & TRAIT_TIRELESS) drain *= 0.75f;
-    if (mc->traits & TRAIT_GLUTTON) drain *= 1.1f;
-    if (tool) drain *= tool->drain;
-    if (farm_aura_on(&S->au, AURA_STAMINA)) drain *= AURA_STAMINA_MULT;
-    if (farm_perk(f, PERK_ENERGY)) drain *= LEGACY_ENERGY_MULT; // miglioria "Pause ben fatte"
-    if (m->buff_icecream && c->season == SEASON_SUMMER) drain = 0.0f;
+    float drain = mon_drain(S, i, c);
     unsigned job_pts = (mc->traits & TRAIT_STUDIOUS) ? 13 : FARM_JOB_POINTS_PER_MIN;
     if (farm_mon_is_away(m)) {
         // In viaggio: fatica e mestiere; in missione di soccorso anche EXP.
@@ -936,4 +946,100 @@ void sim_advance(farm *f, const farmdata *fd, const gamedata *gd, int64_t now, s
     f->last_seen = now;
     state_free(&S);
     stats_add_report(f, rep);
+}
+
+// --- Previsione (fase 11, blocco 4) -------------------------------------------------------
+// Stessa resa di sim_advance (worker_rate) con l'energia che cala come in mon_minute, ma
+// senza toccare la partita: l'energia dei lavoratori si tiene a parte e si mette nella
+// partita solo per la durata di worker_rate, poi si rimette com'era.
+// Passi di 1 minuto per la prima ora, poi di FORECAST_STEP: l'evento si colloca dentro il
+// passo in proporzione, cosi' l'errore resta di pochi minuti anche oltre l'ora.
+
+#define FORECAST_STEP 10u
+
+void sim_place_forecast(const farm *f, const farmdata *fd, const gamedata *gd, int place, int64_t minute,
+                        unsigned horizon, sim_forecast *out) {
+    memset(out, 0, sizeof(*out));
+    out->next_min = out->full_min = out->queue_min = -1;
+    if (place < 0 || (unsigned)place >= f->place_count) return;
+    const farm_place *fp = &f->places[place];
+    const fd_place *pd = &fd->places[place];
+    if (!fp->owned || pd->kind == PLACE_SERVICE) return;
+    farm *mf = (farm *)f; // solo per l'energia, rimessa subito com'era
+    sim_state S;
+    if (!state_init(&S, mf, fd, gd, false)) return;
+    unsigned n = S.wn[place];
+    out->workers = (uint8_t)n;
+    float e[MAX_WORKERS];
+    for (unsigned k = 0; k < n; k++) {
+        e[k] = f->mons[S.wk[place][k]].energy;
+        if (e[k] < 50.0f) out->tired++;
+    }
+    if (!n || fp->choice < 0) {
+        state_free(&S);
+        return;
+    }
+    float lab_mult = pd->kind == PLACE_LAB && farm_perk(f, PERK_LAB_SPEED) ? LEGACY_LAB_SPEED : 1.0f;
+    // Laboratorio: ore di lavoro della partita in corso e di quelle in coda.
+    float hours[1 + FARM_LAB_QUEUE];
+    unsigned nb = 0, b = 0;
+    if (pd->kind == PLACE_LAB) {
+        hours[nb++] = fd->recipes[fp->choice].hours;
+        for (unsigned q = 0; q < FARM_LAB_QUEUE && fp->queue[q] >= 0; q++) hours[nb++] = fd->recipes[fp->queue[q]].hours;
+    }
+    uint32_t cap = farm_capacity(f, fd, place), stored = farm_stock_total(&fp->deposit);
+    float acc = fp->acc, prog = fp->batch ? fp->progress : 0.0f;
+    tctx c;
+    unsigned el = 0;
+    while (el < horizon) {
+        unsigned step = el < 60 ? 1u : FORECAST_STEP;
+        tctx_set(&c, minute + el + 1, true);
+        float sum = 0.0f;
+        for (unsigned k = 0; k < n; k++) {
+            unsigned i = S.wk[place][k];
+            float keep = mf->mons[i].energy;
+            mf->mons[i].energy = e[k];
+            sum += worker_rate(&S, i, &c);
+            e[k] -= mon_drain(&S, i, &c) * (float)step;
+            if (e[k] < 0.0f) e[k] = 0.0f;
+            mf->mons[i].energy = keep;
+        }
+        float gain = sum / 60.0f * (float)step * lab_mult;
+        if (el == 0) out->rate = sum * lab_mult;
+        if (gain <= 0.0f) {
+            el += step;
+            continue;
+        }
+        if (pd->kind == PLACE_FIELD) {
+            float before = acc;
+            acc += gain;
+            if (acc >= 1.0f) {
+                if (out->next_min < 0) out->next_min = (int32_t)(el + ceilf((1.0f - before) / gain * (float)step));
+                unsigned units = (unsigned)acc;
+                acc -= (float)units;
+                if (stored + units >= cap) {
+                    // Minuto in cui si fa l'ultima unita' che riempie il deposito.
+                    float need = (float)(cap - stored) - before;
+                    out->full_min = (int32_t)(el + ceilf(need / gain * (float)step));
+                    break;
+                }
+                stored += units;
+            }
+        } else {
+            float before = prog;
+            prog += gain;
+            if (prog >= hours[b]) {
+                int32_t at = (int32_t)(el + ceilf((hours[b] - before) / gain * (float)step));
+                if (b == 0) out->next_min = at;
+                prog -= hours[b];
+                if (++b >= nb) {
+                    if (nb > 1) out->queue_min = at;
+                    break;
+                }
+            }
+        }
+        el += step;
+    }
+    if (out->next_min == 0) out->next_min = 1;
+    state_free(&S);
 }

@@ -14,6 +14,27 @@
   - [design/schermate.html](design/schermate.html) ha 9 schermate e i componenti. Va aperta da un server locale (`py -3 -m http.server` dalla radice, poi `/design/schermate.html`), perché aperta da disco il browser non carica gli script accanto.
   - Icone provvisorie in [design/icone.js](design/icone.js).
   - Dati da `tools/design_dati.py` su una partita di `farmsim` (nuova opzione `-t ora`).
+- **21/12/2026**: blocco 4 fatto, blocco 5 in parte, provato in Citra (`tools/citra.ps1`).
+  - `place_info_get` in `core/placeinfo.c` e `sim_place_forecast` in `sim.c`. La previsione usa la stessa resa della simulazione, con l'energia che cala. `test_place_info` in `farmtest` la confronta con la simulazione vera: stessi minuti, al più 2 di scarto su 3 ore.
+  - Schermata del luogo nuova:
+    - in alto il gettone dello stato e il motivo del fermo, per esempio "mancano Bacche, ce ne sono 221 nel deposito dell'Orto";
+    - velocità, prossima unità o partita, deposito pieno, coda;
+    - il deposito con il contenuto;
+    - i lavoratori con energia e resa;
+    - per i servizi cosa fanno e come vanno.
+  - Mappa: pallino di stato e tempo su ogni luogo. Il fumetto "!" e il badge contano tutti i luoghi fermi.
+  - Bug corretti:
+    - il cursore della mappa copriva il luogo;
+    - l'etichetta "guardia" era sovrapposta;
+    - i posti della Pensione uscivano dallo schermo;
+    - c'era la pagina Deposito nei servizi;
+    - comparivano tempi come "111 h e 36 min";
+    - "1 giorni" e "unita'" nel riepilogo;
+    - ₽ veniva mostrato come "?" nei testi.
+  - **Comandi aggiunti** per le funzioni che prima esistevano solo nel nucleo (provati in Citra):
+    - laboratori: pagina **Coda** (aggiungi con le frecce, tocca per togliere) e pagina **Prova** (fino a 4 ingredienti con quantità, conferma, esito e indizi già trovati);
+    - servizi: pagina **Gestione** per Scuola (mestiere di ogni coppia), Bancarella (posti, scorta, togli, scelta della risorsa), Museo (lista con "nuova vetrina", dona 1 o tutto) e Molo (lista, 1-3 giorni con carico e paga);
+    - Magazzino: voce **Servizi…** nelle azioni di una risorsa (Bancarella, Museo, Molo).
 
 ## Punto di partenza
 

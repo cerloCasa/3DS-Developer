@@ -61,6 +61,21 @@ float sim_mon_static(const farm *f, const farmdata *fd, const gamedata *gd, unsi
 // campi in unita'/ora, laboratori in ore di lavoro all'ora.
 float sim_mon_rate(const farm *f, const farmdata *fd, const gamedata *gd, unsigned mon, int64_t minute);
 
+// Previsione della produzione di un luogo dal minuto `minute`, per al massimo `horizon`
+// minuti, con la stessa resa della simulazione e l'energia che cala (fase 11, blocco 4).
+// Non cambia la partita. I tempi sono minuti da `minute`, -1 se non arrivano entro horizon.
+// Non controlla ingredienti, guasti e deposito pieno: lo fa place_info_get.
+typedef struct {
+    float rate;             // adesso: campi unita'/ora, laboratori ore di lavoro all'ora
+    int32_t next_min;       // campo: prossima unita'; laboratorio: fine della partita in corso
+    int32_t full_min;       // campo: deposito pieno
+    int32_t queue_min;      // laboratorio: fine dell'ultima partita in coda (-1 senza coda)
+    uint8_t workers;        // lavoratori (senza guardia e uova)
+    uint8_t tired;          // lavoratori sotto meta' energia: rendono meno
+} sim_forecast;
+void sim_place_forecast(const farm *f, const farmdata *fd, const gamedata *gd, int place, int64_t minute,
+                        unsigned horizon, sim_forecast *out);
+
 // Imprevisto accaduto durante la simulazione (per il riepilogo "Mentre eri via...").
 typedef enum {
     INC_NONE = 0,

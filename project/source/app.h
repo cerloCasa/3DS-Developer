@@ -14,6 +14,7 @@
 #include "farmrom.h"
 #include "gamedata.h"
 #include "gbarom.h"
+#include "placeinfo.h"
 #include "roster.h"
 #include "summary.h"
 #include "sim.h"
@@ -97,8 +98,29 @@ void app_go(screen_id s);
 void app_changed(bool now);
 void app_save_now(void);
 
+// Stato dei luoghi (fase 11): calcolato in memoria e aggiornato un luogo per fotogramma
+// (place_info_tick), cosi' la mappa resta fluida. Il luogo aperto e' sempre aggiornato.
+const place_info *place_info_of(int place);
+void place_info_tick(void);
+void place_info_dirty(void);            // la partita e' cambiata: tutti da rifare
+const char *place_state_name(place_state s);
+u32 place_state_color(place_state s);
+// Gettone dello stato (pallino e parola). Restituisce la larghezza.
+float ui_state_chip(float x, float y, float px, place_state s);
+// Tempi e numeri: "ora", "4 min", "1 h 05", "3 h", "> 1 g", "-" se mai; "~" davanti
+// alle stime oltre l'ora. Decimali con la virgola in italiano.
+void fmt_eta(char *out, size_t size, int32_t minutes);
+void fmt_dec(char *out, size_t size, float v);
+
+// Azioni dei servizi (scr_store.c), usate anche dalle pagine dei luoghi: messaggio
+// dell'esito, scorta della Bancarella (poi il posto), dono al Museo, spedizione dal Molo.
+void srv_toast(int serv_status_code);
+void srv_stall_ask(int res);
+void srv_museum_give(int res, uint32_t qty);
+void srv_ship_ask(int res);
+
 // Badge e fumetti: quante cose aspettano nella sezione.
-bool place_needs_attention(int place);  // deposito pieno, guasto, uovo pronto...
+bool place_needs_attention(int place);  // fermo: deposito pieno, ingredienti, guasto, letti
 unsigned badge_farm(void);
 unsigned badge_orders(void);            // ordini consegnabili
 unsigned badge_mail(void);              // lettere da leggere

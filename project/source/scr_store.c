@@ -10,6 +10,7 @@
 #include "lang.h"
 #include "lists.h"
 #include "market.h"
+#include "services.h"
 #include "story.h"
 
 #define CONTENT_Y (BAR_H + 22)
@@ -139,7 +140,139 @@ static void use_on_place(int res) {
     ui_menu(T("store.use_where"), items, n, NULL, use_done, (void *)(intptr_t)res);
 }
 
-enum { ACT_SELL1, ACT_SELL10, ACT_SELLALL, ACT_FEED, ACT_FEEDALL, ACT_USE, ACT_COUNT };
+// --- Servizi: Bancarella, Museo e Molo (fase 11) ------------------------------------------
+
+void srv_toast(int st) {
+    char key[24];
+    snprintf(key, sizeof(key), "servst.%d", (int)st);
+    ui_toast("%s", T(key));
+}
+
+// Bancarella: prima si sceglie la scorta, poi (se i posti sono pieni) quale sostituire.
+static const uint32_t KEEPS[] = {0, 10, 50, 100};
+#define NKEEPS (sizeof(KEEPS) / sizeof(KEEPS[0]))
+static uint32_t g_keep;
+static void stall_put(int res, unsigned k) {
+    serv_status st = services_stall_set(&A.f, &A.fd, k, res, g_keep);
+    if (st != SERV_OK) {
+        srv_toast(st);
+        return;
+    }
+    ui_toast(T("srv.stall_done"), res_name(res), (unsigned)g_keep);
+    app_changed(false);
+}
+static void stall_which_done(int choice, void *ctx) {
+    if (choice >= 0) stall_put((int)(intptr_t)ctx, (unsigned)choice);
+}
+static void stall_keep_done(int choice, void *ctx) {
+    int res = (int)(intptr_t)ctx;
+    if (choice < 0 || choice >= (int)NKEEPS) return;
+    g_keep = KEEPS[choice];
+    unsigned n = services_stall_slots(&A.f, &A.fd);
+    if (n > FARM_STALLS) n = FARM_STALLS;
+    for (unsigned k = 0; k < n; k++) // gia' in vendita o posto libero
+        if (A.f.sv.stalls[k].res == res || A.f.sv.stalls[k].res < 0) {
+            stall_put(res, k);
+            return;
+        }
+    static char items[FARM_STALLS][48];
+    const char *ptr[FARM_STALLS];
+    for (unsigned k = 0; k < n; k++) {
+        snprintf(items[k], sizeof(items[k]), "%u. %s", k + 1, res_name(A.f.sv.stalls[k].res));
+        ptr[k] = items[k];
+    }
+    ui_menu(T("srv.stall_which"), ptr, n, NULL, stall_which_done, ctx);
+}
+void srv_stall_ask(int res) {
+    static char items[NKEEPS][32];
+    const char *ptr[NKEEPS];
+    for (unsigned k = 0; k < NKEEPS; k++) {
+        snprintf(items[k], sizeof(items[k]), T("srv.keep"), (unsigned)KEEPS[k]);
+        ptr[k] = items[k];
+    }
+    ui_menu(T("srv.keep_title"), ptr, NKEEPS, NULL, stall_keep_done, (void *)(intptr_t)res);
+}
+
+void srv_museum_give(int res, uint32_t qty) {
+    unsigned rep = 0;
+    serv_status st = services_museum_donate(&A.f, &A.fd, res, qty, &rep);
+    if (st != SERV_OK) {
+        srv_toast(st);
+        return;
+    }
+    ui_toast(T("srv.donated"), (unsigned)qty, res_name(res), rep);
+    app_changed(false);
+}
+
+// Molo: le unita' con piu' stelle (pagano di piu'), fino al carico dei giorni scelti.
+static unsigned ship_stars(int res) {
+    for (unsigned s = 3; s >= 1; s--)
+        if (farm_stock_count_stars(&A.f.stock, res, s)) return s;
+    return 1;
+}
+static uint32_t ship_qty(int res, unsigned days) {
+    uint32_t have = farm_stock_count_stars(&A.f.stock, res, ship_stars(res)), cap = services_ship_cap(days);
+    return have < cap ? have : cap;
+}
+static void ship_done(int choice, void *ctx) {
+    int res = (int)(intptr_t)ctx;
+    if (choice < 0 || choice > 2) return;
+    unsigned days = (unsigned)choice + 1;
+    uint32_t qty = ship_qty(res, days);
+    serv_status st = services_ship(&A.f, &A.fd, res, ship_stars(res), qty, days, A.f.last_seen);
+    if (st != SERV_OK) {
+        srv_toast(st);
+        return;
+    }
+    ui_toast(T("srv.shipped"), (unsigned)qty, res_name(res), days);
+    app_changed(false);
+}
+void srv_ship_ask(int res) {
+    static char items[3][64], title[96];
+    const char *ptr[3];
+    bool en[3];
+    for (unsigned d = 1; d <= 3; d++) {
+        uint32_t qty = ship_qty(res, d);
+        char money[32];
+        ui_money(money, sizeof(money), services_ship_pay(&A.fd, res, ship_stars(res), qty));
+        snprintf(items[d - 1], sizeof(items[d - 1]), T("srv.ship_days"), d, (unsigned)qty, money);
+        ptr[d - 1] = items[d - 1];
+        en[d - 1] = qty > 0;
+    }
+    snprintf(title, sizeof(title), T("srv.ship_title"), services_ships_left(&A.f, &A.fd, A.f.last_seen));
+    ui_menu(title, ptr, 3, en, ship_done, (void *)(intptr_t)res);
+}
+
+enum { SV_STALL, SV_MUSEUM1, SV_MUSEUMALL, SV_SHIP, SV_COUNT };
+static void services_done(int choice, void *ctx) {
+    int res = (int)(intptr_t)ctx;
+    switch (choice) {
+    case SV_STALL: srv_stall_ask(res); break;
+    case SV_MUSEUM1: srv_museum_give(res, 1); break;
+    case SV_MUSEUMALL: srv_museum_give(res, farm_stock_count(&A.f.stock, res)); break;
+    case SV_SHIP: srv_ship_ask(res); break;
+    default: break;
+    }
+}
+static bool services_for(int res, bool *en) {
+    uint32_t have = farm_stock_count(&A.f.stock, res);
+    bool sells = market_sells(&A.fd, res);
+    en[SV_STALL] = sells && services_stall_slots(&A.f, &A.fd) > 0;
+    en[SV_MUSEUM1] = have && services_level(&A.f, &A.fd, "museo") && services_museum_accepts(&A.fd, res);
+    en[SV_MUSEUMALL] = en[SV_MUSEUM1] && have > 1;
+    en[SV_SHIP] = have && sells && services_ships_left(&A.f, &A.fd, A.f.last_seen) > 0;
+    return en[SV_STALL] || en[SV_MUSEUM1] || en[SV_SHIP];
+}
+static void services_menu(int res) {
+    static char all[48];
+    bool en[SV_COUNT];
+    services_for(res, en);
+    snprintf(all, sizeof(all), T("srv.museum_all"), (unsigned)farm_stock_count(&A.f.stock, res));
+    const char *items[SV_COUNT] = {T("srv.stall_put"), T("srv.museum1"), all, T("srv.ship")};
+    ui_menu(res_name(res), items, SV_COUNT, en, services_done, (void *)(intptr_t)res);
+}
+
+enum { ACT_SELL1, ACT_SELL10, ACT_SELLALL, ACT_FEED, ACT_FEEDALL, ACT_USE, ACT_SERV, ACT_COUNT };
 static void action_done(int choice, void *ctx) {
     int res = (int)(intptr_t)ctx;
     uint32_t have = farm_stock_count(&A.f.stock, res);
@@ -150,6 +283,7 @@ static void action_done(int choice, void *ctx) {
     case ACT_FEED: feed_tired(res); break;
     case ACT_FEEDALL: feed_all(); break;
     case ACT_USE: use_on_place(res); break;
+    case ACT_SERV: services_menu(res); break;
     default: break;
     }
 }
@@ -170,9 +304,10 @@ void store_actions(int res) {
     snprintf(s10, sizeof(s10), T("store.sell_n"), (unsigned)ten, money);
     ui_money(money, sizeof(money), (int64_t)market_quote(&A.f, &A.fd, res, 1, have, A.f.last_seen));
     snprintf(sall, sizeof(sall), T("store.sell_all"), (unsigned)have, money);
-    const char *items[ACT_COUNT] = {s1, s10, sall, T("store.feed"), T("store.feed_all"), T("store.use")};
+    bool sv[SV_COUNT];
+    const char *items[ACT_COUNT] = {s1, s10, sall, T("store.feed"), T("store.feed_all"), T("store.use"), T("srv.menu")};
     bool en[ACT_COUNT] = {sells && have >= 1, sells && have >= 2, sells && have > 10, r->cat == RES_FOOD,
-                          r->cat == RES_FOOD, r->cat == RES_CONSUMABLE};
+                          r->cat == RES_FOOD, r->cat == RES_CONSUMABLE, services_for(res, sv)};
     ui_menu(res_name(res), items, ACT_COUNT, en, action_done, (void *)(intptr_t)res);
 }
 

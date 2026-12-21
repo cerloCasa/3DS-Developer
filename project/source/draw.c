@@ -104,7 +104,27 @@ void draw_panel(float x, float y, float w, float h, float r, u32 fill, u32 borde
 
 static float px_scale(float px) { return px * 1.25f / g_line_h; }
 
-float draw_text_width(float px, const char *s) {
+// Il font di sistema non ha il simbolo ₽ (U+20BD): si scrive una P e la si barra,
+// come in ui_draw_money. rub_copy copia il testo con le P al posto dei ₽ e ne segna i byte.
+#define RUB_UTF8 "\xE2\x82\xBD"
+#define RUB_MAX 8
+static unsigned rub_copy(const char *s, char *out, size_t size, size_t *at) {
+    unsigned n = 0;
+    size_t j = 0;
+    while (*s && j + 1 < size) {
+        if (!strncmp(s, RUB_UTF8, 3)) {
+            if (n < RUB_MAX) at[n++] = j;
+            out[j++] = 'P';
+            s += 3;
+        } else {
+            out[j++] = *s++;
+        }
+    }
+    out[j] = '\0';
+    return n;
+}
+
+static float text_width_raw(float px, const char *s) {
     C2D_Text t;
     C2D_TextParse(&t, g_text, s);
     float w, h, sc = px_scale(px);
@@ -112,8 +132,33 @@ float draw_text_width(float px, const char *s) {
     return w;
 }
 
+float draw_text_width(float px, const char *s) {
+    if (!strstr(s, RUB_UTF8)) return text_width_raw(px, s);
+    char buf[256];
+    size_t at[RUB_MAX];
+    rub_copy(s, buf, sizeof(buf), at);
+    return text_width_raw(px, buf);
+}
+
 float draw_text(float x, float y, float px, u32 color, int align, float max_w, const char *s) {
     if (!s || !*s) return 0;
+    if (strstr(s, RUB_UTF8)) {
+        char buf[256];
+        size_t at[RUB_MAX];
+        unsigned n = rub_copy(s, buf, sizeof(buf), at);
+        float full = text_width_raw(px, buf), w = draw_text(x, y, px, color, align, max_w, buf);
+        float k = full > 0 ? w / full : 1;  // compressione orizzontale di max_w
+        float x0 = align == ALIGN_CENTER ? x - w / 2 : align == ALIGN_RIGHT ? x - w : x;
+        float pw = text_width_raw(px, "P") * k, lw = px * 0.12f < 1 ? 1 : px * 0.12f;
+        for (unsigned i = 0; i < n; i++) {
+            char c = buf[at[i]];
+            buf[at[i]] = '\0';
+            float px0 = x0 + text_width_raw(px, buf) * k;
+            buf[at[i]] = c;
+            draw_rect(px0 - pw * 0.25f, y + px * 0.62f, pw * 0.95f, lw, color);
+        }
+        return w;
+    }
     C2D_Text t;
     if (!C2D_TextParse(&t, g_text, s)) return 0;
     float sc = px_scale(px), sx = sc, w, h;
