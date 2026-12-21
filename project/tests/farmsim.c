@@ -18,6 +18,7 @@
 //   -s AAAA-MM-GG              primo giorno (2027-03-01)
 //   -o file.csv                una riga per giorno (default: farmsim_<profilo>.csv)
 //   -f file.pkf                salva la partita finale (per il visualizzatore)
+//   -t ora                     la partita salvata si ferma a quell'ora del giorno dopo, con le visite di prima
 //   -q                         solo il riepilogo
 // Con FARMTEST_ROM i BST dell'Agenzia vengono dalla ROM, se no sono sintetici.
 // Per i confronti: FARMSIM_NOFOOD=1 (niente cibo), FARMSIM_NOSTAFF=1 (solo assegnazione
@@ -507,6 +508,7 @@ int main(int argc, char **argv) {
     int y = 2027, mo = 3, dd = 1;
     const char *csv = NULL, *pkf = NULL;
     bool quiet = false;
+    int stop_hour = -1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-p") && i + 1 < argc) {
             const char *n = argv[++i];
@@ -522,8 +524,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) csv = argv[++i];
         else if (!strcmp(argv[i], "-f") && i + 1 < argc) pkf = argv[++i];
         else if (!strcmp(argv[i], "-q")) quiet = true;
+        else if (!strcmp(argv[i], "-t") && i + 1 < argc) stop_hour = atoi(argv[++i]);
         else {
-            fprintf(stderr, "uso: farmsim [-p calmo|normale|assiduo] [-d giorni] [-s AAAA-MM-GG] [-o csv] [-f pkf] [-q]\n");
+            fprintf(stderr, "uso: farmsim [-p calmo|normale|assiduo] [-d giorni] [-s AAAA-MM-GG] [-o csv] [-f pkf] [-q] [-t ora]\n");
             return 1;
         }
     }
@@ -588,6 +591,18 @@ int main(int argc, char **argv) {
                    row.owned ? (double)row.levels / row.owned : 0.0, row.workers, row.reputation, row.town);
     }
     fclose(out);
+    // -t: la partita salvata si ferma a quell'ora del giorno dopo (con le visite prima di quell'ora), per
+    // avere luoghi al lavoro invece della mezzanotte (dati di esempio di tools/design_dati.py).
+    if (stop_hour >= 0) {
+        int64_t base = start - 7 * 60 + (int64_t)days * SIM_MINUTES_PER_DAY;
+        for (unsigned v = 0; v < pr->n && pr->hours[v] < stop_hour; v++) {
+            int64_t t = base + pr->hours[v] * 60;
+            if (t > f.last_seen) sim_advance(&f, &FD, &GD, t, NULL);
+            visit(&f, f.last_seen, v == 0, false, false);
+        }
+        int64_t t = base + stop_hour * 60;
+        if (t > f.last_seen) sim_advance(&f, &FD, &GD, t, NULL);
+    }
 
     printf("azioni: %u luoghi, %u potenziamenti, %u assunzioni, %u migliorie, %u ordini (%llu P), %u contratti, %u pasti, "
            "%u riparazioni, %u premi della posta\n",

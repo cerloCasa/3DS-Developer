@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Pokéfattoria · nuove schermate (fase 11)</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div class="pagina">
+  <h1>Pokéfattoria · nuove schermate</h1>
+  <p class="nota">Fase 11, blocco 2. Ogni console mostra lo schermo superiore (400×240) e quello inferiore (320×240) a misura vera.
+    I dati vengono da una partita simulata (<span id="origine"></span>). Tempi e velocità sono stime fatte per l'aspetto: quelli veri
+    arriveranno da <code>place_info_get</code>. Regole in <a href="../STILE_UI.md">STILE_UI.md</a>.
+    Le icone del menu e dell'interfaccia sono provvisorie (<code>icone.js</code>). I Pokémon appaiono come Poké Ball perché qui non c'è la ROM:
+    sul 3DS con la ROM si vedono gli sprite.</p>
+  <div class="comandi">
+    Ingrandimento:
+    <button data-z="1">×1 (come sul 3DS)</button><button data-z="2">×2</button><button data-z="3">×3</button>
+    <button id="griglia">griglia di 4 px</button>
+    <span style="margin-left:auto">
+      <a href="#home">Home</a> · <a href="#fattoria">Fattoria</a> · <a href="#campo">Campo</a> · <a href="#lab">Laboratorio</a> ·
+      <a href="#servizio">Servizio</a> · <a href="#magazzino">Magazzino</a> · <a href="#ordini">Ordini</a> ·
+      <a href="#scelta">Scelta del Pokémon</a> · <a href="#finestre">Finestre</a> · <a href="#componenti">Componenti</a>
+    </span>
+  </div>
+  <div id="contenuto"></div>
+</div>
+<script src="esempio.js"></script>
+<script src="icone.js"></script>
+<script>
+"use strict";
+const D = window.ESEMPIO, I = window.ICONE;
+const ART = "../project/gfx/art/";
+document.getElementById("origine").textContent =
+  `${D.origin}, ${D.date.split("-").reverse().join("/")} ore ${D.time}, ${D.places.filter(p => p.owned).length} luoghi, ${D.mons} Pokémon`;
+
+// --- Formati (STILE_UI.md, sezione 7) ---------------------------------------------------
+const num = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const dec = v => Number(v).toLocaleString("it-IT", { maximumFractionDigits: 1 });
+function eta(min, est = false) {
+  if (min == null || min < 0) return "—";
+  let s;
+  if (min === 0) s = "ora";
+  else if (min < 60) s = `${min} min`;
+  else if (min < 1440) { const h = Math.floor(min / 60), m = min % 60; s = m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`; }
+  else if (min < 7 * 1440) { const d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60); s = h ? `${d} g ${h} h` : `${d} g`; }
+  else s = "> 7 g";
+  return (est && min > 0 && min < 7 * 1440 ? "~" : "") + s;
+}
+const ritmo = min => min > 0 ? `1 ogni ${eta(min)}` : "—";
+
+// --- Pezzi --------------------------------------------------------------------------------
+const STATI = {
+  produce: ["ok", "spunta", "Produce"], pieno: ["azione", "cesta", "Pieno"], manca: ["azione", "attenzione", "Manca"],
+  stanchi: ["azione", "luna", "Stanchi"], guasto: ["guasto", "chiave", "Guasto"], vuoto: ["fermo", "pausa", "Fermo"],
+  servizio: ["info", "stella", "Attivo"],
+};
+function gettone(p, solo = false) {
+  const st = p.info ? p.info.state : p, [cls, ic, word] = STATI[st];
+  const w = st === "manca" && p.info && p.info.missing ? `Manca ${p.info.missing}` : word;
+  return solo ? `<span class="gettone solo ${cls}" title="${w}">${I.img("ui", ic)}</span>`
+              : `<span class="gettone ${cls}">${I.img("ui", ic)}${w}</span>`;
+}
+const ui = n => I.img("ui", n);
+const res = (k, s = 24) => `<img src="${ART}res_${k}.png" width="${s}" height="${s}" alt="${k}">`;
+const luogoImg = (k, s = 32) => `<img src="${ART}place_${k}.png" width="${s}" height="${s}" alt="${k}">`;
+function barra(v, max, testo, colore = "var(--ST_OK)", cls = "") {
+  const f = max > 0 ? Math.max(0, Math.min(1, v / max)) : 0;
+  return `<div class="barra ${cls}"><div class="traccia"><div class="pieno" style="width:${(f * 100).toFixed(1)}%;--f:${colore}"></div></div>${testo}</div>`;
+}
+const energia = e => barra(e, 100, `${e}`, e < 30 ? "var(--ST_AZIONE)" : "var(--ST_OK)", "sottile");
+const DISCHI = ["#78C850", "#F8D030", "#6890F0", "#C03028", "#A890F0", "#E0C068", "#F85888", "#B8B8D0"];
+const disco = (i, s = 32, uovo = false) =>
+  `<div class="disco" style="width:${s}px;height:${s}px;background:${DISCHI[i % DISCHI.length]}">${I.img("mon", uovo ? "uovo" : "ball", s >= 48 ? 3 : s >= 32 ? 2 : 1)}</div>`;
+function cmd(tasti, dx = "") {
+  return `<div class="cmd">${tasti.map(([t, a]) => `<span class="tasto"><i class="${t.length > 1 ? "lr" : ""}">${t}</i>${a}</span>`).join("")}<span class="dx">${dx}</span></div>`;
+}
+const METEO = `<img src="${ART}weather_sun.png" width="12" height="12" alt="sole">`;
+function stato() {
+  const [y, m, d] = D.date.split("-");
+  return `<div class="stato">${METEO}<b>${d}/${m}</b> ${D.time} · Estate
+    <span class="dx">${ui("pokedollaro")}<b>${num(D.money)}</b> ${ui("moneta")}<b>132</b></span></div>`;
+}
+function console_(id, titolo, sopra, sotto, didascalia) {
+  return `<h2 id="${id}">${titolo}</h2><div class="fila"><div class="console"><div class="zoom">
+    <div class="schermo sopra">${sopra}</div><div class="schermo sotto">${sotto}</div></div>
+    <div class="didascalia">${didascalia}</div></div></div>`;
+}
+const posseduti = D.places.filter(p => p.owned);
+const byKey = k => D.places.find(p => p.key === k);
+// Tempo da mostrare per un luogo (prossimo evento) e riempimento del deposito.
+const tempoLuogo = p => p.info.state === "produce" ? p.info.next_min : -1;
+
+// --- Mappa (schermo superiore) --------------------------------------------------------------
+function mappa(scelto, scroll = 0) {
+  const zone = [["campo", "Campi"], ["lab", "Laboratori"], ["servizio", "Servizi"]];
+  let html = `<div class="mappa">`, y = 4 - scroll;
+  for (const [kind, nome] of zone) {
+    const ps = D.places.filter(p => p.kind === kind);
+    const righe = Math.ceil(ps.length / 6);
+    html += `<div class="zona" style="left:6px;top:${y}px;width:388px;height:${14 + righe * 62}px"><span>${nome}</span></div>`;
+    ps.forEach((p, i) => {
+      const x = 14 + (i % 6) * 62, yy = y + 14 + Math.floor(i / 6) * 62;
+      const t = tempoLuogo(p);
+      html += `<div class="luogo ${p.owned ? "" : "spento"} ${p.key === scelto ? "scelto" : ""}" style="left:${x}px;top:${yy}px">
+        ${luogoImg(p.key)}${p.owned ? `<span class="g">${gettone(p, true)}</span>
+        <div class="tempo">${p.kind === "servizio" ? "Lv " + p.level : t >= 0 ? eta(t) : "—"}</div>
+        ${p.kind !== "servizio" ? `<div class="dep"><div style="width:${Math.min(100, p.stored / p.cap * 100)}%"></div></div>` : ""}` :
+        `<div class="tempo">in vendita</div>`}</div>`;
+    });
+    y += 14 + righe * 62 + 6;
+  }
+  return html + `</div>`;
+}
+
+// --- Home -------------------------------------------------------------------------------------
+function home() {
+  const menu = [["fattoria", "Fattoria", 2], ["magazzino", "Magazzino", 0], ["mercato", "Mercato", 0], ["ordini", "Ordini", 3],
+                ["agenzia", "Agenzia", 0], ["banca", "Banca", 0], ["diario", "Diario", 0], ["posta", "Posta", 1]];
+  let sotto = "";
+  menu.forEach(([ic, nome, badge], k) => {
+    const x = 8 + (k % 4) * 78, y = 8 + Math.floor(k / 4) * 62;
+    sotto += `<div class="scheda ab ${k === 0 ? "scelta" : ""}" style="left:${x}px;top:${y}px;width:72px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">
+      ${I.img("menu", ic, 3)}<span style="font-size:var(--T_CORPO);font-weight:600">${nome}</span>
+      ${badge ? `<span class="ab" style="right:-4px;top:-4px;min-width:16px;height:16px;border-radius:8px;background:var(--ST_GUASTO);color:var(--TXT_CHIARO);font-size:var(--T_NOTA);font-weight:700;display:flex;align-items:center;justify-content:center">${badge}</span>` : ""}</div>`;
+  });
+  const conta = s => posseduti.filter(p => p.info.state === s).length;
+  const prossimo = posseduti.filter(p => tempoLuogo(p) >= 0).sort((a, b) => tempoLuogo(a) - tempoLuogo(b))[0];
+  const fermi = conta("vuoto"), stanchi = conta("stanchi"), manca = conta("manca"), pieni = conta("pieno");
+  sotto += `<div class="scheda ab" style="left:8px;top:136px;width:304px;height:46px;padding:5px 8px">
+      <div style="display:flex;gap:4px;flex-wrap:wrap">
+        <span class="gettone ok">${ui("spunta")}${conta("produce")} producono</span>
+        ${pieni ? `<span class="gettone azione">${ui("cesta")}${pieni} pieni</span>` : ""}
+        ${stanchi ? `<span class="gettone azione">${ui("luna")}${stanchi} stanchi</span>` : ""}
+        ${manca ? `<span class="gettone azione">${ui("attenzione")}${manca} senza ingredienti</span>` : ""}
+        ${fermi ? `<span class="gettone fermo">${ui("pausa")}${fermi} fermi</span>` : ""}
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;margin-top:6px">${ui("orologio")}
+        Prossimo raccolto: <b>${prossimo.name}</b>&nbsp;·&nbsp;<b>${eta(tempoLuogo(prossimo))}</b>
+        <span style="margin-left:auto;color:var(--TXT_2);font-size:var(--T_NOTA)">${D.idle} Pokémon liberi</span></div>
+    </div>
+    <div class="ab" style="left:8px;top:188px;display:flex;gap:6px;width:304px">
+      <span class="btn" style="flex:1">${ui("luna")} Fine giornata</span>
+      <span class="btn primario" style="flex:1">${ui("cesta")} Raccogli tutto</span></div>
+    ${cmd([["✚", "Luogo"], ["A", "Apri"], ["L R", "Menu"], ["Y", "Scegli"], ["X", "Raccogli"]])}`;
+  return console_("home", "Home", stato() + mappa("orto"), sotto,
+    "Sopra la mappa con stato, tempo e deposito di ogni luogo. Sotto i pulsanti con le icone (×3) e il riepilogo di cosa chiede attenzione.");
+}
+
+// --- Fattoria: elenco dei luoghi --------------------------------------------------------------
+function fattoria() {
+  const lista = [...posseduti].sort((a, b) => {
+    const pr = s => ({ guasto: 0, pieno: 0, manca: 1, stanchi: 2, produce: 3, vuoto: 4, servizio: 5 }[s]);
+    return pr(a.info.state) - pr(b.info.state) || tempoLuogo(a) - tempoLuogo(b);
+  }).filter(p => p.kind !== "servizio");
+  const n = k => posseduti.filter(p => p.kind === k).length;
+  let righe = lista.slice(0, 5).map((p, i) => {
+    const t = tempoLuogo(p);
+    return `<div class="riga alta ${i === 0 ? "scelta" : ""}">${luogoImg(p.key)}
+      <div class="col" style="width:112px"><span class="nome">${p.name} <span class="sub">Lv ${p.level}</span></span>
+        ${barra(p.stored, p.cap, `${p.stored}/${p.cap}`, "var(--ACC_ORO)", "sottile")}</div>
+      <div class="dx col" style="align-items:flex-end">${gettone(p)}
+        ${t >= 0 ? `<span style="display:flex;gap:3px;align-items:center;font-weight:700">${ui("orologio")}${eta(t)}</span>` : `<span class="sub">—</span>`}</div></div>`;
+  }).join("");
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette">
+      <div>Tutti ${posseduti.length}</div><div class="on">Campi e lab ${n("campo") + n("lab")}</div><div>Servizi ${n("servizio")}</div></div>
+      <div class="lista" style="height:186px">${righe}</div></div>
+      <div class="scorri" style="top:26px;height:186px"><div style="top:0;height:${186 * 5 / lista.length}px"></div></div>
+      ${cmd([["A", "Apri"], ["X", "Raccogli"], ["Y", "Ordina"], ["B", "Indietro"]], "per urgenza")}`;
+  return console_("fattoria", "Fattoria: tutti i luoghi", stato() + mappa(lista[0].key), sotto,
+    "Sotto l'elenco a schede, ordinato per urgenza: prima i luoghi da sistemare (guasti, pieni, senza ingredienti, stanchi), poi quelli che producono per tempo, in fondo quelli fermi. Sopra la mappa segue la riga scelta.");
+}
+
+// --- Intestazione comune dei luoghi ---------------------------------------------------------
+function testaLuogo(p, tipo, posti = `${p.workers.length}/${p.slots} posti`) {
+  return `<div class="ab" style="left:8px;top:24px;display:flex;gap:8px;align-items:center;width:384px">${luogoImg(p.key)}
+    <div><div class="titolo">${p.name}</div><div class="sub">${tipo} · Livello ${p.level} · ${posti}</div></div>
+    <span style="margin-left:auto">${gettone(p)}</span></div>`;
+}
+function lavoratori(p, y, unita) {
+  let h = `<div class="ab sub" style="left:8px;top:${y}px">Al lavoro</div>`;
+  p.workers.slice(0, 3).forEach((w, i) => {
+    h += `<div class="scheda ab" style="left:${8 + i * 130}px;top:${y + 12}px;width:124px;height:44px;display:flex;gap:6px;align-items:center;padding:0 6px">
+      ${disco(i)}<div class="col" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+        <span class="nome" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${w.name} <span class="sub">Lv ${w.level}</span></span>
+        <span style="display:flex;gap:2px;align-items:center">${ui("energia")}<span style="flex:1">${energia(w.energy)}</span></span>
+        <span class="sub">${unita(w)}</span></div></div>`;
+  });
+  return h;
+}
+
+function effetti(chips, y = 212) {
+  return `<div class="ab" style="left:8px;top:${y}px;width:384px;display:flex;gap:4px;align-items:center">
+    <span class="sub" style="margin-right:2px">Effetti</span>${chips.join("")}</div>`;
+}
+// --- Campo -----------------------------------------------------------------------------------
+function campo() {
+  const p = byKey("orto"), i = p.info;
+  const sopra = stato() + testaLuogo(p, "Campo") +
+    `<div class="cifre ab" style="left:8px;top:62px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("orologio")}Prossimo pezzo</div><div class="val">${eta(i.next_min)}</div></div>
+      <div class="scheda cifra"><div class="et">${ui("velocita")}Velocità</div><div class="val">${dec(i.rate)}<small>/h</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("cesta")}Deposito pieno fra</div><div class="val">${eta(i.full_min, true)}</div></div></div>
+    <div class="scheda ab" style="left:8px;top:108px;width:384px;height:36px;display:flex;align-items:center;gap:8px;padding:0 8px">
+      ${res(p.choice)}<div style="flex:1"><div style="display:flex;justify-content:space-between"><b>${p.choice_name}</b>
+        <span class="sub">vale ${num(p.stored * 4)} ₽</span></div>
+        ${barra(p.stored, p.cap, `<b style="color:var(--TXT_1)">${p.stored}</b>/${p.cap}`, "var(--ACC_ORO)")}</div></div>` +
+    lavoratori(p, 150, w => `+${dec(w.rate)}/h`) +
+    effetti([`<span class="gettone ok">${METEO}Sole +10%</span>`, `<span class="gettone ok">${res("concime", 12)}Concime · 2 h 10</span>`,
+             `<span class="gettone fermo">${res("esca", 12)}Semi rari: no</span>`]);
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette">
+      <div class="on">Posti</div><div>Deposito</div><div>Potenzia</div></div>
+      <div class="lista">
+        ${p.workers.map((w, k) => `<div class="riga ${k === 0 ? "scelta" : ""}">${disco(k, 24)}<span class="nome" style="width:92px">${w.name}</span>
+          <span style="width:70px">${energia(w.energy)}</span><span class="dx"><b>+${dec(w.rate)}</b><span class="sub">/h</span></span></div>`).join("")}
+        ${p.slots > p.workers.length ? `<div class="riga"><div class="disco" style="width:24px;height:24px;background:var(--SUP_SCHEDA2)"></div><span class="sub">${p.slots - p.workers.length} posti liberi · A per assegnare</span></div>` : ""}
+        <div class="riga"><span style="width:24px;display:flex;justify-content:center">${ui("scudo")}</span><span>Guardia</span><span class="dx sub">nessuna</span></div>
+      </div></div>
+    <div class="ab" style="left:8px;top:190px;display:flex;gap:6px;width:304px">
+      <span class="btn" style="flex:1">${res(p.choice, 12)} Cambia produzione</span>
+      <span class="btn primario" style="flex:1">${ui("cesta")} Raccogli ${p.stored}</span></div>
+    ${cmd([["A", "Scegli"], ["X", "Raccogli"], ["L R", "Pagina"], ["B", "Indietro"]], "1/3")}`;
+  return console_("campo", "Campo: Orto", sopra, sotto,
+    "Tre cifre in ordine fisso (prossimo pezzo, velocità, pieno fra), il deposito con il valore e chi lavora con la sua resa. Il deposito si vede già sopra, non serve cambiare pagina.");
+}
+
+// --- Laboratorio ------------------------------------------------------------------------------
+function lab() {
+  const p = byKey("telaio"), i = p.info, r = p.recipe;
+  const stock = Object.fromEntries(D.stock.map(s => [s.key, s.qty]));
+  const ingr = r.in.map(x => {
+    const ha = stock[x.key] || 0, ok = ha >= x.qty;
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:1px">${res(x.key)}
+      <span style="font-size:var(--T_NOTA);font-weight:700;color:${ok ? "var(--TXT_1)" : "var(--ST_GUASTO)"}">${ha}/${x.qty}</span></div>`;
+  }).join("");
+  const fatto = r.hours - p.progress;
+  const sopra = stato() + testaLuogo(p, "Laboratorio") +
+    `<div class="scheda ab" style="left:8px;top:62px;width:384px;height:44px;display:flex;align-items:center;gap:10px;padding:0 10px">
+      <span class="sub" style="width:40px">Ricetta</span>${ingr}<span style="font-size:16px;color:var(--TXT_2)">→</span>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:1px">${res(r.product)}<span style="font-size:var(--T_NOTA);font-weight:700">×${r.qty}</span></div>
+      <div style="margin-left:6px"><b>${r.name}</b><div class="sub">${dec(r.hours)} h di lavoro a resa ×1</div></div></div>
+    <div class="cifre ab" style="left:8px;top:112px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("orologio")}Fine partita</div><div class="val">${eta(i.next_min)}</div></div>
+      <div class="scheda cifra"><div class="et">${ui("velocita")}Ritmo</div><div class="val" style="font-size:var(--T_CORPO);padding-top:2px">${ritmo(i.batch_min)}</div></div>
+      <div class="scheda cifra"><div class="et">${ui("coda")}Coda</div><div class="val">2 <small>partite · ~${eta(i.next_min + 2 * i.batch_min)}</small></div></div></div>
+    <div class="ab" style="left:8px;top:154px;width:384px">${barra(p.progress, r.hours, `partita ${Math.round(p.progress / r.hours * 100)}%`, "var(--ST_OK)")}</div>` +
+    lavoratori(p, 166, w => `ritmo ×${dec(w.rate * 1.0)}`) +
+    effetti([`<span class="gettone ok">${res("batteria", 12)}Batteria · 5 h</span>`, `<span class="gettone fermo">${res("kit", 12)}Kit riparazione: no</span>`,
+             `<span class="gettone info">${ui("stella")}Ingredienti ★★</span>`], 224);
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette">
+      <div class="on">Ricetta e coda</div><div>Posti</div><div>Potenzia</div></div>
+      <div class="lista">
+        <div class="riga scelta">${res(r.product)}<span class="nome">${r.name}</span><span class="sub">in corso</span><span class="dx"><b>${eta(i.next_min)}</b></span></div>
+        <div class="riga">${res(r.product)}<span class="nome">${r.name}</span><span class="sub">2ª</span><span class="dx">~${eta(i.next_min + i.batch_min)}</span></div>
+        <div class="riga">${res("filorosso")}<span class="nome">Filo rosso</span><span class="sub">3ª</span><span class="dx">~${eta(i.next_min + 2 * i.batch_min)}</span></div>
+        <div class="riga"><span class="sub" style="padding-left:30px">Posto libero in coda · A per aggiungere</span></div>
+      </div></div>
+    <div class="ab" style="left:8px;top:190px;display:flex;gap:6px;width:304px">
+      <span class="btn" style="flex:1">${ui("coda")} Svuota coda</span>
+      <span class="btn primario" style="flex:1">Cambia ricetta</span></div>
+    ${cmd([["A", "Scegli"], ["Y", "Sposta"], ["L R", "Pagina"], ["B", "Indietro"]], "1/3")}`;
+  return console_("lab", "Laboratorio: Telaio", sopra, sotto,
+    "Ricetta con ingredienti presenti/necessari (rosso se mancano), tre cifre (fine partita, ritmo, coda) e la barra della partita con la percentuale. Sotto la coda con l'ora di fine di ogni partita. Coda di esempio.");
+}
+
+// --- Servizio ---------------------------------------------------------------------------------
+function servizio() {
+  const p = byKey("dormitorio");
+  const stanchi = D.places.flatMap(q => q.workers.map(w => ({ ...w, luogo: q.name }))).sort((a, b) => a.energy - b.energy).slice(0, 4);
+  const sopra = stato() + testaLuogo(p, "Servizio", `2/${p.slots} letti`) +
+    `<div class="scheda ab" style="left:8px;top:62px;width:384px;padding:6px 8px">
+      <b>Cosa fa</b> · <span>chi dorme qui recupera <b>+${8 + p.level * 2} energia/h</b> invece di +8</span></div>
+    <div class="cifre ab" style="left:8px;top:96px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("energia")}Recupero</div><div class="val">+${8 + p.level * 2}<small>/h</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("luna")}Riposano</div><div class="val">2<small>/${p.slots}</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("orologio")}Primo sveglio</div><div class="val">${eta(95)}</div></div></div>
+    <div class="ab sub" style="left:8px;top:146px">I più stanchi della fattoria</div>
+    <div class="ab" style="left:8px;top:160px;width:384px;display:flex;flex-direction:column;gap:3px">
+      ${stanchi.slice(0, 3).map((w, k) => `<div style="display:flex;gap:6px;align-items:center;height:18px">${disco(k, 18)}<span class="nome" style="width:90px;font-weight:600">${w.name}</span><span class="sub" style="width:80px">${w.luogo}</span><span style="flex:1">${energia(w.energy)}</span></div>`).join("")}
+    </div>`;
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette"><div class="on">Ospiti</div><div>Potenzia</div></div>
+      <div class="lista">
+        ${stanchi.slice(0, 2).map((w, k) => `<div class="riga ${k === 0 ? "scelta" : ""}">${disco(k, 24)}<span class="nome" style="width:90px">${w.name}</span><span style="width:80px">${energia(w.energy)}</span><span class="dx sub">sveglio fra ${eta(95 + k * 40)}</span></div>`).join("")}
+        <div class="riga"><div class="disco" style="width:24px;height:24px;background:var(--SUP_SCHEDA2)"></div><span class="sub">${p.slots - 2} letti liberi · A per assegnare</span></div>
+      </div></div>
+    <div class="ab" style="left:8px;top:190px;display:flex;gap:6px;width:304px"><span class="btn primario" style="flex:1">${ui("luna")} Metti a riposare i più stanchi</span></div>
+    ${cmd([["A", "Scegli"], ["L R", "Pagina"], ["B", "Indietro"]], "1/2")}`;
+  return console_("servizio", "Servizio: Dormitorio", sopra, sotto,
+    "I servizi non hanno raccolto: mostrano cosa fanno in una frase, le loro cifre e chi li usa. Ospiti e tempi qui sono di esempio.");
+}
+
+// --- Magazzino ---------------------------------------------------------------------------------
+function magazzino() {
+  const st = D.stock, sel = st.find(s => s.cat === "grezza") || st[0];
+  const chi = D.places.filter(p => p.choice === sel.key && p.owned);
+  const sopra = stato() + `<div class="ab" style="left:8px;top:24px;display:flex;gap:8px;align-items:center">${res(sel.key)}
+      <div><div class="titolo">${sel.name}</div><div class="sub">${sel.cat} · ${sel.price} ₽ l'una</div></div></div>
+    <div class="cifre ab" style="left:8px;top:62px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("cesta")}In magazzino</div><div class="val">${num(sel.qty)}</div></div>
+      <div class="scheda cifra"><div class="et">${ui("pokedollaro")}Valore</div><div class="val">${num(sel.qty * sel.price)} <small>₽</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("stella")}Qualità media</div><div class="val">★★<span style="color:var(--SUP_BORDO)">★</span></div></div></div>
+    <div class="scheda ab" style="left:8px;top:108px;width:384px;padding:6px 8px">
+      <b>Da dove arriva</b><div style="display:flex;gap:10px;margin-top:4px">${chi.length ? chi.map(p => `<span style="display:flex;gap:4px;align-items:center">${luogoImg(p.key)}${p.name}<span class="sub">${dec(p.info.rate)}/h</span></span>`).join("") : `<span class="sub">nessun luogo la produce ora</span>`}</div></div>
+    <div class="scheda ab" style="left:8px;top:170px;width:384px;padding:6px 8px">
+      <b>Domanda di oggi</b>${barra(40, 50, "prezzo pieno ancora per 40 pezzi", "var(--ST_OK)")}</div>`;
+  const tot = st.reduce((a, s) => a + s.qty * s.price, 0);
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette">
+      <div class="on">Tutto ${st.length}</div><div>Grezze</div><div>Prodotti</div><div>Oggetti</div></div>
+      <div class="lista" style="height:162px">
+      ${st.slice(0, 6).map(s => `<div class="riga ${s === sel ? "scelta" : ""}">${res(s.key)}<span class="nome" style="flex:1">${s.name}</span>
+        <span style="width:44px;text-align:right"><b>${num(s.qty)}</b></span><span class="dx sub" style="width:64px">${num(s.qty * s.price)} ₽</span></div>`).join("")}
+      </div></div>
+    <div class="scorri" style="top:26px;height:162px"><div style="top:0;height:${162 * 6 / st.length}px"></div></div>
+    <div class="ab" style="left:8px;top:192px;display:flex;gap:6px;width:304px;align-items:center">
+      <span class="sub" style="flex:1">Valore totale <b style="color:var(--TXT_1)">${num(tot)} ₽</b></span>
+      <span class="btn primario">${ui("pokedollaro")} Vendi…</span></div>
+    ${cmd([["A", "Vendi"], ["Y", "Dai cibo"], ["L R", "Categoria"], ["B", "Indietro"]])}`;
+  return console_("magazzino", "Magazzino", sopra, sotto,
+    "Righe da 28 px con icona da 24, quantità e valore allineati a destra. Sopra il dettaglio della riga scelta: chi la produce e quanta domanda resta oggi (domanda di esempio).");
+}
+
+// --- Ordini (di esempio) ----------------------------------------------------------------------
+function ordini() {
+  const st = D.stock;
+  const ord = [
+    { cli: "Locanda del Borgo", need: [[st[1], 20], [st[3], 5]], money: 1800, rep: 2, min: 190 },
+    { cli: "Sartoria Pastello", need: [[st[0], 10]], money: 900, rep: 1, min: 600 },
+    { cli: "Gelateria Marina", need: [[st[4], 30], [st[2], 8]], money: 2600, rep: 3, min: 1500 },
+  ];
+  const ok = o => o.need.every(([s, q]) => s.qty >= q);
+  const o = ord[0];
+  const sopra = stato() + `<div class="ab" style="left:8px;top:24px;width:384px;display:flex;gap:8px;align-items:center">${I.img("menu", "ordini")}
+      <div><div class="titolo">${o.cli}</div><div class="sub">Ordine · scade fra ${eta(o.min)}</div></div>
+      <span style="margin-left:auto">${ok(o) ? `<span class="gettone ok">${ui("spunta")}Pronto da consegnare</span>` : `<span class="gettone azione">${ui("attenzione")}Manca qualcosa</span>`}</span></div>
+    <div class="scheda ab" style="left:8px;top:62px;width:384px;padding:6px 8px"><b>Chiede</b>
+      ${o.need.map(([s, q]) => `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">${res(s.key)}<span style="width:110px">${s.name}</span>
+        <span style="flex:1">${barra(Math.min(s.qty, q), q, `<b style="color:var(--TXT_1)">${Math.min(s.qty, q)}</b>/${q}`, s.qty >= q ? "var(--ST_OK)" : "var(--ST_AZIONE)")}</span></div>`).join("")}</div>
+    <div class="cifre ab" style="left:8px;top:150px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("pokedollaro")}Paga</div><div class="val">${num(o.money)} <small>₽</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("stella")}Reputazione</div><div class="val">+${o.rep}</div></div>
+      <div class="scheda cifra"><div class="et">${ui("orologio")}Scade fra</div><div class="val">${eta(o.min)}</div></div></div>`;
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="linguette"><div class="on">Ordini 3</div><div>Contratti 1</div></div>
+      <div class="lista">${ord.map((x, k) => `<div class="riga alta ${k === 0 ? "scelta" : ""}">
+        <div class="col" style="flex:1"><span class="nome">${x.cli}</span>
+          <span style="display:flex;gap:6px">${x.need.map(([s, q]) => `<span style="display:flex;gap:2px;align-items:center;font-size:var(--T_NOTA);${s.qty >= q ? "" : "color:var(--ST_GUASTO)"}">${res(s.key, 12)}${Math.min(s.qty, q)}/${q}</span>`).join("")}</span></div>
+        <div class="dx col" style="align-items:flex-end"><b>${num(x.money)} ₽</b><span class="sub" style="display:flex;gap:2px;align-items:center">${ui("orologio")}${eta(x.min)}</span></div></div>`).join("")}
+      </div></div>
+    <div class="ab" style="left:8px;top:190px;display:flex;gap:6px;width:304px"><span class="btn" style="flex:1">Rifiuta</span><span class="btn ${ok(o) ? "primario" : "spento"}" style="flex:1.4">${ui("spunta")} Consegna</span></div>
+    ${cmd([["A", "Consegna"], ["X", "Rifiuta"], ["L R", "Linguetta"], ["B", "Indietro"]])}`;
+  return console_("ordini", "Ordini (ordini di esempio)", sopra, sotto,
+    "Ogni ordine mostra le risorse con icona da 12 e presenti/richieste (rosso se mancano), paga e scadenza. Clienti e quantità sono inventati, le risorse vengono dal magazzino della partita.");
+}
+
+// --- Scelta del Pokemon ------------------------------------------------------------------------
+function scelta() {
+  const tutti = D.places.flatMap(q => q.workers.map(w => ({ ...w, luogo: q.name })));
+  const lista = tutti.map((w, k) => ({ ...w, qui: Math.round((2.2 + (k * 37 % 23) / 10) * 10) / 10, k }))
+    .sort((a, b) => b.qui - a.qui);
+  const m = lista[0], max = lista[0].qui;
+  const sopra = stato() + `<div class="ab" style="left:8px;top:26px;display:flex;gap:10px">${disco(m.k, 64)}
+      <div><div class="titolo">${m.name}</div><div class="sub">${m.species} · Livello ${m.level} · ora: ${m.luogo}</div>
+        <div style="display:flex;gap:4px;margin-top:4px"><span class="gettone info">${ui("stella")}Instancabile</span><span class="gettone info">${ui("velocita")}Erba</span></div></div></div>
+    <div class="cifre ab" style="left:8px;top:98px;width:384px">
+      <div class="scheda cifra"><div class="et">${ui("velocita")}Resa all'Orto</div><div class="val">+${dec(m.qui)}<small>/h</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("velocita")}Resa dove sta</div><div class="val">+${dec(m.rate)}<small>/h</small></div></div>
+      <div class="scheda cifra"><div class="et">${ui("energia")}Energia</div><div class="val">${m.energy}<small>/100</small></div></div></div>
+    <div class="scheda ab" style="left:8px;top:146px;width:384px;padding:6px 8px">
+      <b>Perché rende così</b>
+      <div class="sub" style="margin-top:2px;font-size:var(--T_CORPO)">Tipo Erba favorito (+20%) · natura Allegra: VEL+ (+10%) · mossa Sintesi (+5%)</div></div>`;
+  const sotto = `<div class="ab" style="left:8px;top:6px;width:304px"><div class="sub" style="margin-bottom:3px">Chi mettere all'<b>Orto</b>?</div><div class="linguette">
+      <div class="on">${ui("velocita")}Resa</div><div>Livello</div><div>Energia</div><div>Liberi</div></div>
+      <div class="lista">${lista.slice(0, 5).map((w, k) => `<div class="riga ${k === 0 ? "scelta" : ""}">${disco(w.k, 24)}
+        <span class="col" style="width:86px"><span class="nome">${w.name}</span><span class="sub">${w.luogo}</span></span>
+        <span style="width:66px;display:flex;gap:2px;align-items:center">${ui("energia")}<span style="flex:1">${energia(w.energy)}</span></span>
+        <span style="flex:1;display:flex;gap:2px;align-items:center">${ui("velocita")}<span style="flex:1">${barra(w.qui, max, "", "var(--ACC_PRIMARIO)", "sottile")}</span></span><span class="dx" style="width:44px"><b>+${dec(w.qui)}</b></span></div>`).join("")}
+      </div></div>
+    ${cmd([["A", "Metti qui"], ["Y", "Ordina"], ["X", "Dettagli"], ["B", "Annulla"]])}`;
+  return console_("scelta", "Scelta del Pokémon", sopra, sotto,
+    "Ogni riga confronta la resa in questo luogo con una barra relativa al migliore. Sopra il dettaglio con il perché della resa. Resa qui, talenti e motivi sono di esempio.");
+}
+
+// --- Finestre e avvisi -----------------------------------------------------------------------
+function finestre() {
+  const p = byKey("orto");
+  const sopra = stato() + mappa("orto") + `<div class="avviso">${res("bacche")}<span>Raccolte <b>41</b> Bacche · 164 ₽</span></div>`;
+  const sotto = `<div class="velo"></div>
+    <div class="finestra" style="left:24px;top:40px;width:272px">
+      <div style="display:flex;gap:8px;align-items:center">${luogoImg(p.key)}<div style="font-size:var(--T_SCHEDA);font-weight:700">Potenziare l'Orto?</div></div>
+      <div style="margin:8px 0;display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center">
+        <span class="sub">Livello</span><span>${p.level} → ${p.level + 1}</span><span></span>
+        <span class="sub">Posti</span><span>${p.slots} → ${p.slots + 1}</span><span></span>
+        <span class="sub">Deposito</span><span>${p.cap} → ${Math.round(p.cap * 1.5)}</span><span></span>
+        <span class="sub">Costo</span><span style="display:flex;gap:4px;align-items:center;white-space:nowrap"><b>12.000 ₽</b> · ${res("attrezzi", 12)} 4/4</span><span class="gettone ok">${ui("spunta")}ok</span>
+      </div>
+      <div style="display:flex;gap:6px;justify-content:flex-end"><span class="btn">Annulla</span><span class="btn primario scelta">Potenzia</span></div>
+    </div>
+    ${cmd([["A", "Conferma"], ["B", "Annulla"]])}`;
+  return console_("finestre", "Finestre e avvisi", sopra, sotto,
+    "Finestra con velo scuro, confronto prima → dopo e il pulsante principale a destra (scelto con la croce: contorno giallo). L'avviso compare in basso sullo schermo superiore. Valori dopo il potenziamento di esempio.");
+}
+
+// --- Componenti (fuori dal 3DS) ----------------------------------------------------------------
+function componenti() {
+  const tok = ["SUP_FONDO", "SUP_SCHEDA", "SUP_SCHEDA2", "SUP_BORDO", "SUP_LEGNO", "SUP_LEGNO2", "SUP_PRATO", "TXT_1", "TXT_2",
+    "TXT_CHIARO", "ACC_PRIMARIO", "ACC_SELEZIONE", "ACC_ORO", "ST_OK", "ST_AZIONE", "ST_FERMO", "ST_GUASTO", "ST_INFO"];
+  const css = getComputedStyle(document.documentElement);
+  let h = `<h2 id="componenti">Componenti</h2><p class="nota">Gettoni, testi, icone e pezzi della guida di stile, per controllarli uno accanto all'altro.</p>
+    <div class="tavola">${tok.map(t => `<div class="campione"><div class="tinta" style="background:var(--${t})"></div><code>${t}</code><br>${css.getPropertyValue("--" + t).trim()}</div>`).join("")}</div>
+    <h2>Icone provvisorie</h2><p class="nota">Menu a ×1, ×2 e ×3; interfaccia a ×1 e ×2 (sul 3DS si usano a ×1). Disegnate in <code>design/icone.js</code> con le lettere di <code>grafica.py</code>.</p>
+    <div class="icone">${I.MENU.map(n => `<figure><div>${I.img("menu", n, 1)}${I.img("menu", n, 2)}${I.img("menu", n, 3)}</div>${n}</figure>`).join("")}</div>
+    <div class="icone" style="margin-top:8px">${I.UI.map(n => `<figure><div>${I.img("ui", n, 1)}${I.img("ui", n, 2)}</div>${n}</figure>`).join("")}
+      ${I.MON.map(n => `<figure><div>${disco(0, 24, n === "uovo")}${disco(2, 32, n === "uovo")}${disco(4, 48, n === "uovo")}</div>${n}</figure>`).join("")}</div>
+    <h2>Pezzi</h2><div class="fila"><div class="console"><div class="zoom"><div class="schermo sotto" style="height:auto;padding:8px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${Object.keys(STATI).map(s => gettone(s)).join("")}</div>
+      <div style="display:flex;gap:4px">${Object.keys(STATI).map(s => gettone(s, true)).join("")}</div>
+      ${barra(41, 480, "41/480", "var(--ACC_ORO)")}${barra(62, 100, "62%", "var(--ST_OK)")}${energia(24)}
+      <div style="display:flex;gap:6px"><span class="btn primario">Principale</span><span class="btn">Normale</span><span class="btn spento">Spento</span><span class="btn scelta">Scelto</span></div>
+      <div><div class="titolo">Titolo 16</div><div style="font-size:var(--T_SCHEDA);font-weight:700">Scheda 13</div><div>Corpo 11: testo normale e righe</div><div class="sub">Nota 9: unità e note</div></div>
+      <div class="sub">Tempi: ${[0, 4, 59, 60, 65, 180, 1500, 2250, 20000, -1].map(m => eta(m, m > 60)).join(" · ")}</div>
+    </div></div></div></div>`;
+  return h;
+}
+
+let out = home() + fattoria() + campo() + lab() + servizio() + magazzino() + ordini() + scelta() + finestre() + componenti();
+document.getElementById("contenuto").innerHTML = out;
+
+// Comandi della pagina.
+function zoom(z) {
+  document.querySelectorAll(".zoom").forEach(e => e.style.setProperty("--zoom", z));
+  document.querySelectorAll("[data-z]").forEach(b => b.classList.toggle("on", b.dataset.z == z));
+  localStorage.setItem("zoom", z);
+}
+document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => zoom(b.dataset.z));
+zoom(localStorage.getItem("zoom") || 2);
+document.getElementById("griglia").onclick = e => { document.body.classList.toggle("griglia"); e.target.classList.toggle("on"); };
+</script>
+</body>
+</html>

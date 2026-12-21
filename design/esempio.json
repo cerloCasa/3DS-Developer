@@ -1,0 +1,1540 @@
+{
+ "origin": "design.pkf",
+ "money": 19720,
+ "reputation": 6,
+ "date": "2027-07-30",
+ "time": "15:00",
+ "places": [
+  {
+   "key": "orto",
+   "name": "Orto",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "bacche",
+   "choice_name": "Bacche",
+   "acc": 0.5,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "bacche",
+     "name": "Bacche",
+     "qty": 18,
+     "stars": 1
+    },
+    {
+     "key": "bacche",
+     "name": "Bacche",
+     "qty": 18,
+     "stars": 2
+    },
+    {
+     "key": "bacche",
+     "name": "Bacche",
+     "qty": 4,
+     "stars": 3
+    },
+    {
+     "key": "pietrafoglia",
+     "name": "Pietrafoglia",
+     "qty": 1,
+     "stars": 1
+    }
+   ],
+   "stored": 41,
+   "cap": 480,
+   "info": {
+    "rate": 11.5,
+    "next_min": 3,
+    "full_min": 2284,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Bidoof",
+     "species": "Bidoof",
+     "level": 38,
+     "energy": 75,
+     "rate": 3.8
+    },
+    {
+     "name": "Roggenrola",
+     "species": "Roggenrola",
+     "level": 35,
+     "energy": 69,
+     "rate": 3.8
+    },
+    {
+     "name": "Rockruff",
+     "species": "Rockruff",
+     "level": 33,
+     "energy": 60,
+     "rate": 3.8
+    }
+   ]
+  },
+  {
+   "key": "pascolo",
+   "name": "Pascolo",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "lana",
+   "choice_name": "Lana",
+   "acc": 0.31,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "lana",
+     "name": "Lana",
+     "qty": 20,
+     "stars": 2
+    },
+    {
+     "key": "lana",
+     "name": "Lana",
+     "qty": 6,
+     "stars": 1
+    },
+    {
+     "key": "lana",
+     "name": "Lana",
+     "qty": 6,
+     "stars": 3
+    },
+    {
+     "key": "filorosso",
+     "name": "Filo Rosso",
+     "qty": 2,
+     "stars": 2
+    }
+   ],
+   "stored": 34,
+   "cap": 480,
+   "info": {
+    "rate": 5.8,
+    "next_min": 7,
+    "full_min": 4643,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Treecko",
+     "species": "Treecko",
+     "level": 33,
+     "energy": 72,
+     "rate": 1.9
+    },
+    {
+     "name": "Paras",
+     "species": "Paras",
+     "level": 32,
+     "energy": 56,
+     "rate": 1.9
+    },
+    {
+     "name": "Skiploom",
+     "species": "Skiploom",
+     "level": 36,
+     "energy": 60,
+     "rate": 1.9
+    }
+   ]
+  },
+  {
+   "key": "bosco",
+   "name": "Bosco",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "miele",
+   "choice_name": "Miele",
+   "acc": 0.35,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "miele",
+     "name": "Miele",
+     "qty": 7,
+     "stars": 2
+    },
+    {
+     "key": "miele",
+     "name": "Miele",
+     "qty": 9,
+     "stars": 1
+    }
+   ],
+   "stored": 16,
+   "cap": 480,
+   "info": {
+    "rate": 4.6,
+    "next_min": 8,
+    "full_min": 6037,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Drifloon",
+     "species": "Drifloon",
+     "level": 34,
+     "energy": 64,
+     "rate": 1.5
+    },
+    {
+     "name": "Pidgey",
+     "species": "Pidgey",
+     "level": 31,
+     "energy": 69,
+     "rate": 1.5
+    },
+    {
+     "name": "Spheal",
+     "species": "Spheal",
+     "level": 35,
+     "energy": 60,
+     "rate": 1.5
+    }
+   ]
+  },
+  {
+   "key": "miniera",
+   "name": "Miniera",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "frammenti",
+   "choice_name": "Frammenti di pietra",
+   "acc": 0.38,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "frammenti",
+     "name": "Frammenti di pietra",
+     "qty": 5,
+     "stars": 3
+    },
+    {
+     "key": "frammenti",
+     "name": "Frammenti di pietra",
+     "qty": 9,
+     "stars": 2
+    },
+    {
+     "key": "frammenti",
+     "name": "Frammenti di pietra",
+     "qty": 4,
+     "stars": 1
+    }
+   ],
+   "stored": 18,
+   "cap": 480,
+   "info": {
+    "rate": 5.8,
+    "next_min": 6,
+    "full_min": 4808,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Ralts",
+     "species": "Ralts",
+     "level": 40,
+     "energy": 75,
+     "rate": 1.9
+    },
+    {
+     "name": "Dratini",
+     "species": "Dratini",
+     "level": 34,
+     "energy": 60,
+     "rate": 1.9
+    },
+    {
+     "name": "Feebas",
+     "species": "Feebas",
+     "level": 34,
+     "energy": 56,
+     "rate": 1.9
+    }
+   ]
+  },
+  {
+   "key": "lago",
+   "name": "Lago",
+   "kind": "campo",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "perle",
+   "choice_name": "Perle",
+   "acc": 0.77,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "perle",
+     "name": "Perle",
+     "qty": 1,
+     "stars": 2
+    }
+   ],
+   "stored": 1,
+   "cap": 288,
+   "info": {
+    "rate": 0.3,
+    "next_min": 39,
+    "full_min": 49350,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Totodile",
+     "species": "Totodile",
+     "level": 28,
+     "energy": 60,
+     "rate": 0.3
+    }
+   ]
+  },
+  {
+   "key": "prato",
+   "name": "Prato fiorito",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "nettare",
+   "choice_name": "Nettare",
+   "acc": 0.36,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 480,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "frutteto",
+   "name": "Frutteto",
+   "kind": "campo",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "frutta",
+   "choice_name": "Frutta dolce",
+   "acc": 0.46,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 480,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "cratere",
+   "name": "Cratere",
+   "kind": "campo",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "ossidiana",
+   "choice_name": "Ossidiana",
+   "acc": 0.65,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "ossidiana",
+     "name": "Ossidiana",
+     "qty": 3,
+     "stars": 2
+    },
+    {
+     "key": "ossidiana",
+     "name": "Ossidiana",
+     "qty": 3,
+     "stars": 1
+    },
+    {
+     "key": "ossidiana",
+     "name": "Ossidiana",
+     "qty": 2,
+     "stars": 3
+    }
+   ],
+   "stored": 8,
+   "cap": 192,
+   "info": {
+    "rate": 1.9,
+    "next_min": 11,
+    "full_min": 5877,
+    "state": "produce"
+   },
+   "workers": [
+    {
+     "name": "Diglett",
+     "species": "Diglett",
+     "level": 36,
+     "energy": 84,
+     "rate": 0.6
+    },
+    {
+     "name": "Fletchindr",
+     "species": "Fletchindr",
+     "level": 28,
+     "energy": 60,
+     "rate": 0.6
+    },
+    {
+     "name": "Smoochum",
+     "species": "Smoochum",
+     "level": 30,
+     "energy": 60,
+     "rate": 0.6
+    }
+   ]
+  },
+  {
+   "key": "dune",
+   "name": "Dune",
+   "kind": "campo",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "sabbia",
+   "choice_name": "Sabbia",
+   "acc": 0.08,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [
+    {
+     "key": "sabbia",
+     "name": "Sabbia",
+     "qty": 2,
+     "stars": 1
+    }
+   ],
+   "stored": 2,
+   "cap": 192,
+   "info": {
+    "rate": 3.7,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "stanchi"
+   },
+   "workers": [
+    {
+     "name": "Combee",
+     "species": "Combee",
+     "level": 40,
+     "energy": 0,
+     "rate": 3.7
+    }
+   ]
+  },
+  {
+   "key": "grotta",
+   "name": "Grotta",
+   "kind": "campo",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "polvere",
+   "choice_name": "Polvere di stella",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 192,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "ghiacciaio",
+   "name": "Ghiacciaio",
+   "kind": "campo",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "cristalli",
+   "choice_name": "Cristalli",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 192,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "eolico",
+   "name": "Parco eolico",
+   "kind": "campo",
+   "owned": false,
+   "level": 1,
+   "slots": 2,
+   "choice": "energia",
+   "choice_name": "Energia",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 48,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "serra",
+   "name": "Serra",
+   "kind": "campo",
+   "owned": false,
+   "level": 1,
+   "slots": 2,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 48,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "cucina",
+   "name": "Cucina",
+   "kind": "lab",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "succo",
+   "choice_name": "Succo di bacche",
+   "acc": 0.0,
+   "progress": 0.97,
+   "recipe": {
+    "product": "succo",
+    "name": "Succo di bacche",
+    "qty": 1,
+    "hours": 1.0,
+    "in": [
+     {
+      "key": "bacche",
+      "name": "Bacche",
+      "qty": 3
+     }
+    ]
+   },
+   "deposit": [
+    {
+     "key": "succo",
+     "name": "Succo di bacche",
+     "qty": 3,
+     "stars": 2
+    },
+    {
+     "key": "succo",
+     "name": "Succo di bacche",
+     "qty": 9,
+     "stars": 1
+    }
+   ],
+   "stored": 12,
+   "cap": 240,
+   "info": {
+    "rate": 5.76,
+    "next_min": 0,
+    "full_min": -1,
+    "state": "produce",
+    "batch_min": 10
+   },
+   "workers": [
+    {
+     "name": "Deino",
+     "species": "Deino",
+     "level": 36,
+     "energy": 35,
+     "rate": 1.9
+    },
+    {
+     "name": "Snivy",
+     "species": "Snivy",
+     "level": 35,
+     "energy": 35,
+     "rate": 1.9
+    },
+    {
+     "name": "Solosis",
+     "species": "Solosis",
+     "level": 38,
+     "energy": 92,
+     "rate": 1.9
+    }
+   ]
+  },
+  {
+   "key": "telaio",
+   "name": "Telaio",
+   "kind": "lab",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "stoffa",
+   "choice_name": "Stoffa",
+   "acc": 0.0,
+   "progress": 0.52,
+   "recipe": {
+    "product": "stoffa",
+    "name": "Stoffa",
+    "qty": 1,
+    "hours": 1.5,
+    "in": [
+     {
+      "key": "lana",
+      "name": "Lana",
+      "qty": 3
+     }
+    ]
+   },
+   "deposit": [
+    {
+     "key": "stoffa",
+     "name": "Stoffa",
+     "qty": 6,
+     "stars": 2
+    },
+    {
+     "key": "stoffa",
+     "name": "Stoffa",
+     "qty": 7,
+     "stars": 1
+    }
+   ],
+   "stored": 13,
+   "cap": 240,
+   "info": {
+    "rate": 5.76,
+    "next_min": 10,
+    "full_min": -1,
+    "state": "produce",
+    "batch_min": 16
+   },
+   "workers": [
+    {
+     "name": "Combee",
+     "species": "Combee",
+     "level": 39,
+     "energy": 91,
+     "rate": 1.9
+    },
+    {
+     "name": "Cleffa",
+     "species": "Cleffa",
+     "level": 44,
+     "energy": 92,
+     "rate": 1.9
+    },
+    {
+     "name": "Chingling",
+     "species": "Chingling",
+     "level": 32,
+     "energy": 92,
+     "rate": 1.9
+    }
+   ]
+  },
+  {
+   "key": "fucina",
+   "name": "Fucina",
+   "kind": "lab",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "lampione",
+   "choice_name": "Lampione",
+   "acc": 0.0,
+   "progress": 1.06,
+   "recipe": {
+    "product": "lampione",
+    "name": "Lampione",
+    "qty": 1,
+    "hours": 3.0,
+    "in": [
+     {
+      "key": "lingotto",
+      "name": "Lingotto",
+      "qty": 2
+     },
+     {
+      "key": "vetro",
+      "name": "Vetro",
+      "qty": 1
+     }
+    ]
+   },
+   "deposit": [
+    {
+     "key": "lampione",
+     "name": "Lampione",
+     "qty": 1,
+     "stars": 3
+    },
+    {
+     "key": "lampione",
+     "name": "Lampione",
+     "qty": 1,
+     "stars": 1
+    }
+   ],
+   "stored": 2,
+   "cap": 240,
+   "info": {
+    "rate": 3.84,
+    "next_min": 30,
+    "full_min": -1,
+    "state": "produce",
+    "batch_min": 47
+   },
+   "workers": [
+    {
+     "name": "Sentret",
+     "species": "Sentret",
+     "level": 34,
+     "energy": 59,
+     "rate": 1.9
+    },
+    {
+     "name": "Numel",
+     "species": "Numel",
+     "level": 32,
+     "energy": 0,
+     "rate": 1.9
+    }
+   ]
+  },
+  {
+   "key": "erboristeria",
+   "name": "Erboristeria",
+   "kind": "lab",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "superpozione",
+   "choice_name": "Superpozione",
+   "acc": 0.0,
+   "progress": 1.81,
+   "recipe": {
+    "product": "superpozione",
+    "name": "Superpozione",
+    "qty": 1,
+    "hours": 3.0,
+    "in": [
+     {
+      "key": "pozione",
+      "name": "Pozione",
+      "qty": 2
+     },
+     {
+      "key": "miele",
+      "name": "Miele",
+      "qty": 1
+     }
+    ]
+   },
+   "deposit": [
+    {
+     "key": "superpozione",
+     "name": "Superpozione",
+     "qty": 1,
+     "stars": 3
+    }
+   ],
+   "stored": 1,
+   "cap": 144,
+   "info": {
+    "rate": 1.74,
+    "next_min": 41,
+    "full_min": -1,
+    "state": "produce",
+    "batch_min": 103
+   },
+   "workers": [
+    {
+     "name": "Nidorino",
+     "species": "Nidorino",
+     "level": 30,
+     "energy": 8,
+     "rate": 1.7
+    }
+   ]
+  },
+  {
+   "key": "officina",
+   "name": "Officina Ball",
+   "kind": "lab",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "chicball",
+   "choice_name": "Chic Ball",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": {
+    "product": "chicball",
+    "name": "Chic Ball",
+    "qty": 1,
+    "hours": 3.0,
+    "in": [
+     {
+      "key": "pokeball",
+      "name": "Poké Ball",
+      "qty": 2
+     },
+     {
+      "key": "perle",
+      "name": "Perle",
+      "qty": 1
+     },
+     {
+      "key": "stoffa",
+      "name": "Stoffa",
+      "qty": 1
+     }
+    ]
+   },
+   "deposit": [],
+   "stored": 0,
+   "cap": 144,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "caseificio",
+   "name": "Caseificio",
+   "kind": "lab",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "formaggio",
+   "choice_name": "Formaggio",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": {
+    "product": "formaggio",
+    "name": "Formaggio",
+    "qty": 1,
+    "hours": 2.0,
+    "in": [
+     {
+      "key": "latte",
+      "name": "Latte Mumu",
+      "qty": 3
+     }
+    ]
+   },
+   "deposit": [],
+   "stored": 0,
+   "cap": 240,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "tintoria",
+   "name": "Tintoria",
+   "kind": "lab",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "tintura",
+   "choice_name": "Tintura",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": {
+    "product": "tintura",
+    "name": "Tintura",
+    "qty": 1,
+    "hours": 1.5,
+    "in": [
+     {
+      "key": "fiori",
+      "name": "Fiori",
+      "qty": 3
+     }
+    ]
+   },
+   "deposit": [],
+   "stored": 0,
+   "cap": 144,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "vetreria",
+   "name": "Vetreria",
+   "kind": "lab",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "vetro",
+   "choice_name": "Vetro",
+   "acc": 0.0,
+   "progress": 0.61,
+   "recipe": {
+    "product": "vetro",
+    "name": "Vetro",
+    "qty": 1,
+    "hours": 1.5,
+    "in": [
+     {
+      "key": "sabbia",
+      "name": "Sabbia",
+      "qty": 2
+     },
+     {
+      "key": "carbone",
+      "name": "Carbone",
+      "qty": 1
+     }
+    ]
+   },
+   "deposit": [
+    {
+     "key": "vetro",
+     "name": "Vetro",
+     "qty": 1,
+     "stars": 1
+    },
+    {
+     "key": "vetro",
+     "name": "Vetro",
+     "qty": 1,
+     "stars": 2
+    }
+   ],
+   "stored": 2,
+   "cap": 144,
+   "info": {
+    "rate": 1.74,
+    "next_min": 31,
+    "full_min": -1,
+    "state": "produce",
+    "batch_min": 52
+   },
+   "workers": [
+    {
+     "name": "Litleo",
+     "species": "Litleo",
+     "level": 32,
+     "energy": 68,
+     "rate": 1.7
+    }
+   ]
+  },
+  {
+   "key": "ricerca",
+   "name": "Laboratorio di ricerca",
+   "kind": "lab",
+   "owned": false,
+   "level": 1,
+   "slots": 2,
+   "choice": "caramella",
+   "choice_name": "Caramella Rara",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": {
+    "product": "caramella",
+    "name": "Caramella Rara",
+    "qty": 1,
+    "hours": 6.0,
+    "in": [
+     {
+      "key": "polvere",
+      "name": "Polvere di stella",
+      "qty": 3
+     },
+     {
+      "key": "cristalli",
+      "name": "Cristalli",
+      "qty": 1
+     }
+    ]
+   },
+   "deposit": [],
+   "stored": 0,
+   "cap": 24,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "fossili",
+   "name": "Laboratorio fossili",
+   "kind": "lab",
+   "owned": false,
+   "level": 1,
+   "slots": 2,
+   "choice": "rianimato",
+   "choice_name": "Pokémon fossile",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": {
+    "product": "rianimato",
+    "name": "Pokémon fossile",
+    "qty": 1,
+    "hours": 24.0,
+    "in": [
+     {
+      "key": "fossile",
+      "name": "Fossile",
+      "qty": 1
+     },
+     {
+      "key": "energia",
+      "name": "Energia",
+      "qty": 5
+     }
+    ]
+   },
+   "deposit": [],
+   "stored": 0,
+   "cap": 24,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "vuoto"
+   },
+   "workers": []
+  },
+  {
+   "key": "dormitorio",
+   "name": "Dormitorio",
+   "kind": "servizio",
+   "owned": true,
+   "level": 5,
+   "slots": 5,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 240,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "pensione",
+   "name": "Pensione",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "silo",
+   "name": "Silo",
+   "kind": "servizio",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 144,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "bancarella",
+   "name": "Bancarella",
+   "kind": "servizio",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 144,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "torre",
+   "name": "Torre meteo",
+   "kind": "servizio",
+   "owned": true,
+   "level": 4,
+   "slots": 4,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 144,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "terme",
+   "name": "Terme",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "museo",
+   "name": "Museo",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "palestra",
+   "name": "Palestra della fattoria",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "scuola",
+   "name": "Scuola di mestiere",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "biglietteria",
+   "name": "Biglietteria",
+   "kind": "servizio",
+   "owned": true,
+   "level": 3,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 96,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  },
+  {
+   "key": "molo",
+   "name": "Molo delle spedizioni",
+   "kind": "servizio",
+   "owned": true,
+   "level": 2,
+   "slots": 3,
+   "choice": "",
+   "choice_name": "",
+   "acc": 0.0,
+   "progress": 0.0,
+   "recipe": null,
+   "deposit": [],
+   "stored": 0,
+   "cap": 48,
+   "info": {
+    "rate": 0.0,
+    "next_min": -1,
+    "full_min": -1,
+    "state": "servizio"
+   },
+   "workers": []
+  }
+ ],
+ "stock": [
+  {
+   "key": "lampione",
+   "name": "Lampione",
+   "cat": "decorazione",
+   "qty": 20,
+   "price": 600
+  },
+  {
+   "key": "fontana",
+   "name": "Fontana",
+   "cat": "decorazione",
+   "qty": 3,
+   "price": 1500
+  },
+  {
+   "key": "sciarpa",
+   "name": "Sciarpa",
+   "cat": "strumento",
+   "qty": 15,
+   "price": 165
+  },
+  {
+   "key": "filorosso",
+   "name": "Filo Rosso",
+   "cat": "oggetto",
+   "qty": 6,
+   "price": 330
+  },
+  {
+   "key": "lana",
+   "name": "Lana",
+   "cat": "grezza",
+   "qty": 128,
+   "price": 12
+  },
+  {
+   "key": "miele",
+   "name": "Miele",
+   "cat": "grezza",
+   "qty": 78,
+   "price": 16
+  },
+  {
+   "key": "fossile",
+   "name": "Fossile",
+   "cat": "grezza",
+   "qty": 7,
+   "price": 150
+  },
+  {
+   "key": "attrezzi",
+   "name": "Attrezzi",
+   "cat": "strumento",
+   "qty": 7,
+   "price": 145
+  },
+  {
+   "key": "ossidiana",
+   "name": "Ossidiana",
+   "cat": "grezza",
+   "qty": 15,
+   "price": 45
+  },
+  {
+   "key": "pokeball",
+   "name": "Poké Ball",
+   "cat": "ball",
+   "qty": 9,
+   "price": 70
+  },
+  {
+   "key": "cristalli",
+   "name": "Cristalli",
+   "cat": "grezza",
+   "qty": 8,
+   "price": 70
+  },
+  {
+   "key": "fiala",
+   "name": "Fiala",
+   "cat": "prodotto",
+   "qty": 11,
+   "price": 50
+  },
+  {
+   "key": "stoffa",
+   "name": "Stoffa",
+   "cat": "prodotto",
+   "qty": 9,
+   "price": 55
+  },
+  {
+   "key": "superpozione",
+   "name": "Superpozione",
+   "cat": "strumento",
+   "qty": 2,
+   "price": 200
+  },
+  {
+   "key": "pozione",
+   "name": "Pozione",
+   "cat": "strumento",
+   "qty": 6,
+   "price": 64
+  },
+  {
+   "key": "succo",
+   "name": "Succo di bacche",
+   "cat": "cibo",
+   "qty": 13,
+   "price": 22
+  },
+  {
+   "key": "nettare",
+   "name": "Nettare",
+   "cat": "grezza",
+   "qty": 15,
+   "price": 18
+  },
+  {
+   "key": "carbone",
+   "name": "Carbone",
+   "cat": "grezza",
+   "qty": 23,
+   "price": 9
+  },
+  {
+   "key": "legna",
+   "name": "Legna",
+   "cat": "grezza",
+   "qty": 32,
+   "price": 5
+  },
+  {
+   "key": "frammenti",
+   "name": "Frammenti di pietra",
+   "cat": "grezza",
+   "qty": 10,
+   "price": 15
+  },
+  {
+   "key": "vetro",
+   "name": "Vetro",
+   "cat": "prodotto",
+   "qty": 4,
+   "price": 36
+  },
+  {
+   "key": "pietrafoglia",
+   "name": "Pietrafoglia",
+   "cat": "oggetto",
+   "qty": 1,
+   "price": 140
+  },
+  {
+   "key": "perle",
+   "name": "Perle",
+   "cat": "grezza",
+   "qty": 1,
+   "price": 80
+  },
+  {
+   "key": "minerale",
+   "name": "Minerale di ferro",
+   "cat": "grezza",
+   "qty": 6,
+   "price": 8
+  },
+  {
+   "key": "lingotto",
+   "name": "Lingotto",
+   "cat": "prodotto",
+   "qty": 1,
+   "price": 46
+  },
+  {
+   "key": "bacche",
+   "name": "Bacche",
+   "cat": "grezza",
+   "qty": 10,
+   "price": 4
+  },
+  {
+   "key": "sabbia",
+   "name": "Sabbia",
+   "cat": "grezza",
+   "qty": 6,
+   "price": 6
+  },
+  {
+   "key": "erbe",
+   "name": "Erbe medicinali",
+   "cat": "grezza",
+   "qty": 2,
+   "price": 10
+  },
+  {
+   "key": "latte",
+   "name": "Latte Mumu",
+   "cat": "grezza",
+   "qty": 3,
+   "price": 6
+  },
+  {
+   "key": "fiori",
+   "name": "Fiori",
+   "cat": "grezza",
+   "qty": 2,
+   "price": 6
+  }
+ ],
+ "mons": 30,
+ "idle": 3
+}

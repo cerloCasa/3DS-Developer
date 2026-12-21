@@ -7,6 +7,14 @@
 >
 > Versione di arrivo: **0.10.0**. Il formato di `fattoria.pkf` non cambia: è un lavoro di sola interfaccia, più una funzione di calcolo nel nucleo.
 
+## Stato
+
+- **20/12/2026**: blocchi 1 e 2 in bozza, in attesa del via.
+  - [STILE_UI.md](STILE_UI.md) è la guida.
+  - [design/schermate.html](design/schermate.html) ha 9 schermate e i componenti. Va aperta da un server locale (`py -3 -m http.server` dalla radice, poi `/design/schermate.html`), perché aperta da disco il browser non carica gli script accanto.
+  - Icone provvisorie in [design/icone.js](design/icone.js).
+  - Dati da `tools/design_dati.py` su una partita di `farmsim` (nuova opzione `-t ora`).
+
 ## Punto di partenza
 
 - **Dove ci sono ancora le iniziali**:
